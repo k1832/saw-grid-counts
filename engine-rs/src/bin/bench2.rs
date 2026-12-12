@@ -256,9 +256,9 @@ fn main() {
         // by a 31-bit prime would legitimately fall one short. Warn, don't
         // assert: peak_slots above is the prime-independent invariant.
         //
-        // The Hamiltonian problems reach only a fraction of their array (3-40%,
-        // `notes/hamiltonian-side-quests.md` §2), so a gap there is the norm and
-        // saying so every row would be noise.
+        // The Hamiltonian problems reach only a fraction of their array (3-40%
+        // in our runs), so a gap there is the norm and saying so every row
+        // would be noise.
         if problem == Problem::Saw && stats.peak_states as u128 != state_space(problem, n) {
             eprintln!(
                 "note: peak live states {} != closed form {} — expected only \

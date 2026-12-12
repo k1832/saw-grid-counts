@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Re-verification gate after ANY engine change (CLAUDE.md sec 8 invariant).
+# Re-verification gate after ANY engine change (project rule).
 # Runs the full suite, the medium b-file checks, and the N=20 shakedown hash.
 # Usage: tools/regate.sh [--long]   (--long adds the a(21)/a(22) b-file runs)
 set -euo pipefail

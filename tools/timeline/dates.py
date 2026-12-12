@@ -3,8 +3,16 @@ import re, subprocess, datetime as dt, glob, json, sys
 import os
 R = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 UTC=dt.timezone.utc
+def resolve(rev):
+    """Return rev, or, if this repository lacks it, the public commit COMMIT-MAP.txt maps it to.
+    The artifacts name commits of the private working history; the public copy maps them."""
+    if subprocess.run(['git','-C',R,'cat-file','-e',rev+'^{commit}'],capture_output=True).returncode==0: return rev
+    for l in open(f'{R}/COMMIT-MAP.txt'):
+        f=l.split()
+        if f and not f[0].startswith('#') and f[0].startswith(rev): return f[1]
+    raise KeyError(f'{rev}: not a commit here and not in COMMIT-MAP.txt')
 def git_time(rev):
-    t=subprocess.check_output(['git','-C',R,'show','-s','--format=%cI',rev]).decode().strip()
+    t=subprocess.check_output(['git','-C',R,'show','-s','--format=%cI',resolve(rev)]).decode().strip()
     return dt.datetime.fromisoformat(t).astimezone(UTC)
 def ban(s):  # "Fri Sep 18 01:54:44 PM UTC 2026"
     s=' '.join(s.split())

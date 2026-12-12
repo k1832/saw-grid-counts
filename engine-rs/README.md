@@ -81,7 +81,8 @@ cargo test
 - `u128_agrees_with_u256_through_a12` — independent exact arithmetic path.
 - `modp_agrees_with_exact`, `modp_a9_matches_reduced_exact` — residue mode.
 - `peak_state_counts_match_reference_table` — peak live mate-state counts
-  match CLAUDE.md section 4 (`54, 136, 348, 904, 2377, 6316` for `N = 4..9`).
+  match the counts measured with `engine.py` (`54, 136, 348, 904, 2377, 6316`
+  for `N = 4..9`).
 - `tests/python_parity.rs` — full final state maps compared line for line
   against dumps from `engine.py`, including a
   `keep_last_row = true, last_row_rights = false` case. Fixtures live in
@@ -118,7 +119,7 @@ mod `2^61 - 1`, so the benchmark rows are validated, not just timed.
 `tests/oeis.rs::modp_a14_through_a16_match_bfile` pins `N = 14..16`; it is
 `#[ignore]`d because it takes minutes (`cargo test --release -- --ignored`).
 
-### Peak live mate-states, extending CLAUDE.md section 4
+### Peak live mate-states, extending the `engine.py` counts
 
 | N | 11 | 12 | 13 | 14 | 15 | 16 |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -139,7 +140,7 @@ micro-tuning this one.
 
 # Stage M0b — compact encoding and implicit indexing
 
-Steps 1-3 of `../notes/m0b-design.md`. Ports the state encoding and the minimal
+Steps 1-3 of stage M0b. Ports the state encoding and the minimal
 perfect hash of Iwashita et al. (TCS-TR-A-13-64 §3.1, §4.2-4.3), keeping the
 M0a sweep order exactly.
 
@@ -234,8 +235,8 @@ The rest of the M0b suite:
 
 - `state2` — exhaustive validity-versus-closed-form for every width up to 12,
   the blocked-slot elision bijection, matching consistency, the projection map.
-- `motzkin` — `M_k` prefix, the three eq. 2-4 identities, the state counts
-  quoted in `lit/iwashita-2013.md`, and where the `h0 = 2` family overtakes.
+- `motzkin` — `M_k` prefix, the three eq. 2-4 identities, the state counts of
+  the TR's closed form, and where the `h0 = 2` family overtakes.
 - `rank` — for widths up to 16, main and blocked blocks together and at four
   blocked-slot positions: `rank` is injective, its image is exactly
   `0 .. count`, `unrank(rank(s)) == s`, and `for_each` agrees with both. Up to
@@ -330,7 +331,8 @@ from the closed form.
 ### Live-state ratio against M0a
 
 The compact encoding holds exactly `M_{n+1} - M_{n-1}` live states, which is the
-1.27x saving `lit/iwashita-2013.md` predicted, drifting down as expected:
+1.27x saving the TR's closed form predicted against the M0a peaks, drifting down
+as expected:
 
 | N | 4 | 6 | 8 | 10 | 12 | 14 | 16 | 17 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -365,7 +367,7 @@ untouched.
 
 # Step 4 — the `g`-code partition (shared-memory parallelism)
 
-Step 4 of `../notes/m0b-design.md`, from Iwashita et al. §4.4.
+Step 4 of stage M0b, from Iwashita et al. §4.4.
 
 ## The partition
 
@@ -552,7 +554,7 @@ are enough groups to steal.
   happens, but a wrongly derived invariant would land the weight in another of
   the task's own slots and give a silently wrong answer rather than a panic.
   Turning it into a cheap always-on check (or hashing layers, which catches it
-  anyway) is M3 scope — `../notes/m0b-design.md` §6c.
+  anyway) is M3 scope.
 - No in-place (single-buffer) update; the sweep still double-buffers.
 - No packed 31-bit dual-residue mode, no CRT driver, no out-of-core layer.
   (The packed mode and the width ceiling land in M1-A, below; the CRT driver and
@@ -571,7 +573,7 @@ rustc 1.93.1, `lto = "thin"`, `codegen-units = 1`, idle box.
 
 ## A. `Packed2` — two 31-bit residues per `u64`
 
-`CLAUDE.md` §5 needs 19 + 2 primes of 31 bits to reconstruct `a(28)` (~585
+The brief budgeted 19 + 2 primes of 31 bits to reconstruct `a(28)` (~585
 bits; `19 x 31 = 589`). At one prime per pass that is 21 sweeps of a
 multi-terabyte array; packing two lanes into the same 8-byte slot makes it 11. The lanes are independent: lane 0 in the
 low 32 bits mod `p0`, lane 1 in the high 32 bits mod `p1`, each fully reduced.
@@ -588,7 +590,7 @@ full `a(28)` reconstruction is 13 `mp61` passes against 12 `packed2` ones. Near
 parity, not a factor.
 
 What `packed2` is actually for is **array traffic**, which is the currency M2's
-out-of-core engine spends. `CLAUDE.md` §5 sizes the record run at 4 bytes per
+out-of-core engine spends. The brief sized the record run at 4 bytes per
 state (`1.7e12 states x 4 B`) — one 31-bit prime per pass, i.e. `Mp32`. Against
 that baseline `packed2` retires two primes per traversal of the same bytes: 12
 passes over the array instead of 23, at identical bytes per slot per prime. The
@@ -631,7 +633,7 @@ prime M31), then 2147483629, 2147483587, 2147483579, …
 
 A full `a(28)` reconstruction is `prime_schedule(21)`: 19 primes to cover the
 ~585 bits of a 177-digit answer (`19 x 31 = 589`) plus 2 redundant ones for RNS
-error detection and location, exactly as `CLAUDE.md` §5 requires (the older
+error detection and location, exactly as the brief required (the older
 625-bit/21-prime figure predates the 2026-08-31 indexing fix). `PrimePair`
 addresses that schedule two at a time, so a run is named by a *pass index*:
 pass `i` is lane primes `2i` and `2i + 1`. Passes 0..=9 plus one odd lane cover
@@ -678,8 +680,8 @@ whole five-width run peaked at 1.06 GiB.
 4308.3 / 1073.2 above. The rows here are kept as the measurement that produced
 the "allocated vs resident differ 4x" lesson.
 
-**The gap between the two columns is the result.** `notes/m0b-design.md` §6b
-predicted ~2 GB at width 28; the tables *allocate* 4.3 GB but are only ~1.1 GB
+**The gap between the two columns is the result.** The M0b design estimate
+was ~2 GB at width 28; the tables *allocate* 4.3 GB but are only ~1.1 GB
 *resident*. The `u32` index arrays are `vec![0u32; 4^14]` — calloc'd, and written
 only at the valid subcodes — so the untouched zero pages are never faulted in.
 The prediction was right about resident cost and low by 2x on address space,
@@ -782,7 +784,7 @@ idle box.
 
 ## A. Why one array needs no rank-family compatibility
 
-`notes/m0b-design.md` §3 planned to adopt the TR's in-place scheme (§4.1, eq. 5:
+The M0b design planned to adopt the TR's in-place scheme (§4.1, eq. 5:
 pick `phi_j` so a successor lands in the same slot, then sweep in dependency
 order), and `rank.rs` was built column-aligned to keep that option open. **The
 `phi_j` conditions turned out to be unnecessary.** The `g`-code partition
@@ -815,7 +817,7 @@ The single array does need the two families' *rows* to line up, and they do:
   key. The key never reads the layer's own two columns `c` and `c + 1`, and
   every other slot sits at the same offset under either elision (below `c`,
   unshifted in both; above `c + 1`, shifted by one in both). This is exactly the
-  `row_key` `j == p` corner that `notes/m0b-design.md` §6c flagged as untested
+  `row_key` `j == p` corner that the M0b design flagged as untested
   and benign "only while every layer with `p` inside the key prefix has
   `bp_in == bp_out` (in-place update may [break that])". It does not break it,
   and the reason is the two-column exclusion.
@@ -1044,9 +1046,9 @@ with, `src/bin/m2run.rs` the driver, `tests/m2disk.rs` the gates.
 
 ## A. The schedule, unchanged from the prototype
 
-`notes/m2-design-sketch.md` §3b and `src/m2proto.rs` settled what runs where, and
-this stage changes none of it. Each grid row is a contiguous cut of its layer
-list:
+The two-phase design (paper, Section 4) and `src/m2proto.rs` settled what runs
+where, and this stage changes none of it. Each grid row is a contiguous cut of
+its layer list:
 
 - **phase A** — `Right(0,1) .. Down(j-1)` — over units that are aligned ranges of
   *suffix* keys, a whole number of the pairs `{2t, 2t+1}` that the straddling
@@ -1073,7 +1075,7 @@ family is `M_{w+1} - M_w` against the layer family's `M_{w+1} - M_{w-1}`, a rati
 of 0.740 at `w = 25`. At `N = 24` that is 156 GB at 4 bytes a slot and 313 GB at
 8. `a(27)` (`N = 26`) would be 1.27 TB at 4 bytes — the last size this drive
 holds — and `a(28)` (`N = 27`) 3.6 TB at 4 bytes or 7.3 TB packed, so the record
-target needs a second drive exactly as `CLAUDE.md` §5 budgets.
+target needs a second drive, as the brief budgeted.
 
 ## B. The chunk index (`chunkidx.rs`)
 
@@ -1151,11 +1153,11 @@ transition checks that its successor's `g`-pattern agrees with the input's
 outside the layer's two active columns (two `AND`s and a compare on values
 already in registers — this is the group-closure claim the disjoint writes rest
 on), and `Unit::lc_of` checks that the successor's `(P, S)` is inside the loaded
-unit (two more compares). So the claims of
-`notes/m2-bucketing-review2-gemini.md` Q3/Q5 are re-checked on every transition
-of a record-scale run, not only in the prototype, and a schedule bug is a panic
-rather than a wrong answer. Only the finer "and it belongs to *this* task"
-check reads the `owner` table, and that one stays a `debug_assert`.
+unit (two more compares). So the schedule's two closure claims are re-checked
+on every transition of a record-scale run, not only in the prototype, and a
+schedule bug is a panic rather than a wrong answer. Only the finer "and it
+belongs to *this* task" check reads the `owner` table, and that one stays a
+`debug_assert`.
 
 ## D. Two optimisations the in-RAM engine never took
 
@@ -1213,8 +1215,8 @@ with `bench2`'s; the wall clock is.
 ## E. Integrity instrumentation (M3 groundwork)
 
 - **Bytes written** are counted, printed per phase, and appended to `run.log`
-  along with the phase's transitions, seconds and both hashes — `CLAUDE.md` §8
-  wants every byte to an SSD logged, and this is the log.
+  along with the phase's transitions, seconds and both hashes — the project
+  logs every byte written to an SSD, and this is the log.
 - **A BLAKE3 layer commitment.** Each prefix bucket is hashed as it is written,
   bucket hashes are chained in `P` order into a phase hash, and phase hashes
   chain into the run hash. The hash covers **array bytes only**, never transition
@@ -1248,7 +1250,7 @@ because they change what the instrument measures:**
 - `bytes_written` counts **completed phases**. A phase killed mid-flight wrote
   an unknown prefix of its output, and the ledger cannot know how much; on
   resume the log records the upper bound (`unledgered-writes<=…`) so the
-  endurance total `CLAUDE.md` §8 asks for stays conservative.
+  endurance total on record stays conservative.
 
 ## F. Gates
 
@@ -1305,7 +1307,7 @@ the `--ram-cap` gate doing its job rather than silently thrashing.
 `tools/m2_a25.sh`. One `packed2` pass retires **both** primes the milestone
 names — schedule entries 0 (`2147483647`) and 1 (`2147483629`) are exactly the
 lane pair of `PrimePair::from_schedule(0)` — in one traversal instead of two.
-That is `CLAUDE.md` §5's own production arithmetic, and at this size it is the
+That is the brief's own production arithmetic, and at this size it is the
 difference between the 6.28 h measured below and ~11 h for two 4-byte passes of
 the same two primes; the independent check is the b-file either way.
 
@@ -1370,7 +1372,7 @@ No `unsafe` in the crate. `cargo fmt --all` and
 
 ## G. Measured against the brief's I/O budget
 
-`CLAUDE.md`-era sizing for `a(25)` was "24 rows x 2 sweeps x 90 GB ~ 4.3 TB read
+The brief's sizing for `a(25)` was "24 rows x 2 sweeps x 90 GB ~ 4.3 TB read
 + 4.3 TB written per pass" at 4 bytes a slot. The engine writes **0.870x** that,
 at every `N` measured, and the number is a closed form rather than a
 coincidence: a row writes the main family once and the blocked-inclusive family
@@ -1402,7 +1404,7 @@ this README is the current build's, not the one that ran a(25).
 - **No two-drive layout.** Peak disk is 1.74x `state_space(N)` on one
   filesystem: 1.27 TB at 4 bytes a slot for `a(27)` (`N = 26`), which this drive
   holds, and 3.63 TB — 7.25 TB packed — for `a(28)` (`N = 27`), which it does
-  not. `CLAUDE.md` §5 already says so.
+  not.
 - **No CRT reconstruction and no RNS error location.** This stage produces
   residues and a hash chain; combining them into an integer, and locating a
   faulty lane, is M3/M4. *(Done in M3 — `src/rns.rs`, `bin/rnscheck`.)*
@@ -1417,14 +1419,13 @@ this README is the current build's, not the one that ran a(25).
 
 # Stage M3 — the integrity layer
 
-`CLAUDE.md` §6c's **DEFAULT** variant, and only that one. The threat model is
-**random hardware faults** — a mercurial core, a bad DIMM, a bit rotting on an
-SSD between a write and the read that follows it — over a run that is weeks
-long and 10^13 transitions wide on consumer hardware. It is explicitly *not* a
-malicious prover: every digest checked here is one the prover also computed, so
-a prover who wanted to lie could. Nothing in this stage is a certificate, and
-the word "certified" is not used for it (`MEMORY.md`); the vocabulary is
-**integrity-covered**.
+The integrity layer of the paper's Section 5, and nothing more. The threat
+model is **random hardware faults** — a mercurial core, a bad DIMM, a bit
+rotting on an SSD between a write and the read that follows it — over a run
+that is weeks long and 10^13 transitions wide on consumer hardware. It is
+explicitly *not* a malicious prover: every digest checked here is one the
+prover also computed, so a prover who wanted to lie could. Nothing in this
+stage is a certificate, so the vocabulary is **integrity-covered**.
 
 The prior art to position against is GIMPS, which made this exact argument —
 iterated computation on volunteer hardware, double-checking is expensive and
@@ -1432,8 +1433,8 @@ unsound, replace it with a cheap in-computation error check — and shipped it i
 2018 (Gerbicz error checking; Pietrzak/Li–Gallot PRP proofs). The honest
 technical difference is that Gerbicz exploits the group homomorphism of modular
 exponentiation, and this DP's layer transition is a sparse, non-invertible,
-non-multiplicative map over a state space that changes shape every layer. See
-`lit/certified-enumeration.md`.
+non-multiplicative map over a state space that changes shape every layer. The
+paper (Sections 5 and 8) makes the comparison with its sources.
 
 ## A. The four components
 
@@ -1447,8 +1448,8 @@ non-multiplicative map over a state space that changes shape every layer. See
 They are complementary in a specific way worth stating: **the hash chain binds
 what was written, not that it was computed right.** A run that computes a wrong
 array and hashes it faithfully passes every hash check. That gap is exactly
-what the audit closes, and it is why `CLAUDE.md` §6c lists three components
-rather than one.
+what the audit closes, and it is why the layer combines several components
+rather than relying on one.
 
 ## B. The manifest (`src/manifest.rs`)
 
@@ -1496,7 +1497,7 @@ Four properties are load-bearing:
   whose digests were swapped and then re-`mac`ed still fails
   (`a_rechained_manifest_still_fails_the_run_chain`).
 - **Arrays only.** No transition counts, no live-state counts, no timings.
-  `MEMORY.md`: both counts are prime-dependent, because a state whose weight is
+  Both counts are prime-dependent, because a state whose weight is
   `0` mod this pass's prime is skipped, so binding them would make two
   arithmetically equivalent runs disagree. `written=` and `units=` are closed
   forms of the geometry and are safe.
@@ -1599,9 +1600,9 @@ which are sized off `--ram-cap`.
 
 ## E. RNS redundancy and error location (`src/rns.rs`, `bin/rnscheck`)
 
-Given `k` residues of which any `k - 2` determine the value (`CLAUDE.md` §5:
-always at least two redundant primes), let `R` be the product of the `k - 2`
-smallest primes.
+Given `k` residues of which any `k - 2` determine the value (the provisioning
+rule: always at least two redundant primes), let `R` be the product of the
+`k - 2` smallest primes.
 
 1. CRT all `k` into `X` by Garner's mixed-radix method. `X < R` ⇒ **consistent**.
 2. Otherwise CRT each `(k-1)`-subset. Exactly one index whose reconstruction
@@ -1667,13 +1668,13 @@ estimate `a(N) ≈ a(N-1)·λ^(2N-1)` for a new one — as
 k ≥ ceil(bits(V) / 31) + 2        for 31-bit lanes
 ```
 
-which is exactly `CLAUDE.md` §5's "enough primes for the value plus two
-redundant", and why §5 says 21 + 2 for `a(28)` and not 21. Choosing `k` from
-the reconstructed value would be circular. `rnscheck` prints `R`'s bit length
-next to the reconstruction's on every verdict, and warns when the margin is
-under one 31-bit lane — a value one prime larger than expected would then fall
-outside the hypothesis and be reported as a fault. It also labels the "2
-redundant" line as the assumption it is rather than as a measurement.
+which is exactly the provisioning rule: enough primes for the value plus two
+redundant. Choosing `k` from the reconstructed value would be circular.
+`rnscheck` prints `R`'s bit length next to the reconstruction's on every
+verdict, and warns when the margin is under one 31-bit lane — a value one prime
+larger than expected would then fall outside the hypothesis and be reported as
+a fault. It also labels the "2 redundant" line as the assumption it is rather
+than as a measurement.
 
 The bignum is ~150 lines in `src/rns.rs` rather than a `num-bigint` dependency:
 Garner needs only "multiply by a small, add a small", and decimal printing needs
@@ -1746,8 +1747,9 @@ summary line counts warnings next to failures.
   grow to the largest audited unit, so a run with audits on can hold twice
   `--ram-cap` in buffers, and 2.5x with the I/O pipeline's third buffer as
   well. Budget for that; the flag bounds the sweep's own pair.
-- **No sum-check certificate.** `CLAUDE.md` §6c's STRETCH variant, which does
-  not gate the record, is untouched.
+- **No sum-check certificate.** A proof of the whole computation that a
+  verifier could check without trusting the prover (paper, Section 9) is not
+  built, and no result depends on one.
 - **No independent check of the seed.** The header records `seed_array`, the
   digest of the array before any transition ran, and the run itself checks it
   (phase 0's read-back digest compares its input against exactly that value) —
@@ -1765,7 +1767,7 @@ summary line counts warnings next to failures.
 - **No automatic re-run on a located RNS fault.** `rnscheck` names the lane and
   prints the corrected value; re-running that prime is a human decision.
 - **No coverage of a deterministic bug.** Two executions of a wrong program
-  agree. `CLAUDE.md` §8's "two independent implementations" invariant is what
+  agree. The project rule that two independent implementations agree is what
   covers that, and it is a different mechanism.
 
 ## H. What the integrity layer costs
@@ -1774,7 +1776,7 @@ summary line counts warnings next to failures.
 schedule entry 0, split 10, 20 threads, differing only in which checks are on.
 The machine was idle and checked with `ps` first — an earlier version of this
 table was 1.48x slow because a stray `setsid`'d run from a previous launch was
-still on the box (`MEMORY.md`).
+still on the box.
 
 **At `--ram-cap 256M`, 320 units in the run (8 per phase):**
 
@@ -1818,16 +1820,16 @@ Four things to read off these:
 
 ## I. The M3 gate — `a(20)` end to end
 
-`tools/m3_demo.sh`. `CLAUDE.md` §7 M3 asks for "certified `a(20)` end-to-end,
-verifier < 1 min"; in this stage's vocabulary that is **integrity-covered**
-`a(20)`, and the verifier takes **0.14 s**.
+`tools/m3_demo.sh`. The M3 gate asks for an **integrity-covered** `a(20)` end
+to end, with a verifier that finishes in under a minute. The verifier takes
+**0.14 s**.
 
 ### 1. The run
 
-`a(20)` is 88 digits, so `CLAUDE.md` §5's "enough primes plus two redundant" is
-10 + 2 = 12 lanes: **six `packed2` passes** of `N = 19` cells, `--ram-cap 256M`
-(1280 units a run, so 1/64 samples something), `--split 10`, 20 threads,
-audits and read-back on.
+`a(20)` is 88 digits, so the provisioning rule's "enough primes plus two
+redundant" is 10 + 2 = 12 lanes: **six `packed2` passes** of `N = 19` cells,
+`--ram-cap 256M` (1280 units a run, so 1/64 samples something), `--split 10`,
+20 threads, audits and read-back on.
 
 | pass | lanes | wall | audited | audit time | run hash |
 |---|---|---|---|---|---|
@@ -2182,10 +2184,17 @@ them strictly one at a time. At `N = 26` split 13 the layout has 8192 prefix
 buckets and 16384 suffix keys, and a 20 GB cap cuts a phase into 4096 units, so
 a phase-A unit covers four suffix keys and **a span is ~32 KB**: 8192 unrelated
 32 KB reads with one outstanding. A network volume answers that in latency
-rather than in bandwidth — ~30 MB/s measured on `pd-standard`, ~280 MB/s on
-`pd-balanced`, both far under what those volumes stream — and the read queue
-starves the writer sharing the phase. (`a(26)`, split 10 and 512 units, had
-~720 KB spans and never showed it.)
+rather than in bandwidth, and the read queue starves the writer sharing the
+phase. (`a(26)`, split 10 and 512 units, had ~720 KB spans and never showed it.)
+
+The fleet's slow reads, ~30 MB/s on `pd-standard` and ~280 MB/s on
+`pd-balanced`, are **phase-B** rates: 1.459e12 bytes read in 49388 s and in
+5276 s (`artifacts/fleet-watch.log`, phases 1 and 3, kind `B`, split 13). A
+phase-B unit there is two whole buckets read in file order, so those rates
+measure the device's read-ahead window, which the section "Read-ahead versus scattered reads" keeps at 16 MB for
+phase B. They do not measure the 32 KB latency above. No phase A after phase 0
+ran with one read outstanding at this geometry, so that latency was never
+measured on its own.
 
 `--io-threads K`, default 16, shares a unit's spans over `K` reader threads on
 their **own** rayon pool: not the sweep's, and not the writer's small pool, since
@@ -2238,12 +2247,10 @@ also on identical manifests.
 **This desktop understates the win, for the same reason section F's did.** The
 `N = 20` array pair is 2.8 + 2.1 GB against 62 GB of RAM, so almost every span
 is served from the page cache and the 4.6x is concurrency over `pread`, `memcpy`
-and BLAKE3 rather than over device latency. The fleet's arithmetic is the one
-that matters: at 32 KB a span, `pd-balanced`'s measured ~280 MB/s is ~8500 IOPS,
-i.e. ~117 µs a request with one outstanding, and `pd-standard`'s ~30 MB/s is
-~1 ms. Queue depth 16 removes that factor until the volume's own provisioned
-ceiling binds, which is where the read side should have been all along. That
-prediction is *not* measured here; the fleet will say.
+and BLAKE3 rather than over device latency. The fleet's ~30 and ~280 MB/s
+cannot size the win either, because they are phase-B rates (above). Queue depth
+16 should remove the per-request latency of 32 KB spans until the volume's own
+provisioned ceiling binds. That prediction is *not* measured here.
 
 ## H. Page-aligned array writes
 
@@ -2492,7 +2499,7 @@ schedule, a partition or an order of addition.
    The field widths are asserted rather than assumed — the index bound is
    checked against the *valid* half-code lists, which are Motzkin-order, not
    against the `4^14` table size.
-   **The invalid sentinel is zero, deliberately.** `MEMORY.md` records that
+   **The invalid sentinel is zero, deliberately.** Stage M0b measured that
    these tables allocate 4x what they keep resident because `vec![0u32; 4^14]`
    is calloc'd and the untouched pages never fault in; a `u32::MAX` sentinel
    would have written every page. Storing `h + 1` in the height field keeps

@@ -40,7 +40,7 @@ in memory 10 to 16\% faster on the desktop at 20 threads.  That gain was
 measured with one prime per pass at 19 and 21 vertices per side, which are not
 the modes and sizes of Table~\ref{tab:engine-perf}.  So the table probably
 understates the engine as released, by an amount we did not measure.
-%% Author decision 2026-12-01: keep this disclosure; no re-measurement for the preprint.
+%% Kept as a disclosure (2026-12-01); not re-measured for the preprint.
 
 \begin{table}[t]
 \caption{Machines.  ``Cores'' counts physical cores.  The cloud machines are
@@ -342,7 +342,7 @@ Sequence & Object & \begin{tabular}[b]{@{}r@{}}Vertices\\per side\end{tabular}
 
 \paragraph{The new cycle count.}
 \seq{A003763}(14) counts the Hamiltonian cycles on a grid of $28 \times 28$
-vertices.  %% Live OEIS check: lit/prior-art-check-2026-11-26.md (A003763 rev 93 ends at n = 13).
+vertices.  %% Live OEIS check 2026-11-26: A003763 revision 93 ends at n = 13.
 It is not in the sequence database as of 26 November 2026, and to
 our knowledge no such count has been published elsewhere.  The largest published value is for $26 \times 26$
 vertices~\citep{pettersson2014hamiltonian,oeis:A003763}.  Searching the
@@ -404,7 +404,7 @@ through the same transition function as the engine in memory, but for cycles
 it was compared with the engine in memory only on small grids, at 10 and 12
 vertices per side, where our tests require the same value and the same final
 count array.
-%% A1: tests/aligned_writes.rs (HamCycle, N = 9 cells) and tests/hamiltonian.rs
+%% Tests: tests/aligned_writes.rs (HamCycle, N = 9 cells) and tests/hamiltonian.rs
 %% the_out_of_core_engine_matches_the_serial_sweep (N = 10..12 cells; only
 %% N = 11 is non-zero for cycles); m2disk.rs calls engine2::expand2_into.
 
@@ -426,7 +426,7 @@ path terms.  The second differences of $\log_{10}\seq{A001184}(i)$ are 1.3476
 and 1.3471 at $i = 7$ and 8, from published terms, and 1.3467, 1.3464 and
 1.3462 at $i = 9$ to 11, from ours, so the trend stays smooth.  As for the
 cycle term, this catches only gross errors.
-%% A25: recomputed from lit/b121788.txt (A001184(i) = A121788(2i)) and the
+%% Ratios recomputed from lit/b121788.txt (A001184(i) = A121788(2i)) and the
 %% three crt.txt values; the second differences fall smoothly from i = 4 on.
 
 In the work we surveyed, each new record term came from a single program,
@@ -617,7 +617,7 @@ before we rented the server.
 %% Hourly rates and money: artifacts/costs/hetzner-invoice-2026-09.txt (server plus
 %% IPv4 address per hour; the 324 h line is the a(27) server, the 297 h line the
 %% A003763(14) server).  Money = machine hours x rate: 833.9 x 0.4258, 689.7 x 0.4290.
-%% Cloud total: the user's Google Cloud billing report for September 2026 (pasted
+%% Cloud total: the author's Google Cloud billing report for September 2026 (read
 %% 2026-10-24): Compute Engine list cost NT$37,266.88.  The project existed from
 %% 2026-09-02 16:31 UTC and held no resources after 2026-09-18, so September covers it.
 %% "about 37,000": the report may not be filtered to the project; the billing account's
@@ -709,12 +709,12 @@ are identical in these three revisions and in the engine version that computed
 One pass of each, rerun from revision \texttt{3bde3cd} with no uncommitted changes, gave the same
 residue modulo $2^{31}-1$ as the original pass.
 %% Spot check 2026-12-12: artifacts/ham/rerun-3bde3cd/ (both residues match).
-%% A2/B1: residue-file headers "code=c27f73b" and "code=f32ea29+dirty";
+%% Residue-file headers "code=c27f73b" and "code=f32ea29+dirty";
 %% ham_records.sh appends +dirty on any repository-wide git diff; 3bde3cd
 %% changes only engine-rs/tools/ham_records.sh ("hampath 22 mp32 12") and
 %% deploy/upgrade_a27.sh; the "hamcycle 23 mp32 12" line entered in c8f21a8,
 %% before f32ea29.  git log c27f73b..247b8bb on engine2.rs, state2.rs,
-%% rank.rs, motzkin.rs and weight.rs is empty (adjud-hamengine.md A2/B1).
+%% rank.rs, motzkin.rs and weight.rs is empty.
 
 \paragraph{Days to weeks, on rented machines.}  The campaigns are released as
 the scripts that ran them, with their settings, and as the per-pass files

@@ -1,9 +1,9 @@
 //! The Hamiltonian problem variants: ground truth, cross-engine parity, and the
 //! out-of-core path.
 //!
-//! Ground truth is OEIS b-files and nothing else (`CLAUDE.md` §6d): the
-//! sequences' own entry data mixes exact and estimated terms. Both files carry
-//! stray leading and trailing whitespace, hence the trim.
+//! Ground truth is OEIS b-files and nothing else: the sequences' own entry
+//! data mixes exact and estimated terms. Both files carry stray leading and
+//! trailing whitespace, hence the trim.
 //!
 //! Indexing, which is where both sequences trip people up:
 //!
@@ -93,8 +93,8 @@ fn ham_cycles_are_zero_for_an_odd_number_of_vertices_per_side() {
 /// the same colour of the bipartition while the grid holds an even number of
 /// vertices, so a path through all of them would have to end on the other colour
 /// — and the b-file's entry is a strictly larger count of paths one vertex
-/// short. Both halves are asserted, because `notes/hamiltonian-side-quests.md`
-/// §1 lists A121788 as a Hamiltonian count and it is one only at even `N`.
+/// short. Both halves are asserted, because A121788 is easily taken for a
+/// Hamiltonian count and it is one only at even `N`.
 #[test]
 fn ham_paths_match_b121788_at_even_n_and_are_zero_at_odd_n() {
     for n_cells in 1..=13usize {
@@ -176,7 +176,7 @@ fn ham_paths_match_b121788_at_n16_mod_p61() {
 
 /// Parity with `tools/ham_reference.py`, an independent plug DP that tracks
 /// vertex degrees explicitly rather than through mate codes — the second
-/// implementation `CLAUDE.md` §8 asks for before a value is trusted.
+/// implementation the project requires before a value is trusted.
 ///
 /// Its `w` is vertices per side, so `N = w - 1`, and its `corner` variant is
 /// [`Problem::HamPath`].
@@ -232,7 +232,7 @@ fn matches_the_python_plug_dp() {
 /// problem.
 ///
 /// `peak_slots` is the closed form of `(problem, N)` — the free integrity check
-/// on the encoding that `CLAUDE.md` §4 rests on — and `peak_states` is what
+/// on the encoding that the state counts rest on — and `peak_states` is what
 /// actually gets visited, which for the Hamiltonian problems is a small fraction
 /// of the array. Exact arithmetic, so `peak_states` is a property of the problem
 /// and not of a modulus that some true count happened to divide.

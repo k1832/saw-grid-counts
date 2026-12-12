@@ -2,10 +2,10 @@
 # Milestone M3 end-to-end demo: OEIS a(20) with the integrity layer on, then
 # every check made to fire.
 #
-# a(20) is 88 digits, so `CLAUDE.md` §5's "enough primes plus two redundant"
-# is 10 + 2 = 12 lanes, i.e. six `packed2` passes of N = 19 cells. Every pass
-# runs with read-back digests and 1/64 spot-check re-execution on, leaves a
-# `mac`-chained manifest, and writes its two residues.
+# a(20) is 88 digits, so the provisioning rule's "enough primes plus two
+# redundant" is 10 + 2 = 12 lanes, i.e. six `packed2` passes of N = 19 cells.
+# Every pass runs with read-back digests and 1/64 spot-check re-execution on,
+# leaves a `mac`-chained manifest, and writes its two residues.
 #
 # Then:
 #   PART 2  m3verify reads one run directory and attests to it, timed
@@ -15,7 +15,7 @@
 #           must produce a loud failure rather than a wrong answer, and one
 #           under-instrumented run, which must attest with a visible warning
 #
-# Nothing here is a certificate: `CLAUDE.md` §6c's threat model is random
+# Nothing here is a certificate: the integrity layer's threat model is random
 # hardware faults, and every digest checked is one the prover also computed.
 #
 # ~25 minutes and ~280 GB written on the reference box. Long runs must not sit

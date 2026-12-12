@@ -1,17 +1,20 @@
 //! Milestone M3, component 3: check a redundant residue set, and locate a
 //! single faulty residue.
 //!
-//! `CLAUDE.md` §5 requires at least two redundant CRT primes on every big run.
-//! This is what that redundancy is *for*: with `k` residues of which any
-//! `k - 2` determine the value, one wrong residue is not merely detectable but
-//! attributable, and the value comes back anyway.
+//! The paper's provisioning rule (Section 5) puts at least two redundant CRT
+//! primes on every big run. This is what that redundancy is *for*: with `k`
+//! residues of which any `k - 2` determine the value, one wrong residue is not
+//! merely detectable but attributable to the pass that produced it.
 //!
-//! The tool **assumes** the two spare primes are really spare — that the value
-//! is inside the range `R` of the `k - 2` smallest. That hypothesis cannot be
-//! checked from the residues (`engine_rs::rns`, "V < R is a hypothesis"): an
-//! under-provisioned clean set is indistinguishable from a single fault. So the
-//! range and the reconstruction's size are printed with every verdict, and a
-//! thin margin between them is called out.
+//! The tool **assumes** two things: the two spare primes are really spare (the
+//! value is inside the range `R` of the `k - 2` smallest), and at most one
+//! residue is wrong. Neither can be checked from the residues
+//! (`engine_rs::rns`, "V < R is a hypothesis"). An under-provisioned clean set
+//! is indistinguishable from a single fault, and a fault inside one pass can
+//! change both of that pass's residues. So a located fault means "rerun that
+//! pass", never "use the corrected value". The range and the reconstruction's
+//! size are printed with every verdict, and a thin margin between them is
+//! called out.
 //!
 //! Usage:
 //!
@@ -93,10 +96,10 @@ fn main() {
     let k = set.residues.len();
     let range = set.range();
     // "2 redundant" is the assumption this tool runs on, not a measurement: it
-    // is `CLAUDE.md` §5's provisioning rule, which the caller has to have
-    // applied when choosing the primes. Printing it as a fact would be the tool
-    // vouching for the one thing it cannot check.
-    println!("residues        {k} (assuming 2 of them are redundant, per CLAUDE.md §5)");
+    // is the paper's provisioning rule (Section 5), which the caller has to
+    // have applied when choosing the primes. Printing it as a fact would be the
+    // tool vouching for the one thing it cannot check.
+    println!("residues        {k} (assuming 2 of them are redundant, per the provisioning rule)");
     println!(
         "range R         {} digits ({} bits), the product of the {} smallest primes",
         range.digits(),
@@ -134,13 +137,17 @@ fn main() {
             println!("value           {value}   (reconstructed without index {index})");
             println!("digits          {}", value.digits());
             margin(&range, value);
-            // The verdict is conditional on the value being inside R, and that
-            // condition is the caller's provisioning, not something these
-            // residues establish.
+            // The verdict rests on two hypotheses that these residues cannot
+            // establish: the caller's provisioning keeps the value below R, and
+            // nothing keeps a fault to one residue.
             println!(
-                "conditional on  the value being below R. A clean set whose value is \
-                 at or above R\n                produces this same verdict; the \
-                 residues cannot tell the two apart."
+                "conditional on  the value being below R and at most one residue \
+                 being wrong.\n                Neither can be checked from the \
+                 residues: a clean set whose value\n                is at or \
+                 above R, or one pass with both of its residues wrong,\n                \
+                 can produce this same verdict. Rerun the pass that produced \
+                 the\n                named residue; do not take the value above \
+                 as the result."
             );
             // A located fault is exit 2; a located fault whose *correction*
             // still disagrees with a known value is worse than that, and a

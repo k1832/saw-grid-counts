@@ -41,7 +41,7 @@
 //!                      sizing comes from [`engine_rs::m2disk::plan`], which is
 //!                      the code the real sweep sizes itself with
 //!
-//! Milestone M3 (the integrity layer, `CLAUDE.md` §6c DEFAULT — random
+//! Milestone M3 (the integrity layer of the paper's Section 5 — random
 //! hardware faults, not an adversary):
 //!
 //!   `--audit-rate P`   probability that a unit is recomputed from its input
@@ -252,9 +252,10 @@ fn report<W: DiskWeight>(cfg: &RunConfig, out: &RunOutcome<W>, answer: String, c
 /// Writes the pass's residues where `rnscheck` and `m3verify` can find them.
 ///
 /// One line per prime, so concatenating the `residues.txt` of every pass of one
-/// `N` gives exactly the redundant set `CLAUDE.md` §5 asks for. `mp61` is left
-/// out on purpose: its modulus is wider than the 32 bits the RNS tool's Garner
-/// step keeps in a `u64`, and it is a development mode, not a production lane.
+/// `N` gives exactly the redundant set the provisioning rule asks for. `mp61`
+/// is left out on purpose: its modulus is wider than the 32 bits the RNS tool's
+/// Garner step keeps in a `u64`, and it is a development mode, not a production
+/// lane.
 fn write_residues(cfg: &RunConfig, lines: &[(u32, String)]) {
     let path = cfg.dir.join("residues.txt");
     let (header, label) = match cfg.problem {

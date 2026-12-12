@@ -110,7 +110,8 @@ mod tests {
         }
     }
 
-    /// The counts quoted in `lit/iwashita-2013.md` for the widths we can reach.
+    /// The array sizes of Iwashita et al.'s closed form (TCS-TR-A-13-64, eq. 4)
+    /// for the widths we can reach.
     #[test]
     fn matches_literature_table() {
         for (vertices, total) in [

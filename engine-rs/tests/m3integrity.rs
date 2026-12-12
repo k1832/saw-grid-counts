@@ -1,15 +1,15 @@
 //! Gates for milestone M3, the integrity layer.
 //!
-//! `CLAUDE.md` §7 M3 says "tamper-injection tests must fail loudly". Every test
-//! below therefore *passes by observing a failure*: it corrupts one thing and
-//! checks the run, the verifier or the RNS tool dies rather than carrying the
-//! corruption to an answer. The two that do not are the determinism gates —
-//! auditing must not change what a run computes, or it would be an
+//! The milestone's rule is that tamper-injection tests must fail loudly. Every
+//! test below therefore *passes by observing a failure*: it corrupts one thing
+//! and checks the run, the verifier or the RNS tool dies rather than carrying
+//! the corruption to an answer. The two that do not are the determinism
+//! gates — auditing must not change what a run computes, or it would be an
 //! instrument that perturbs its own measurement.
 //!
-//! The threat model is `CLAUDE.md` §6c's DEFAULT one: random hardware faults.
-//! None of these checks is sound against someone who chooses the corruption,
-//! and nothing here is a certificate.
+//! The threat model is the integrity layer's: random hardware faults. None of
+//! these checks is sound against someone who chooses the corruption, and
+//! nothing here is a certificate.
 
 use std::path::PathBuf;
 

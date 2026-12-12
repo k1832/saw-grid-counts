@@ -1,8 +1,8 @@
 //! In-RAM prototype of the M2 two-phase paired-bucket schedule.
 //!
-//! `notes/m2-design-sketch.md` §3b proposes running the out-of-core sweep as two
-//! phases per grid row, so that no layer ever needs a state outside the unit
-//! currently resident in RAM:
+//! The paper's Section 4 runs the out-of-core sweep as two phases per grid
+//! row, so that no layer ever needs a state outside the unit currently
+//! resident in RAM:
 //!
 //! - **Phase A** processes *pairs* of suffix buckets — keys differing only in
 //!   the `g` bit of the split column `j` — through `Right(0,1) .. Down(j-2)`,
@@ -10,9 +10,8 @@
 //! - **Phase B** processes single prefix buckets through
 //!   `Right(j,j+1) .. Down(n-1)`.
 //!
-//! The schedule passed adversarial review on paper
-//! (`notes/m2-bucketing-review2-gemini.md`). This module is the computational
-//! check of that review: it holds the whole population in one [`Store`] and
+//! The schedule was first argued on paper. This module is the computational
+//! check of that argument: it holds the whole population in one [`Store`] and
 //! makes the schedule reach it *only* through [`Store::load`] /
 //! [`Store::store`], with `assert!` — not `debug_assert!` — on every state read
 //! and written, keyed on the loaded unit's `P`/`S` membership. If the schedule

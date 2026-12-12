@@ -1,12 +1,12 @@
 """Independent check of the joining lemma (odd n) and Prop. A.9 (even n),
-written from the definitions of the review packet notes/glue-proof-for-review.md
-only. It imports no engine or mitm code, unlike tools/bruteglue.py.
+written from the definitions of the proof only. It imports no engine or mitm
+code, unlike tools/bruteglue.py.
 
-Provenance: written on 2026-10-22 by an external reviewer of that packet (a
-separate Claude Code session that was given the packet and the repository),
-and adopted unchanged apart from these docstrings. The review is
-notes/glue-proof-review-2026-10-22-a.md. "Packet section 3" below means the
-packet's definitions, which match Appendix A of the paper.
+Provenance: written on 2026-10-22 by an external reviewer of the proof (a
+separate Claude Code session that was given a draft of the proof and the
+repository), and adopted unchanged apart from these docstrings. "Packet
+section 3" below means the definitions of that draft, which match Appendix A
+of the paper.
 
 What it checks, for each n given:
 - the sum of u[sigma] y[tau] over legal pairs equals a(n) of A007764;

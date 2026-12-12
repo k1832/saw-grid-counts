@@ -1,16 +1,17 @@
 //! Milestone M3, component 3: redundant residue checking.
 //!
-//! A production run produces one residue of `a(N)` per prime. `CLAUDE.md` §5
-//! requires **at least two redundant primes** beyond the number needed to pin
-//! the value down, so a set of `k` residues is over-provisioned: any `k - 2` of
-//! them already determine `a(N)`. That slack is what lets this module do more
-//! than detect a disagreement — it can say *which* residue is wrong and what the
-//! value would have been without it.
+//! A production run produces one residue of `a(N)` per prime. The
+//! provisioning rule (paper, Section 5) asks for **at least two redundant
+//! primes** beyond the number needed to pin the value down, so a set of `k`
+//! residues is over-provisioned: any `k - 2` of them already determine `a(N)`.
+//! That slack is what lets this module do more than detect a disagreement — it
+//! can say *which* residue is wrong and what the value would have been without
+//! it.
 //!
-//! The threat model is `CLAUDE.md` §6c's DEFAULT one: **random hardware
-//! faults**, not an adversary. A machine that returns a wrong residue for one
-//! prime — a bad DIMM, a mercurial core, a bit rotting on an SSD — is what this
-//! catches. Nothing here is sound against someone who chooses the residues.
+//! The threat model is the integrity layer's: **random hardware faults**, not
+//! an adversary. A machine that returns a wrong residue for one prime — a bad
+//! DIMM, a mercurial core, a bit rotting on an SSD — is what this catches.
+//! Nothing here is sound against someone who chooses the residues.
 //!
 //! # The test
 //!
@@ -74,19 +75,19 @@
 //! **So provisioning is part of the protocol, not an afterthought.** `k` must
 //! be chosen *before* the run from a trusted a-priori bound on the size of the
 //! answer — the OEIS b-file for a term being reproduced, or the growth-constant
-//! estimate `a(N) ~ a(N-1) * lambda^(2N-1)` for a new one (`CLAUDE.md` §1) —
+//! estimate `a(N) ~ a(N-1) * lambda^(2N-1)` for a new one —
 //! as
 //!
 //! ```text
 //! k >= ceil(bits(V) / 31) + 2        for 31-bit lanes
 //! ```
 //!
-//! which is exactly `CLAUDE.md` §5's "enough primes for the value plus two
-//! redundant", and why §5 records 21 + 2 for `a(28)` rather than 21. Choosing
-//! `k` from the *reconstructed* value instead would be circular. [`RnsSet::range`]
-//! reports `R` so the margin `bits(R) - bits(V)` can be quoted with any verdict;
-//! a margin under one lane means the next term, or a value one prime larger
-//! than expected, would fall outside the hypothesis.
+//! which is exactly the provisioning rule: enough primes for the value plus two
+//! redundant. Choosing `k` from the *reconstructed* value instead would be
+//! circular. [`RnsSet::range`] reports `R` so the margin `bits(R) - bits(V)`
+//! can be quoted with any verdict; a margin under one lane means the next term,
+//! or a value one prime larger than expected, would fall outside the
+//! hypothesis.
 
 use std::fmt;
 

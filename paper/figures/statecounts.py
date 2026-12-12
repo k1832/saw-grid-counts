@@ -35,7 +35,8 @@ COMPACT_PEAK = {
 }
 
 # Peak live states of the encoding that stores a partner index per slot, by
-# cells per side.  Source: CLAUDE.md section 4 for N = 4..16 and
+# cells per side.  Source: exact counts measured with engine.py (N = 4..11)
+# and engine-rs (N = 12..16, engine-rs/README.md "Peak live mate-states"), and
 # engine-rs/README.md (side-by-side comparison) for N = 17.
 PARTNER_PEAK = {
     4: 54, 5: 136, 6: 348, 7: 904, 8: 2377, 9: 6316, 10: 16933,

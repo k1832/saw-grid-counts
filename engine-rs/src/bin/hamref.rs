@@ -1,7 +1,7 @@
 //! Second, independent implementation of the Hamiltonian counts on the `w x w`
 //! vertex grid, ported from `tools/ham_reference.py`.
 //!
-//! `CLAUDE.md` §8 wants two implementations to agree before a value is
+//! The project rule is that two implementations agree before a value is
 //! trusted, so independence from [`engine_rs::engine2`] is the point of this
 //! file: its own transition rules (plug slots that name a partner *index*, not
 //! Iwashita mate codes), its own state encoding, and a hash map instead of a

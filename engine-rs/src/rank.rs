@@ -53,7 +53,7 @@ const IDX_MASK: u32 = (1 << IDX_BITS) - 1;
 /// width and only a Motzkin-order handful of those subcodes are valid, so the
 /// array is allocated with `vec![0; n]` — calloc — and the pages nothing writes
 /// are never faulted in. A non-zero sentinel would touch all 1.07 GB of the
-/// left table on every sweep (`MEMORY.md`: allocated and resident differ 4x
+/// left table on every sweep (measured: allocated and resident differ 4x
 /// here). `h + 1 <= 15` still fits the 4-bit field, asserted in
 /// [`HalfTables::new`].
 const INVALID: u32 = 0;

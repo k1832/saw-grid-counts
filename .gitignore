@@ -1,6 +1,6 @@
 __pycache__/
 # third-party downloads kept local only (unclear redistribution rights);
-# our notes (*.md) and the OEIS b-file stay tracked
+# the OEIS b-files and entry snapshots stay tracked
 lit/*.pdf
 lit/*.txt
 !lit/b007764.txt
@@ -14,5 +14,5 @@ review/out/
 lit/*/**/*.pdf
 lit/*/**/*.txt
 !lit/oeis-*/*.txt
-# stray Claude Code session transcripts saved at the repo root
+# stray session logs saved at the repo root
 /*-local-command-caveat*.txt

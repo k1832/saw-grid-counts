@@ -22,7 +22,7 @@
 //!
 //! # What the chain does and does not mean
 //!
-//! `CLAUDE.md` §6c's DEFAULT threat model is **random hardware faults**, not a
+//! The integrity layer's threat model is **random hardware faults**, not a
 //! malicious prover. The chain is a keyless hash chain: anyone who edits the
 //! file can recompute it. It detects bit rot, truncation, a half-written line
 //! and a mixed-up pair of runs. It is not a signature and proves nothing about
@@ -31,11 +31,11 @@
 //! # What the chain covers
 //!
 //! Array digests, byte counts and run parameters only. Transition counts, live
-//! state counts and timings are deliberately absent: `MEMORY.md` records that
-//! both transition counts and peak live counts are **prime-dependent** (a state
-//! whose weight is `0` mod this pass's prime is skipped), so binding them would
-//! make two arithmetically equivalent runs disagree. Timings are
-//! nondeterministic for the obvious reason.
+//! state counts and timings are deliberately absent: both transition counts
+//! and peak live counts are **prime-dependent** (a state whose weight is `0`
+//! mod this pass's prime is skipped), so binding them would make two
+//! arithmetically equivalent runs disagree. Timings are nondeterministic for
+//! the obvious reason.
 
 use crate::engine2::Problem;
 use std::fmt::Write as _;

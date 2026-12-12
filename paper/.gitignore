@@ -8,4 +8,5 @@
 *.toc
 *.fls
 *.fdb_latexmk
-# main.pdf is tracked on purpose: the user reviews the rendered paper on GitHub.
+# main.pdf is built locally; the final PDF is attached to each release.
+main.pdf

@@ -72,7 +72,7 @@ fn modp_a9_matches_reduced_exact() {
 
 #[test]
 fn peak_state_counts_match_reference_table() {
-    // Exact peak live mate-state counts recorded in CLAUDE.md section 4.
+    // Exact peak live mate-state counts, measured with engine.py.
     let expected = [(4, 54), (5, 136), (6, 348), (7, 904), (8, 2377), (9, 6316)];
     for (n, peak) in expected {
         let res = engine_rs::sweep::<Mp61>(&engine_rs::SweepConfig::corner_to_corner(n));
@@ -144,8 +144,9 @@ fn compact_array_size_matches_the_closed_form() {
     }
 }
 
-/// Peak live compact states, and the ratio against the M0a mate encoding that
-/// `lit/iwashita-2013.md` predicts (~1.27, drifting down).
+/// Peak live compact states. They equal Iwashita et al.'s closed form
+/// (TCS-TR-A-13-64, eq. 4); the M0a mate encoding's peaks are ~1.27x larger,
+/// drifting down.
 #[test]
 fn compact_peak_live_states() {
     let expected = [(4, 42), (5, 106), (6, 272), (7, 708), (8, 1865), (9, 4963)];

@@ -34,7 +34,7 @@
 //!    [`crate::rns`], and — the file being outside the `mac` chain — *bound* to
 //!    the residue the manifest's own final record commits to.
 //!
-//! This is `CLAUDE.md` §6c's DEFAULT integrity layer, whose threat model is
+//! This is the integrity layer of the paper's Section 5, whose threat model is
 //! random hardware faults. A verdict here is not a certificate and the run is
 //! not "certified": everything checked is a hash the prover also computed, so a
 //! prover who wanted to lie could. What it rules out is the run having drifted
@@ -432,7 +432,7 @@ fn audit_coverage(sum: &Summary, rep: &mut Report) {
 
 /// The per-phase `audited=` counts, redrawn rather than believed.
 ///
-/// `CLAUDE.md` §6c's audit is only worth its cost if the count is a fact about
+/// The spot-check audit is only worth its cost if the count is a fact about
 /// the run and not a number the run wrote about itself. The sampler is
 /// `SplitMix64(BLAKE3(audit_seed ‖ phase))`, a documented function of fields the
 /// manifest carries, so a verifier redraws it for every phase record — the ones

@@ -1,8 +1,8 @@
 //! `src/bin/hamref.rs`, the independent plug DP, against the OEIS b-files and
 //! against the main compact engine.
 //!
-//! Ground truth is b-files and nothing else (`CLAUDE.md` §6d). All three carry
-//! stray leading whitespace, hence the whitespace split.
+//! Ground truth is b-files and nothing else. All three carry stray leading
+//! whitespace, hence the whitespace split.
 //!
 //! Indexing, which differs per sequence and per engine:
 //!
@@ -130,8 +130,8 @@ fn free_counts_match_b096969() {
     }
 }
 
-/// The point of the whole binary (`CLAUDE.md` §8): the same residue out of two
-/// implementations that share no transition code.
+/// The point of the whole binary: the same residue out of two implementations
+/// that share no transition code.
 ///
 /// The schedule indices are the two lanes of one `packed2` pass, so these are
 /// residues a record run actually prints.

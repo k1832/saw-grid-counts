@@ -1,9 +1,9 @@
 //! Milestone M2: the out-of-core frontier sweep.
 //!
 //! The count array lives in a file and only one *unit* — a slice of the
-//! `(P, S)` chunk grid — is resident at a time. The schedule is the one
-//! `notes/m2-design-sketch.md` §3b proposes and `src/m2proto.rs` validated in
-//! RAM: each grid row is cut into
+//! `(P, S)` chunk grid — is resident at a time. The schedule is the two-phase
+//! one of the paper's Section 4, which `src/m2proto.rs` validated in RAM: each
+//! grid row is cut into
 //!
 //! - **phase A**, layers `Right(0,1) .. Down(j-1)`, run over units that are
 //!   *ranges of suffix keys* aligned to the pairs `{2t, 2t+1}` the straddling
@@ -83,18 +83,18 @@
 //!
 //! # The integrity layer (milestone M3)
 //!
-//! `CLAUDE.md` §6c's DEFAULT variant, whose threat model is **random hardware
+//! The paper's Section 5 layer, whose threat model is **random hardware
 //! faults** — a mercurial core, a bad DIMM, a bit rotting between a write and
 //! the read that follows it — and explicitly *not* a malicious prover. Nothing
 //! here is a certificate and nothing here is called one.
 //!
 //! - every byte written is counted, printed per phase and appended to
-//!   `run.log`, as `CLAUDE.md` §8 requires;
+//!   `run.log`, so the bytes written to each drive are on record;
 //! - each prefix bucket is BLAKE3-hashed as it is written, the bucket hashes
 //!   are chained in `P` order into a phase hash, and the phase hashes are
 //!   chained into a run hash. The hash covers the array bytes only — never
 //!   transition counts or live-state counts, which are prime-dependent
-//!   (`MEMORY.md`), and never timings;
+//!   (a state whose weight is `0` mod the prime is skipped), and never timings;
 //! - each phase **re-derives the digest of the array it reads** and compares it
 //!   with what the phase that wrote it committed to, so a byte that changes on
 //!   disk between two phases stops the run instead of riding it to the answer
@@ -297,9 +297,9 @@ impl Unit {
     /// The bounds check is a *release* assert and is what stops a schedule bug
     /// from turning into a silently wrong answer: an out-of-unit successor
     /// would otherwise land on some other chunk's slot. Two compares on values
-    /// already in registers — the closure claim of
-    /// `notes/m2-bucketing-review2-gemini.md` Q3/Q5 is cheap enough to check on
-    /// every transition of a record-scale run.
+    /// already in registers — the schedule's claim that no transition leaves
+    /// its unit (paper, Section 4) is cheap enough to check on every transition
+    /// of a record-scale run.
     #[inline]
     fn lc_of(&self, p: usize, s: usize) -> usize {
         let dp = p.wrapping_sub(self.p0);
@@ -357,7 +357,8 @@ fn active(op: Op2) -> (usize, usize) {
 ///
 /// **Why the parallel writes are disjoint.** A transition writes only the
 /// layer's two active columns plus a far-end flip, and a flip is `g`-invariant
-/// (`notes/m2-design-sketch.md` §2), so the output chunk agrees with the input
+/// (it switches a left end to a right end or back, never whether the slot holds
+/// a loose end; paper, Section 4), so the output chunk agrees with the input
 /// chunk on every `g` bit outside those two columns. Grouping the unit's chunks
 /// by "pattern with the active bits cleared" therefore gives at most four
 /// chunks per group and no transition ever leaves its group. Groups are handed
@@ -979,11 +980,13 @@ struct SpanTask<'a, W> {
 /// 8192 buckets, 16384 suffix keys, 4096 units to a phase, hence ~32 KB a span —
 /// a serial reader asks the disk for 8192 unrelated 32 KB blocks *one at a
 /// time*, and on a network volume it is then paid in latency rather than in
-/// bandwidth: the fleet measured ~30 MB/s on `pd-standard` and ~280 MB/s on
-/// `pd-balanced`, both far under what those volumes stream, with the read queue
-/// starving the writer sharing the phase. `io_threads` spans in flight multiply
-/// the queue depth the disk sees by `io_threads`. (The `a(26)` geometry had
-/// ~720 KB spans and never showed this.)
+/// bandwidth, with the read queue starving the writer sharing the phase.
+/// `io_threads` spans in flight multiply the queue depth the disk sees by
+/// `io_threads`. (The `a(26)` geometry had ~720 KB spans and never showed
+/// this.) The fleet's ~30 MB/s on `pd-standard` and ~280 MB/s on `pd-balanced`
+/// do not measure this latency: they were phase-B reads of whole buckets, bound
+/// by the device's read-ahead window (README, "Reading a unit's spans
+/// concurrently").
 ///
 /// # Why that cannot move the read-back digest
 ///
@@ -1488,7 +1491,7 @@ pub struct RunConfig {
     pub overlap: bool,
 }
 
-/// Default audit rate: `CLAUDE.md` §6c asks for randomised spot-check
+/// Default audit rate: the integrity layer asks for randomised spot-check
 /// re-execution, and 1/64 costs ~1.6% of compute for a 1 - (63/64)^u chance of
 /// covering any given fault-prone unit over `u` units of a run.
 pub const DEFAULT_AUDIT_RATE: f64 = 1.0 / 64.0;
@@ -1601,7 +1604,7 @@ struct Checkpoint {
     transitions: u64,
     /// Upper bound on bytes written by phases that were interrupted and redone,
     /// which `bytes_written` (completed phases only) cannot see. Kept so the
-    /// SSD-endurance total `CLAUDE.md` §8 asks for stays conservative.
+    /// SSD-endurance total on record stays conservative.
     unledgered: u64,
 }
 
@@ -2213,8 +2216,8 @@ pub fn run<W: DiskWeight>(cfg: &RunConfig, ctx: W::Ctx) -> RunOutcome<W> {
         };
         // The interrupted phase wrote an unknown prefix of its output before it
         // died, and those bytes are not in the ledger: `bytes_written` counts
-        // completed phases. Record the upper bound so the endurance total that
-        // `CLAUDE.md` §8 asks for stays conservative rather than optimistic.
+        // completed phases. Record the upper bound so the endurance total on
+        // record stays conservative rather than optimistic.
         let redo = if got.phases_done.is_multiple_of(2) {
             lay_bpj.total
         } else {

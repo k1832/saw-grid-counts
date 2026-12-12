@@ -3,8 +3,8 @@
 //!
 //! [`crate::rank`] hashes a code by its half-split rank, which orders states by
 //! `(start height, left subcode, right subcode)`. That order is what the
-//! in-RAM sweep wants, and it is exactly the wrong one for the M2 schedule of
-//! `notes/m2-design-sketch.md` §3b: there the disk file must be sorted by
+//! in-RAM sweep wants, and it is exactly the wrong one for the M2 two-phase
+//! schedule (paper, Section 4): there the disk file must be sorted by
 //! `(prefix key, suffix key, index)`, so that a phase's RAM-resident unit is a
 //! small set of long runs rather than a scatter.
 //!

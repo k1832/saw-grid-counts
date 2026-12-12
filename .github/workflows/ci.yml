@@ -22,7 +22,7 @@ jobs:
         run: cargo fmt --check
       - name: Clippy
         run: cargo clippy --all-targets -- -D warnings
-      # Standing invariant (CLAUDE.md section 8): exact a(1)..a(13) must match
+      # Project rule: after any engine change, a(1)..a(13) must match exactly
       # before anything else lands.
       - name: Test
         run: cargo test

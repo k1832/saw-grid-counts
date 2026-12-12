@@ -1,0 +1,31 @@
+cff-version: 1.2.0
+message: "If you use these programs or data, please cite them as below."
+title: "saw-grid-counts"
+abstract: >-
+  Programs, campaign records and paper source for counting self-avoiding walks
+  between opposite corners of a square grid (OEIS A007764) and Hamiltonian
+  paths and cycles on it (A001184, A003763).
+type: software
+authors:
+  - family-names: Morisaki
+    given-names: Keita
+license:
+  - MIT
+  - CC-BY-4.0
+repository-code: "https://github.com/k1832/saw-grid-counts"
+keywords:
+  - self-avoiding walks
+  - exact enumeration
+  - transfer matrix
+  - external memory
+  - residue number systems
+  - fault detection
+preferred-citation:
+  type: unpublished
+  title: >-
+    Reproducing A007764 and Extending Two Hamiltonian Sequences: An
+    Out-of-Core Frontier Sweep with an Integrity Layer
+  authors:
+    - family-names: Morisaki
+      given-names: Keita
+  year: 2026

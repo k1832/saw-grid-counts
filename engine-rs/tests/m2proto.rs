@@ -1,10 +1,9 @@
 //! The M2 schedule gate.
 //!
-//! `notes/m2-bucketing-for-review.md` (v2) claims a grid row can be run as two
+//! The schedule of the paper's Section 4 claims a grid row can be run as two
 //! phases over RAM-sized units — suffix-bucket pairs, then prefix buckets —
-//! with no cross-unit traffic and no shuffle pass. The claim passed adversarial
-//! review on paper (`notes/m2-bucketing-review2-gemini.md`). These tests are
-//! the computational check of it.
+//! with no cross-unit traffic and no shuffle pass. These tests are the
+//! computational check of that claim.
 //!
 //! Three things are gated, in increasing order of strength:
 //!

@@ -125,11 +125,11 @@ fn is_prime(n: u32) -> bool {
 ///
 /// This is the production prime schedule, and it is deliberately *derivable
 /// rather than tabulated*: a reproducer needs only the rule "the k-th largest
-/// prime below 2^31", not a list to be trusted. `CLAUDE.md` §5 sizes a full
-/// `a(28)` reconstruction at 19 such primes (177 digits ~ 585 bits, 19 x 31 =
-/// 589) plus 2 redundant ones for RNS error detection and location, so a run
-/// schedule is `prime_schedule(21)` and one machine takes a contiguous slice of
-/// it.
+/// prime below 2^31", not a list to be trusted. The project's brief sized a
+/// full `a(28)` reconstruction at 19 such primes (177 digits ~ 585 bits,
+/// 19 x 31 = 589) plus 2 redundant ones for RNS error detection and location,
+/// so a run schedule is `prime_schedule(21)` and one machine takes a contiguous
+/// slice of it.
 ///
 /// The first entry is 2^31 - 1, the Mersenne prime M31.
 pub fn prime_schedule(count: usize) -> Vec<u32> {
@@ -261,9 +261,9 @@ impl Default for PrimePair {
 /// lane 1 in the high 32 bits, each fully reduced modulo its own prime.
 ///
 /// Same 8 bytes per array slot as [`Mp61`], but it retires two CRT primes per
-/// pass instead of one. `CLAUDE.md` §5 budgets 19 + 2 primes of 31 bits for
-/// `a(28)`; at one prime per pass that is 21 sweeps of the whole array, at two
-/// it is 11.
+/// pass instead of one. The project's brief budgeted 19 + 2 primes of 31 bits
+/// for `a(28)`; at one prime per pass that is 21 sweeps of the whole array, at
+/// two it is 11.
 ///
 /// # Why the lanes cannot interfere
 ///
@@ -496,7 +496,7 @@ mod tests {
                 assert!(!is_prime(c), "{c} was skipped");
             }
         }
-        // A `CLAUDE.md` §5 run schedule is 19 primes to cover ~585 bits plus 2
+        // The brief's run schedule is 19 primes to cover ~585 bits plus 2
         // redundant ones, and asking for fewer must return a prefix of it.
         assert_eq!(prime_schedule(2), vec![s[0], s[1]]);
         assert_eq!(prime_schedule(21).len(), 21);

@@ -109,8 +109,8 @@ processes the group, so equal states meet in memory and are merged at once.
 In each phase of our schedule the successors of a group stay in that group,
 and the file order of Figure~\ref{fig:layout} lets both phases read their
 groups as contiguous spans.
-%% Zhou and Hansen read in full (AAAI-04 PDF, pp. 683-688; adjud-citations.md
-%% A19(b)).  No novelty claimed for alternating two groupings: their IJCAI-07
+%% Zhou and Hansen read in full (AAAI-04 PDF, pp. 683-688).  No novelty
+%% claimed for alternating two groupings: their IJCAI-07
 %% edge partitioning was read only in part.
 
 \begin{figure}[t]
@@ -132,7 +132,7 @@ groups as contiguous spans.
 %% The unit is two key pairs wide; key pair (4,5) shows the move of the
 %% layer across the split.  Its edge also flips slot j-1, the highest bit of
 %% the prefix key, so the move goes half the buckets down: row 1 to row 4 of
-%% the six drawn (m2proto.rs layout; adjud-hamengine.md B21).
+%% the six drawn (m2proto.rs layout).
 \begin{scope}
   \foreach \r in {0,...,5} \foreach \c in {0,...,7} \node[cell] at (\c,-\r) {};
   \foreach \r in {0,...,5} \foreach \c in {2,...,5} \node[hot] at (\c,-\r) {};
@@ -370,7 +370,7 @@ Section~\ref{sec:variants} have smaller files, and a pass for them at 28
 vertices per side carrying two residues writes 109.55\,TB.  The verifier compares the byte counter in each
 manifest with this form of the write formula (verifier check~9,
 Table~\ref{tab:checks}).
-%% B20: check 9 is manifest.rs expected_bytes_written = n (slots + bp_slots)
+%% Check 9 is manifest.rs expected_bytes_written = n (slots + bp_slots)
 %% slot_bytes, with the run's own array sizes.  Cycles: slots = M_28, bp_slots
 %% = M_28 + M_27, 28 (2 M_28 + M_27) 8 B = 109,548,169,745,280 B, as in the
 %% A003763(14) manifests.
@@ -390,7 +390,7 @@ second over the $\sawcount{25}$ pass.  The uninterrupted campaign passes ran at 
 eight-core cloud machines for $\sawcount{26}$, $6.2 \times 10^{8}$ on the
 sixteen-core server for $\sawcount{27}$, and $2.5 \times 10^{8}$ for
 \seq{A003763}(14), whose passes write more bytes per transition.
-%% A7: "transitions/sec" lines of artifacts/a25/a25-desktop.log (8.598e8),
+%% Sources: "transitions/sec" lines of artifacts/a25/a25-desktop.log (8.598e8),
 %% a26/p*/pass*.log (3.316e8 to 3.685e8 without the resumed pass 0), a27/hel1
 %% (6.178e8 to 6.202e8 without the resumed passes 3 and 7) and ham28/hel2
 %% (2.452e8 to 2.489e8 without the resumed pass 2).
@@ -543,11 +543,11 @@ the latency of a network volume, not its bandwidth.  Apart from phase 0, which
 reads the starting array, no first phase ran with one request outstanding at
 27 vertices per side, so the effect of this cause was not measured on its own, and
 Table~\ref{tab:ioclass} has no row for it.
-%% W1 (round 2): fleet-watch.log has no first phase (kind A) after phase 0 at
+%% fleet-watch.log has no first phase (kind A) after phase 0 at
 %% split 13 under the old reader other than phase 0, which reads the seed
 %% array (1.08e12 B in about 970 s, not a volume rate).  The 30 and
 %% 280 MB/s rows are second phases (1.459e12 B read in 49388 s on saw-q0 and
-%% in 5276 s on saw-q4), not first phases as README G says.
+%% in 5276 s on saw-q4), not first phases.
 
 We now spread a unit's spans over several reader threads, sixteen at first
 in the cloud attempt, each with its own
@@ -870,8 +870,8 @@ engine's residues.
 %% Required by Springer Nature's AI policy (describe generative-AI use in the
 %% methods) and ACM's.  Written to be fair in both directions: the author's
 %% role as the author states it (2026-10-25), every kind of AI use, and what
-%% the checks do and do not cover.  Author decision 2026-12-12: the author did
-%% not check the proofs line by line, so the text says that no human has.
+%% the checks do and do not cover.  As of 2026-12-12 the author had not
+%% checked the proofs line by line, so the text says that no human has.
 \subsection{Use of AI tools}
 \label{sec:ai-use}
 
