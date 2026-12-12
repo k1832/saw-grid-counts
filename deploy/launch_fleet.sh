@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
-# Launch one on-demand c3d-standard-16 VM + 1.2 TB disk per pass in PASSES,
+# Launch one on-demand $MT VM + 1.2 TB disk per pass in PASSES,
 # deploy, and start its single-pass campaign driver. Usage: launch_fleet.sh 2 3 4 ...
 set -uo pipefail
 ZONE=europe-west4-a
+MT=${MT:-c3d-standard-16}   # machine family per invocation: per-family CPU quotas differ
 KIT=$(cd "$(dirname "$0")" && pwd)
 for P in "$@"; do
   VM=saw-p$P; DISK=a26-d$P
   gcloud compute disks describe $DISK --zone $ZONE >/dev/null 2>&1 || gcloud compute disks create $DISK --zone $ZONE --type pd-balanced --size 1200GB --quiet
-  gcloud compute instances describe $VM --zone $ZONE >/dev/null 2>&1 || gcloud compute instances create $VM --zone $ZONE --machine-type c3d-standard-16 \
+  gcloud compute instances describe $VM --zone $ZONE >/dev/null 2>&1 || gcloud compute instances create $VM --zone $ZONE --machine-type $MT \
     --disk name=$DISK,device-name=scratch,mode=rw --image-family debian-12 --image-project debian-cloud --boot-disk-size 20GB \
     --metadata pass-range="$P $P" --metadata-from-file startup-script=$KIT/startup-a26.sh --quiet
   (
