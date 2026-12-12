@@ -23,9 +23,9 @@ pub use engine::{
 };
 pub use engine2::{
     Epilogue, Layer, Op2, ParConfig, Stats2, Sweep2Result, TSlot, Tables, count_paths2,
-    count_paths2_ctx, count_paths2_par, count_paths2_par_ctx, layer_plan, state_space, sweep2,
-    sweep2_ctx, sweep2_par, sweep2_par_ctx, sweep2_par_with_hook, sweep2_par_with_hook_ctx,
-    sweep2_with_hook, sweep2_with_hook_ctx,
+    count_paths2_ctx, count_paths2_par, count_paths2_par_ctx, group_input_sizes, layer_plan,
+    state_space, sweep2, sweep2_ctx, sweep2_par, sweep2_par_ctx, sweep2_par_with_hook,
+    sweep2_par_with_hook_ctx, sweep2_with_hook, sweep2_with_hook_ctx,
 };
 pub use rank::{HalfTables, Indexer};
 pub use state::State;

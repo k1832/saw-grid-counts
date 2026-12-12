@@ -9,16 +9,20 @@
 //!   `--serial`         the un-partitioned sweep, for the parallel baseline
 //!   `--prefix-bits K`  frontier columns indexing the `g`-code partition
 //!   `--min-slots S`    layers smaller than this stay serial
+//!   `--inplace`        one array instead of two, at the cost of per-thread
+//!                      scratch; see `--group-stats` for what that costs
 //!   `--weight MODE`    `mp61` (default), `packed2` or `mp32`
 //!   `--pass I`         `packed2`: schedule pass `I`, i.e. lane primes
 //!                      `2I` and `2I+1` of `weight::prime_schedule`
 //!   `--prime-index I`  `mp32`: schedule entry `I`
+//!   `--group-stats`    print the `g`-code group size distribution and the
+//!                      in-place scratch bound it implies, and run nothing
 
 use std::time::Instant;
 
 use engine_rs::{
     Epilogue, Mp32, Mp61, Packed2, ParConfig, Prime32, PrimePair, Sweep2Result, Weight,
-    state_space, sweep2_ctx, sweep2_par_ctx,
+    group_input_sizes, state_space, sweep2_ctx, sweep2_par_ctx,
 };
 
 /// Peak resident set size in KiB, from `/proc/self/status`.
@@ -45,9 +49,74 @@ fn run<W: Weight + Send + Sync>(
     (res, t0.elapsed().as_secs_f64())
 }
 
+/// The `g`-code group sizes, and the scratch the in-place sweep needs.
+///
+/// The bound that matters in practice is `threads x the LARGEST group in the
+/// whole plan`: per-thread scratch buffers are reused across ~1100 layers and
+/// never shrink, so every worker eventually holds one sized by the biggest
+/// group it ever drew. The "top T/tot" column below (the `threads` largest
+/// groups of one layer together) is the counterfactual for per-layer freeing,
+/// NOT the real bound — the measured N=23 run held 40.7% of the array in
+/// scratch, matching threads x max-group, against this tool's 17.8% headline.
+fn group_stats(n: usize, cfg: ParConfig, bytes_per_slot: usize) {
+    let threads = if cfg.threads == 0 {
+        std::thread::available_parallelism().map_or(1, |t| t.get())
+    } else {
+        cfg.threads
+    };
+    let total = state_space(n);
+    println!(
+        "N = {n}, {total} array slots, prefix bits {} (capped at {}), {threads} threads",
+        cfg.prefix_bits,
+        n / 2,
+    );
+    println!(
+        "{:>6}  {:>7}  {:>14}  {:>9}  {:>9}  {:>13}",
+        "layer", "groups", "max group", "max/total", "top T/tot", "top T MiB"
+    );
+    let mut worst = 0f64;
+    let mut worst_bytes = 0f64;
+    let mut max_group = 0u64;
+    for (layer, mut sizes) in group_input_sizes(n, Epilogue::Deferred, cfg) {
+        let groups = sizes.len();
+        sizes.sort_unstable_by(|a, b| b.cmp(a));
+        max_group = max_group.max(sizes[0]);
+        let top: u64 = sizes.iter().take(threads).sum();
+        // Against the whole array, not the layer's own family: the scratch has
+        // to be paid on top of the one array that sits there all sweep.
+        let frac = top as f64 / total as f64;
+        let mib = top as f64 * bytes_per_slot as f64 / (1024.0 * 1024.0);
+        worst = worst.max(frac);
+        worst_bytes = worst_bytes.max(mib);
+        println!(
+            "{:>6}  {:>7}  {:>14}  {:>8.3}%  {:>8.3}%  {:>13.1}",
+            layer,
+            groups,
+            sizes[0],
+            100.0 * sizes[0] as f64 / total as f64,
+            100.0 * frac,
+            mib
+        );
+    }
+    println!(
+        "worst single-layer shape (per-layer-freeing counterfactual): {:.3}% \
+         of the array, {:.1} MiB at {} B/slot",
+        100.0 * worst,
+        worst_bytes,
+        bytes_per_slot
+    );
+    println!(
+        "steady-state bound (buffers reused, never shrink): threads x max \
+         group = {:.3}% of the array, {:.1} MiB",
+        100.0 * threads as f64 * max_group as f64 / total as f64,
+        threads as f64 * max_group as f64 * bytes_per_slot as f64 / (1024.0 * 1024.0),
+    );
+}
+
 fn main() {
     let mut cfg = ParConfig::default();
     let mut serial = false;
+    let mut stats_only = false;
     let mut mode = String::from("mp61");
     let mut pass = 0usize;
     let mut targets: Vec<usize> = Vec::new();
@@ -66,6 +135,8 @@ fn main() {
             "--pass" | "--prime-index" => pass = value("--pass"),
             "--weight" => mode = args.next().expect("--weight needs a mode"),
             "--serial" => serial = true,
+            "--inplace" => cfg.in_place = true,
+            "--group-stats" => stats_only = true,
             _ => targets.push(arg.parse().expect("N must be an integer")),
         }
     }
@@ -73,12 +144,31 @@ fn main() {
         targets = vec![14, 15, 16];
     }
 
+    if stats_only {
+        let bytes = match mode.as_str() {
+            "mp61" | "packed2" => 8,
+            "mp32" => 4,
+            other => panic!("unknown --weight {other}"),
+        };
+        for n in targets {
+            group_stats(n, cfg, bytes);
+        }
+        return;
+    }
+
     if serial {
         println!("serial (unpartitioned)");
     } else {
         println!(
-            "threads {} (0 = one per core), prefix bits {}, min slots {}",
-            cfg.threads, cfg.prefix_bits, cfg.min_slots
+            "threads {} (0 = one per core), prefix bits {}, min slots {}, {}",
+            cfg.threads,
+            cfg.prefix_bits,
+            cfg.min_slots,
+            if cfg.in_place {
+                "in place (one array)"
+            } else {
+                "double buffered"
+            }
         );
     }
     let modulus = match mode.as_str() {
@@ -99,7 +189,7 @@ fn main() {
     };
     println!("weight {mode} ({modulus})");
     println!(
-        "{:>3}  {:>14}  {:>14}  {:>16}  {:>10}  {:>14}  {:>11}  {:>22}",
+        "{:>3}  {:>14}  {:>14}  {:>16}  {:>10}  {:>14}  {:>11}  {:>11}  {:>22}",
         "N",
         "peak states",
         "array slots",
@@ -107,41 +197,32 @@ fn main() {
         "secs",
         "trans/sec",
         "peak RSS MiB",
+        "scratch MiB",
         "a(N) residue"
     );
     for n in targets {
-        let (stats, secs, answer) = match mode.as_str() {
+        let (stats, secs, answer, slot_bytes) = match mode.as_str() {
             "mp61" => {
                 let (r, s) = run::<Mp61>(n, serial, cfg, ());
-                (r.stats, s, r.acc.to_string())
+                (r.stats, s, r.acc.to_string(), size_of::<Mp61>())
             }
             "packed2" => {
                 let (r, s) = run::<Packed2>(n, serial, cfg, PrimePair::from_schedule(pass));
                 let (lo, hi) = r.acc.lanes();
-                (r.stats, s, format!("{lo} {hi}"))
+                (r.stats, s, format!("{lo} {hi}"), size_of::<Packed2>())
             }
             "mp32" => {
                 let (r, s) = run::<Mp32>(n, serial, cfg, Prime32::from_schedule(pass));
-                (r.stats, s, r.acc.to_string())
+                (r.stats, s, r.acc.to_string(), size_of::<Mp32>())
             }
             other => panic!("unknown --weight {other}"),
         };
         let rss = peak_rss_kib().map_or(0.0, |k| k as f64 / 1024.0);
-        assert_eq!(
-            stats.peak_slots as u128,
-            state_space(n),
-            "array size must equal the Motzkin closed form"
-        );
-        // From N = 4 up every slot is reached, so the live count meets the same
-        // closed form. Any deviation is an encoding or reachability bug, not a
-        // tolerance.
-        assert_eq!(
-            stats.peak_states as u128,
-            state_space(n),
-            "peak live states must equal the Motzkin closed form"
-        );
+        // Printed before the invariants are checked: a record-scale row is
+        // hours of work, and a tripped assertion should not also destroy the
+        // residue it was checking alongside.
         println!(
-            "{:>3}  {:>14}  {:>14}  {:>16}  {:>10.2}  {:>14.0}  {:>11.0}  {:>22}",
+            "{:>3}  {:>14}  {:>14}  {:>16}  {:>10.2}  {:>14.0}  {:>11.0}  {:>11.1}  {:>22}",
             n,
             stats.peak_states,
             stats.peak_slots,
@@ -149,7 +230,26 @@ fn main() {
             secs,
             stats.transitions as f64 / secs,
             rss,
+            (stats.peak_scratch_slots * slot_bytes) as f64 / (1024.0 * 1024.0),
             answer
         );
+        assert_eq!(
+            stats.peak_slots as u128,
+            state_space(n),
+            "array size must equal the Motzkin closed form"
+        );
+        // From N = 4 up every slot is reachable, so the live count normally
+        // meets the same closed form — but "live" skips residues that are 0
+        // mod the run's prime, so at record scale a true count divisible by a
+        // 31-bit prime would legitimately fall one short. Warn, don't assert:
+        // peak_slots above is the prime-independent invariant.
+        if stats.peak_states as u128 != state_space(n) {
+            eprintln!(
+                "note: peak live states {} != closed form {} — expected only \
+                 when some true count is divisible by the modulus",
+                stats.peak_states,
+                state_space(n)
+            );
+        }
     }
 }

@@ -22,6 +22,8 @@
 //! the last row, and the slot's blocked-ness is read off the code rather than
 //! off `bp`. See [`Epilogue`] for the two ways of doing that.
 
+use std::sync::Mutex;
+
 use rayon::prelude::*;
 
 use crate::motzkin;
@@ -204,6 +206,13 @@ pub struct Stats2 {
     pub peak_slots: usize,
     /// Successor edges emitted across the whole sweep.
     pub transitions: u64,
+    /// Slots of scratch the in-place sweep held at once, summed over threads.
+    ///
+    /// Zero for the double-buffered sweep, which has no scratch. Each buffer
+    /// only ever grows and is reused across groups and layers, so the total at
+    /// the end of the sweep *is* the peak — this is the memory the in-place
+    /// mode pays instead of a second array.
+    pub peak_scratch_slots: usize,
 }
 
 pub struct Sweep2Result<W> {
@@ -348,6 +357,24 @@ pub struct ParConfig {
     /// `N = 15`, so the first size that actually runs parallel is the first one
     /// that gains from it.
     pub min_slots: usize,
+    /// Update one array instead of two.
+    ///
+    /// Each group snapshots its own rows into a per-thread scratch buffer,
+    /// clears them, and then writes its successors straight back into the same
+    /// array — see [`run_layer_par_inplace`]. The result is bit-identical to
+    /// the double-buffered sweep at every thread count.
+    ///
+    /// **The saving is not a clean half, and it depends on `prefix_bits`.** A
+    /// scratch buffer only ever grows and is reused, so once every worker has
+    /// handled the largest group in the plan the scratch costs
+    /// `threads x largest group`. Groups are very uneven, so that is a real
+    /// fraction of the array: at `N = 22`, 20 threads, the largest group is
+    /// 7.4% of the array at `prefix_bits = 8` — 1.5x the whole array in
+    /// scratch, i.e. *worse* than double buffering — and 2.0% at the
+    /// `(n - 1) / 2` cap of 11, for 0.7x the array. Run in place with
+    /// `prefix_bits` at its cap, and read the price off
+    /// [`Stats2::peak_scratch_slots`] rather than assuming it.
+    pub in_place: bool,
 }
 
 impl Default for ParConfig {
@@ -356,6 +383,7 @@ impl Default for ParConfig {
             threads: 0,
             prefix_bits: 8,
             min_slots: 1 << 21,
+            in_place: false,
         }
     }
 }
@@ -523,6 +551,237 @@ fn run_layer_par<W: Weight + Send + Sync>(
     }
 }
 
+/// Grows `buf` to `need` slots without over-reserving.
+///
+/// The in-place scratch is a fraction of a multi-terabyte array, so the point
+/// is that its capacity stays exactly what the largest group so far needed:
+/// `Vec`'s amortised doubling would silently hold up to twice that.
+fn fit<W: Weight>(buf: &mut Vec<W>, need: usize) {
+    if buf.len() < need {
+        buf.reserve_exact(need - buf.len());
+        buf.resize(need, W::default());
+    }
+}
+
+/// One layer over a single array: no output buffer, one scratch per thread.
+///
+/// **Why one array suffices.** The `g`-code partition of [`run_layer_par`] says
+/// no transition leaves its group, so a group's successors land in rows the
+/// group itself owns. A task can therefore copy its own rows out, clear them,
+/// and expand back into the same slots without any state's input being read
+/// after some other task has overwritten it. Nothing about the rank families
+/// has to line up — the outgoing family may index the very same bytes
+/// differently, as it does at every `Right` layer, where the blocked block's
+/// elided slot moves from `c` to `c + 1`. That is what makes the TR's §4.1
+/// `phi_j` compatibility conditions unnecessary here.
+///
+/// **Why the two families' rows line up anyway.** Both indexers are built from
+/// the same pair of [`HalfTables`] whenever `h0` is unchanged, and a `bp` of
+/// `None` simply drops the blocked block, so the shorter row list is a prefix
+/// of the longer one, row for row. On the shared rows the `g`-key agrees too:
+/// the key never reads the layer's own two columns, and every other slot sits
+/// at the same offset under either elision. Both claims are asserted below at
+/// every row, in release builds as well — they are cheap beside the layer's
+/// work and they are exactly what the single array rests on.
+#[allow(clippy::too_many_arguments)]
+fn run_layer_par_inplace<W: Weight + Send + Sync>(
+    layer: &Layer,
+    n: usize,
+    slots: &[usize],
+    ix_in: Indexer<'_>,
+    ix_out: Indexer<'_>,
+    arr: &mut [W],
+    ctx: W::Ctx,
+    pool: &rayon::ThreadPool,
+    scratch: &[Mutex<Vec<W>>],
+) -> LayerTotals<W> {
+    let n_in = ix_in.num_rows();
+    let n_out = ix_out.num_rows();
+    let nrows = n_in.max(n_out);
+    debug_assert_eq!(arr.len() as u64, ix_in.size().max(ix_out.size()));
+    assert!(nrows <= u32::MAX as usize, "row indices are stored as u32");
+    let nkeys = 1usize << slots.len();
+
+    let mut key = vec![0u32; nrows];
+    let mut local = vec![0u32; nrows];
+    let mut pieces: Vec<Vec<&mut [W]>> = (0..nkeys).map(|_| Vec::new()).collect();
+    let mut rows_of: Vec<Vec<u32>> = (0..nkeys).map(|_| Vec::new()).collect();
+    let mut rest: &mut [W] = arr;
+    let mut cursor = 0u64;
+    for row in 0..nrows {
+        let k = if row < n_out {
+            let k = ix_out.row_key(row, slots);
+            if row < n_in {
+                assert_eq!(ix_in.row_start(row), ix_out.row_start(row), "row {row}");
+                assert_eq!(ix_in.row_len(row), ix_out.row_len(row), "row {row}");
+                assert_eq!(ix_in.row_key(row, slots), k, "g-key of row {row}");
+            }
+            k
+        } else {
+            ix_in.row_key(row, slots)
+        };
+        let len = if row < n_out {
+            ix_out.row_len(row)
+        } else {
+            ix_in.row_len(row)
+        };
+        debug_assert_eq!(
+            if row < n_out {
+                ix_out.row_start(row)
+            } else {
+                ix_in.row_start(row)
+            },
+            cursor
+        );
+        let (head, tail) = rest.split_at_mut(len as usize);
+        rest = tail;
+        cursor += len;
+        key[row] = k;
+        local[row] = pieces[k as usize].len() as u32;
+        pieces[k as usize].push(head);
+        rows_of[k as usize].push(row as u32);
+    }
+    assert!(rest.is_empty(), "rows must tile the array");
+
+    let tasks: Vec<(Vec<u32>, Vec<&mut [W]>)> = rows_of.into_iter().zip(pieces).collect();
+    let key = &key;
+    let local = &local;
+    let results: Vec<(W, u64, usize)> = pool.install(|| {
+        tasks
+            .into_par_iter()
+            .enumerate()
+            .map(|(group, (rows, mut owned))| {
+                let slot = rayon::current_thread_index()
+                    .unwrap_or(0)
+                    .min(scratch.len() - 1);
+                let mut held = scratch[slot].lock().expect("scratch buffer");
+                let need: usize = rows
+                    .iter()
+                    .filter(|&&r| (r as usize) < n_in)
+                    .map(|&r| ix_in.row_len(r as usize) as usize)
+                    .sum();
+                fit(&mut held, need);
+                // Snapshot this group's incoming rows, then clear every slot it
+                // owns: from here the array is output only. Rows the layer
+                // grows into — the blocked block, when `bp` turns from `None`
+                // to `Some` — have no input and are cleared here too, rather
+                // than trusted to still hold the zeros the last shrink left.
+                let mut at = 0usize;
+                for (piece, &row) in owned.iter_mut().zip(&rows) {
+                    if (row as usize) < n_in {
+                        let len = piece.len();
+                        held[at..at + len].clone_from_slice(piece);
+                        at += len;
+                    }
+                    piece.fill(W::default());
+                }
+                let snap: &[W] = &held;
+
+                let zero = W::default();
+                let mut acc = W::default();
+                let mut transitions = 0u64;
+                let mut live = 0usize;
+                let mut buf: Vec<Succ2> = Vec::with_capacity(2);
+                let mut base = 0usize;
+                for &row in &rows {
+                    let row = row as usize;
+                    if row >= n_in {
+                        continue;
+                    }
+                    ix_in.for_each_row(row, |off, st| {
+                        let w = &snap[base + off as usize];
+                        if *w == zero {
+                            return;
+                        }
+                        live += 1;
+                        expand2(layer, n, st, &mut buf);
+                        transitions += buf.len() as u64;
+                        for s in buf.iter() {
+                            match s {
+                                Succ2::Complete => acc.add_assign(w, ctx),
+                                Succ2::To(ns) => {
+                                    let (orow, ooff) = ix_out.locate(*ns);
+                                    debug_assert_eq!(
+                                        key[orow] as usize, group,
+                                        "a transition crossed the g-code partition"
+                                    );
+                                    owned[local[orow] as usize][ooff as usize].add_assign(w, ctx);
+                                }
+                            }
+                        }
+                    });
+                    base += ix_in.row_len(row) as usize;
+                }
+                (acc, transitions, live)
+            })
+            .collect()
+    });
+
+    let mut acc = W::default();
+    let mut transitions = 0u64;
+    let mut live = 0usize;
+    for (a, t, l) in &results {
+        acc.add_assign(a, ctx);
+        transitions += t;
+        live += l;
+    }
+    LayerTotals {
+        acc,
+        transitions,
+        live,
+    }
+}
+
+/// The serial in-place layer: one scratch over the whole incoming array.
+///
+/// Used below `ParConfig::min_slots`, and for the single layer of
+/// [`Epilogue::Faithful`] where `h0` jumps to 2 — there the two families are
+/// built from different tables, so the row-prefix argument
+/// [`run_layer_par_inplace`] rests on does not apply and a whole-layer snapshot
+/// is the honest fallback. Both cases are small: the production epilogue never
+/// changes `h0`, and layers past `min_slots` never come here.
+fn run_layer_serial_inplace<W: Weight>(
+    layer: &Layer,
+    n: usize,
+    ix_in: Indexer<'_>,
+    ix_out: Indexer<'_>,
+    arr: &mut [W],
+    ctx: W::Ctx,
+    scratch: &mut Vec<W>,
+) -> LayerTotals<W> {
+    let in_size = ix_in.size() as usize;
+    debug_assert_eq!(arr.len(), in_size.max(ix_out.size() as usize));
+    fit(scratch, in_size);
+    scratch[..in_size].clone_from_slice(&arr[..in_size]);
+    arr.fill(W::default());
+
+    let zero = W::default();
+    let mut acc = W::default();
+    let mut transitions = 0u64;
+    let mut live = 0usize;
+    let mut buf: Vec<Succ2> = Vec::with_capacity(2);
+    ix_in.for_each(|rank, st| {
+        let w = &scratch[rank as usize];
+        if *w == zero {
+            return;
+        }
+        live += 1;
+        expand2(layer, n, st, &mut buf);
+        transitions += buf.len() as u64;
+        for s in buf.iter() {
+            match s {
+                Succ2::Complete => acc.add_assign(w, ctx),
+                Succ2::To(ns) => arr[ix_out.rank(*ns) as usize].add_assign(w, ctx),
+            }
+        }
+    });
+    LayerTotals {
+        acc,
+        transitions,
+        live,
+    }
+}
+
 /// Runs the compact sweep, calling `hook(layer_index, indexer, weights, acc)`
 /// before every layer and once after the last one.
 pub fn sweep2_with_hook<W: Weight + Send + Sync>(
@@ -631,11 +890,38 @@ fn sweep2_core<W: Weight + Send + Sync>(
             .expect("rayon thread pool")
     });
 
+    let in_place = cfg.is_some_and(|c| c.in_place);
     let start = tables.indexer(1, None);
-    let mut cur: Vec<W> = vec![W::default(); start.size() as usize];
+    // In place the one array has to hold every family the plan visits, not just
+    // the first: `bp` alternates between the main block and main-plus-blocked,
+    // and `Epilogue::Faithful` widens the family again in the last row.
+    let arena = if in_place {
+        plan.iter()
+            .map(|l| {
+                tables
+                    .indexer(l.h0_in, l.bp_in)
+                    .size()
+                    .max(tables.indexer(l.h0_out, l.bp_out).size())
+            })
+            .max()
+            .expect("non-empty plan") as usize
+    } else {
+        start.size() as usize
+    };
+    let mut cur: Vec<W> = vec![W::default(); arena];
     // Initial frontier: `s` at slot 0 as a degree-0 terminal, i.e. the single
     // unmatched `)`; every other slot free.
     cur[start.rank(Compact::new(u64::from(CLOSE), false)) as usize] = W::one(ctx);
+
+    // One scratch per pool thread, reused across every group of every layer, so
+    // the in-place hot path never allocates.
+    let scratch: Vec<Mutex<Vec<W>>> = match (&pool, in_place) {
+        (Some(p), true) => (0..p.current_num_threads())
+            .map(|_| Mutex::new(Vec::new()))
+            .collect(),
+        _ => Vec::new(),
+    };
+    let mut serial_scratch: Vec<W> = Vec::new();
 
     let mut next: Vec<W> = Vec::new();
     let mut acc = W::default();
@@ -645,13 +931,14 @@ fn sweep2_core<W: Weight + Send + Sync>(
     for (k, layer) in plan.iter().enumerate() {
         let ix_in = tables.indexer(layer.h0_in, layer.bp_in);
         let ix_out = tables.indexer(layer.h0_out, layer.bp_out);
-        debug_assert_eq!(cur.len() as u64, ix_in.size());
-        hook(k, &ix_in, &cur, &acc);
-
-        stats.peak_slots = stats.peak_slots.max(cur.len());
-
+        let in_size = ix_in.size() as usize;
         let out_size = ix_out.size() as usize;
-        if next.len() != out_size {
+        debug_assert!(in_place || cur.len() == in_size);
+        hook(k, &ix_in, &cur[..in_size], &acc);
+
+        stats.peak_slots = stats.peak_slots.max(in_size);
+
+        if !in_place && next.len() != out_size {
             next.clear();
             next.resize(out_size, W::default());
         }
@@ -660,10 +947,40 @@ fn sweep2_core<W: Weight + Send + Sync>(
         let parallel = match (&pool, cfg) {
             // One group is no partition at all, and a small layer loses more to
             // the split-and-collect than it gains.
-            (Some(_), Some(c)) => !slots.is_empty() && cur.len() >= c.min_slots,
+            (Some(_), Some(c)) => !slots.is_empty() && in_size >= c.min_slots,
             _ => false,
         };
-        let totals = if parallel {
+        let totals = if in_place {
+            let span = in_size.max(out_size);
+            // A layer that changes `h0` re-indexes the array through a
+            // different pair of tables, so the row-prefix argument fails and the
+            // whole-layer snapshot takes over. Only `Faithful` ever does this,
+            // once, on the first down edge that reaches `t`.
+            if parallel && layer.h0_in == layer.h0_out {
+                let pool = pool.as_ref().expect("checked above");
+                run_layer_par_inplace(
+                    layer,
+                    n,
+                    &slots,
+                    ix_in,
+                    ix_out,
+                    &mut cur[..span],
+                    ctx,
+                    pool,
+                    &scratch,
+                )
+            } else {
+                run_layer_serial_inplace(
+                    layer,
+                    n,
+                    ix_in,
+                    ix_out,
+                    &mut cur[..span],
+                    ctx,
+                    &mut serial_scratch,
+                )
+            }
+        } else if parallel {
             let pool = pool.as_ref().expect("checked above");
             run_layer_par(
                 layer,
@@ -681,16 +998,24 @@ fn sweep2_core<W: Weight + Send + Sync>(
         acc.add_assign(&totals.acc, ctx);
         stats.transitions += totals.transitions;
         stats.peak_states = stats.peak_states.max(totals.live);
-        std::mem::swap(&mut cur, &mut next);
+        if !in_place {
+            std::mem::swap(&mut cur, &mut next);
+        }
     }
 
     let last = plan.last().expect("non-empty plan");
     let ix_end = tables.indexer(last.h0_out, last.bp_out);
-    hook(plan.len(), &ix_end, &cur, &acc);
-    stats.peak_slots = stats.peak_slots.max(cur.len());
+    let end_size = ix_end.size() as usize;
+    hook(plan.len(), &ix_end, &cur[..end_size], &acc);
+    stats.peak_slots = stats.peak_slots.max(end_size);
     stats.peak_states = stats
         .peak_states
-        .max(cur.iter().filter(|w| **w != zero).count());
+        .max(cur[..end_size].iter().filter(|w| **w != zero).count());
+    stats.peak_scratch_slots = serial_scratch.capacity()
+        + scratch
+            .iter()
+            .map(|s| s.lock().expect("scratch buffer").capacity())
+            .sum::<usize>();
 
     if mode == Epilogue::Deferred {
         // The completed paths are the single state "everything settled, the
@@ -724,6 +1049,50 @@ pub fn count_paths2<W: Weight + Send + Sync>(n_cells: usize) -> W {
 /// [`count_paths2`] with the weight arithmetic's runtime parameters.
 pub fn count_paths2_ctx<W: Weight + Send + Sync>(n_cells: usize, ctx: W::Ctx) -> W {
     sweep2_ctx::<W>(n_cells, Epilogue::Deferred, ctx).acc
+}
+
+/// Slots each `g`-code group reads, for every distinct partition shape the plan
+/// visits, as `(first layer with that shape, sizes by group)`.
+///
+/// The in-place sweep's scratch is bounded by these: a task snapshots one
+/// group's incoming rows, so the memory it holds is that group's size and the
+/// worst case for the whole sweep is the `threads` largest groups of any one
+/// shape. Uneven groups are expected — a `g`-pattern with more parentheses
+/// covers more left subcodes — so the distribution, not the mean, is what
+/// decides whether a single array is really cheaper than two.
+///
+/// The shape is `(h0, bp, key slots)`, of which the plan has only a few dozen,
+/// so this walks the row table once per shape rather than once per layer.
+pub fn group_input_sizes(n_cells: usize, mode: Epilogue, cfg: ParConfig) -> Vec<(usize, Vec<u64>)> {
+    if n_cells == 0 {
+        return Vec::new();
+    }
+    let n = n_cells + 1;
+    let tables = Tables::new(n, mode);
+    let plan = layer_plan(n, mode);
+    let keff = cfg.prefix_bits.min((n - 1) / 2);
+
+    let mut seen: Vec<(usize, Option<usize>, Vec<usize>)> = Vec::new();
+    let mut out = Vec::new();
+    for (k, layer) in plan.iter().enumerate() {
+        let shape = (layer.h0_in, layer.bp_in, key_slots(layer.op, keff));
+        if seen.contains(&shape) {
+            continue;
+        }
+        let ix = tables.indexer(layer.h0_in, layer.bp_in);
+        let mut sizes = vec![0u64; 1usize << shape.2.len()];
+        for row in 0..ix.num_rows() {
+            sizes[ix.row_key(row, &shape.2) as usize] += ix.row_len(row);
+        }
+        assert_eq!(
+            sizes.iter().sum::<u64>(),
+            ix.size(),
+            "groups must tile the layer's array"
+        );
+        seen.push(shape);
+        out.push((k, sizes));
+    }
+    out
 }
 
 /// Closed-form size of the count array for `n_cells`: `M_{n+1} - M_{n-1}` with

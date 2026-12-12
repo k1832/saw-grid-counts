@@ -759,3 +759,263 @@ ones the runs above produced through the identical entry point.
   benchmark row.
 - The release-build partition self-check and the layer-hash chain are still M3,
   unchanged by this stage.
+
+---
+
+# Stage M1-B — the in-place sweep, and `N = 23` (OEIS `a(24)`)
+
+`N = 22` was the in-RAM ceiling for double-buffered 8-byte slots on 64 GB.
+`N = 23` is 7913642086 slots: 31.7 GB at 4 bytes a slot, 63 GB double-buffered,
+which does not fit. This stage makes the sweep update **one** array, and uses it
+to compute `a(24)` — the largest term this engine has reached and the largest
+this machine can hold.
+
+Same machine and build flags as every table above: Intel Core Ultra 7 265F,
+20C/20T, 64 GB DDR5-5600, rustc 1.93.1, `lto = "thin"`, `codegen-units = 1`,
+idle box.
+
+## A. Why one array needs no rank-family compatibility
+
+`notes/m0b-design.md` §3 planned to adopt the TR's in-place scheme (§4.1, eq. 5:
+pick `phi_j` so a successor lands in the same slot, then sweep in dependency
+order), and `rank.rs` was built column-aligned to keep that option open. **The
+`phi_j` conditions turned out to be unnecessary.** The `g`-code partition
+already proved for the parallel sweep says more than it was used for: no
+transition of a layer leaves its group. So a group's successors land only in
+rows the group itself owns, and a task can
+
+1. copy its own rows into a scratch buffer,
+2. clear them in the array,
+3. run the unchanged `expand2` over the scratch, adding into the same array,
+
+with no other task able to read a slot it has overwritten. Nothing about the
+rank tables changes; the outgoing family may index the very same bytes
+differently, and does — at every `Right` layer the blocked block's elided slot
+moves from `c` to `c + 1`, so a byte that held one state on the way in holds a
+different one on the way out. The snapshot is what makes that a non-issue.
+
+`ParConfig::in_place` selects it; `bench2 --inplace` is the driver.
+
+## B. The two structural claims, asserted in release builds
+
+The single array does need the two families' *rows* to line up, and they do:
+
+- **Row geometry.** Both indexers come from the same pair of `HalfTables`
+  whenever `h0` is unchanged, and `bp = None` simply drops the blocked block.
+  So the shorter row list is a prefix of the longer one, row for row — a layer
+  either grows into the blocked block or retires it, and never re-lays the rows
+  it keeps.
+- **`g`-key agreement.** On the shared rows the two families give a row the same
+  key. The key never reads the layer's own two columns `c` and `c + 1`, and
+  every other slot sits at the same offset under either elision (below `c`,
+  unshifted in both; above `c + 1`, shifted by one in both). This is exactly the
+  `row_key` `j == p` corner that `notes/m0b-design.md` §6c flagged as untested
+  and benign "only while every layer with `p` inside the key prefix has
+  `bp_in == bp_out` (in-place update may [break that])". It does not break it,
+  and the reason is the two-column exclusion.
+
+Both are `assert!`, not `debug_assert!`, at every row of every layer — the
+check recomputes the incoming key per row (the loop itself only needs the
+outgoing one), but that is per-row, not per-slot, so the cost is noise. That gives the in-place
+path something the double-buffered path still lacks: a **release-build partition
+self-check**. Dropping `c + 1` from the excluded set makes the release binary
+panic with `g-key of row 483` at `N = 11`, where the double-buffered path in the
+same build only fails through a bounds check.
+
+The one layer this does not cover is `Faithful`'s jump to `h0 = 2`, which
+re-indexes the array through a different pair of tables. That layer falls back
+to a serial whole-layer snapshot. `Deferred` — the production epilogue — never
+changes `h0`, so it never takes that path.
+
+## C. What the scratch costs, and why `prefix_bits` must be at its cap
+
+The scratch is one `Vec` per pool thread, reused across every group of every
+layer, grown with `reserve_exact` so it never holds more than the largest group
+that thread has seen. Which is also the problem: **once every worker has handled
+the largest group in the plan, the scratch costs `threads x largest group`.**
+Groups are very uneven — a `g`-pattern with more parentheses covers more left
+subcodes — so that is a real fraction of the array, and it shrinks only as the
+`(n - 1) / 2` cap on `prefix_bits` rises with `N`:
+
+| N | prefix cap | groups/layer | largest group | scratch / array, 20 threads | in place vs 2 arrays |
+| --- | --- | --- | --- | --- | --- |
+| 16 | 8 | 64-256 | 6.99% | 140% | 1.20x |
+| 18 | 9 | 128-512 | 4.61% | 92% | 0.96x |
+| 20 | 10 | 256-1024 | 3.05% | 61% | 0.81x |
+| 22 | 11 | 512-2048 | 2.02% | 40% | 0.70x |
+| 23 | 11 | 512-2048 | 2.04% | 41% | 0.70x |
+
+The last column is `(1 + scratch/array) / 2`. Two readings, both worth stating:
+
+- **The saving is 1.4x, not 2x**, and it only becomes a saving at all from
+  `N = 18`. Below that a single array plus 20 thread-local snapshots costs
+  *more* than two arrays.
+- **At the default `prefix_bits = 8` the in-place mode is a memory
+  pessimisation at record scale.** The cap is what makes the groups small: at
+  `N = 22` and `N = 23` the largest group is 7.37% and 7.42% of the array with
+  an 8-bit key, so the scratch would be ~148% of the array — worse than double
+  buffering, on a run that was supposed to fit. Every in-place run below passes
+  `--prefix-bits 11`. `bench2 --group-stats` prints this distribution without
+  running anything, and `Stats2::peak_scratch_slots` reports what a run actually
+  held; neither number should be assumed.
+
+The bound is `threads x largest group` rather than "the 20 largest groups at
+once" purely because buffers are reused across layers: over ~1100 layers every
+worker eventually draws the biggest group. Freeing the buffers each layer would
+cut the peak to the sum of the 20 largest (17.8% of the array at `N = 23`,
+against 41%), at the price of re-faulting several GB per layer — not obviously
+worth it, and unmeasured.
+
+## D. Tests
+
+The in-place mode is a memory optimisation and nothing else, so it is held to
+the same bar as the `g`-code partition: **every layer's whole array must be
+bit-identical to the double-buffered sweep**, which is in turn pinned to the
+serial engine the differential gate validated.
+
+- `parallel::inplace_layers_are_bit_identical_to_double_buffered` — `N = 10`,
+  both epilogues, threads 1/2/4/10/20/default, every layer array plus ACC,
+  transitions, peak states and peak slots.
+- `parallel::packed2_inplace_layers_are_bit_identical_to_double_buffered` — the
+  same for `Packed2`, comparing the raw packed word so a thread-dependent lane
+  leak cannot hide behind a correct residue.
+- `parallel::inplace_serial_layers_are_bit_identical_to_double_buffered` —
+  `N = 1..10`, both epilogues, `min_slots = usize::MAX` to force the serial
+  whole-layer snapshot at every layer.
+- `parallel::answers_do_not_depend_on_the_partition_shape` — now crossed with
+  `in_place`, so exact `a(11)` survives every prefix width, thread count and
+  `min_slots` in both modes.
+- `#[ignore]`d: `inplace_modp_a22_matches_bfile`, `inplace_mp32_a23_matches_bfile`.
+
+Mutation results, all run rather than asserted:
+
+| mutation | caught? |
+| --- | --- |
+| clear the group *before* snapshotting it | yes — 3 tests, immediately |
+| drop `c + 1` from the `g`-key exclusion | yes — release-build `g-key of row` assert |
+| clear only the rows that are also input rows | **no** |
+
+The third is honest bookkeeping: rows a layer grows into (the blocked block
+appearing when `bp` turns from `None` to `Some`) are already zero, because the
+shrink layer that retired them zeroed the whole array. Clearing them
+unconditionally is defensive, not load-bearing, and the comment at that line
+says so rather than claiming a test covers it.
+
+## E. Benchmarks
+
+### What in-place costs, at matched `N`, threads, `prefix_bits` and weight
+
+20 threads, `prefix_bits` at its cap, `Deferred`:
+
+| N | weight | prefix | 2 arrays s | in place s | delta | 2 arrays RSS | in place RSS | scratch |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 18 | mp61 | 9 | 25.73 | 27.05 | +5.1% | 685 MiB | 658 MiB | 311.8 MiB |
+| 18 | mp32 | 9 | 23.59 | 23.86 | +1.1% | 347 MiB | 333 MiB | 155.9 MiB |
+| 20 | mp32 | 10 | 212.92 | 217.01 | +1.9% | 2688 MiB | 2167 MiB | 813.5 MiB |
+
+1-5% of wall clock, for a whole extra array copy per layer. `N = 18` is where
+the memory ledger is still roughly neutral (see §C); `N = 20` is the first size
+where it visibly pays.
+
+### `N = 22`: the same residue in 0.70x the memory
+
+```
+mp61, 20 threads, prefix 11, in place
+  N     peak states     array slots       transitions        secs       trans/sec  peak RSS MiB  scratch MiB         a(N) mod 2^61-1
+ 22      2791964574      2791964574     3176437131438     2574.07          1.23e9        29947       8591.1     2043572129115479458
+```
+
+Against stage M1-A's double-buffered row for the same size (2662.29 s, 1.19e9,
+**42656 MiB**): **29947 MiB, a saving of 12709 MiB (0.70x)**, same residue. The
+wall clock is 3.3% better rather than worse, but the two rows differ in
+`prefix_bits` as well (11 here, 8 in M1-A), so read that as the prefix widening
+paying for the copy, not as in-place being free — §E's matched table is the
+honest overhead figure.
+
+### `N = 23` — OEIS `a(24)`, the size that does not fit any other way
+
+7913642086 slots is 31.7 GB at 4 bytes, 63 GB double-buffered, against 62 GB of
+RAM. In place it is a 30188 MiB array plus 12288 MiB of scratch.
+
+Two independent passes, one per schedule prime, each validated against
+`../lit/b007764.txt` entry 24 (`b[N + 1] = a(N)`) reduced:
+
+```
+mp32, 20 threads, prefix 11, in place
+  N     peak states     array slots       transitions        secs       trans/sec  peak RSS MiB  scratch MiB            a(N) residue
+ 23      7913642086      7913642086     9850552848283     6698.35          1.47e9        42575      12287.6               841092703   (mod 2147483647)
+ 23      7913642086      7913642086     9850552848626     6710.21          1.47e9        42575      12287.6              1116629549   (mod 2147483629)
+```
+
+1 h 52 m a pass at 1.47e9 transitions/s — the highest rate this engine has
+sustained, and 9.85e12 transitions, 3.1x the `N = 22` sweep. Peak RSS 42575 MiB
+against 62 GB of RAM; the double-buffered sweep would have wanted ~60 GiB of
+array before the tables.
+
+`peak states == array slots == 7913642086` exactly — the Motzkin closed form
+`M_25 - M_23`, the same figure `src/bin/tables.rs` reports for width 24, and
+`bench2` asserts both counters against it. Measured scratch is
+`20 x 161056498 x 4 B = 12287.6 MiB` to the byte, which is the
+`threads x largest group` model of §C, not an estimate of it.
+
+**Transition counts are prime-dependent.** The two `N = 23` passes retire
+9850552848283 and 9850552848626 transitions; `N = 20` retires 328337338303
+under `Mp61` and 328337338140 under `Mp32`. A state whose weight
+happens to be `0` mod a 31-bit prime is skipped as dead. It is deterministic per
+prime and identical across thread counts, but it means the transition count is
+a per-(N, modulus) fingerprint, not a per-N one — worth pinning down before M3
+puts counts in a hash chain.
+
+## F. The plateau: not memory bandwidth
+
+`perf` is unavailable on this box: `/proc/sys/kernel/perf_event_paranoid` is 4,
+`perf stat` refuses with "No supported events found", and raising it needs root.
+No counters were collected, and nothing was installed.
+
+The question — whether the ~1.2e9 transitions/s ceiling is bandwidth or latency
+— has an answer anyway, from running the same sweep at two slot widths. At
+matched `N`, threads and `prefix_bits`, halving the slot from 8 bytes (`Mp61`)
+to 4 (`Mp32`) buys:
+
+| N | prefix | Mp61 | Mp32 | gain |
+| --- | --- | --- | --- | --- |
+| 18 | 9 | 1.306e9 | 1.425e9 | +9.1% |
+| 20 | 10 | 1.411e9 | 1.542e9 | +9.3% |
+
+**A bandwidth-bound engine would have nearly doubled.** Halving the bytes per
+transition moved it 9%, so DRAM throughput is not the binding constraint; what
+binds is per-access latency and memory-level parallelism on a scatter of
+dependent read-modify-writes. Two corroborations from this stage: the in-place
+mode adds a full array copy per layer and costs 1-5%, which a bandwidth-bound
+engine could not absorb; and widening `prefix_bits` from 8 to its cap — pure
+scheduling, no traffic change — buys 8.5% back to back in one session
+(`N = 18`, `Mp32`, 20 threads: 1.299e9 at 8 bits, 1.409e9 at 9). Against the
+step-4 table's `N = 20` row, measured in an earlier session, the same widening
+reads as 1.23e9 -> 1.41e9 for `Mp61`; cross-session, so take the direction and
+not the 15%. Either way a good part of the old "plateau" was the fixed prefix,
+not the memory system.
+
+This is inference from two slot widths, not a counter measurement, and the
+README should say so until someone runs it on a box where `perf` works.
+
+## G. What M1-B does **not** do
+
+- **No 2x.** The in-place sweep saves 1.4x at record scale, not 2x, and the gap
+  is the per-thread scratch (§C). Freeing buffers per layer would take the bound
+  from `threads x largest group` to the sum of the largest `threads` groups
+  (41% of the array down to 18% at `N = 23`) at the price of re-faulting several
+  GB a layer; not attempted, not measured.
+- **No in-place at `prefix_bits = 8`.** The default is still 8 because every
+  table above `N = 21` was measured there; in-place runs must pass the cap
+  explicitly or they cost more memory than double buffering. A `prefix_bits`
+  default of "the cap" is the obvious follow-up and would speed the
+  double-buffered path too, but it would invalidate the comparability of every
+  benchmark row in this file, so it is a deliberate separate change.
+- **No `N = 24`.** 2.24e10 slots is 89 GB at 4 bytes even in place. The next
+  size is M2's out-of-core engine, not another packing trick.
+- **No CRT reconstruction**, no layer-hash chain, no release-mode *per-write*
+  partition audit — the in-place path's row-level `g`-key assertion is always
+  on, but the per-write one is still a `debug_assert`. M3.
+- **No `Faithful` in place at speed**: its one `h0`-changing layer falls back to
+  a serial whole-layer snapshot. That epilogue is a test anchor, never a
+  production run, so it was left alone.

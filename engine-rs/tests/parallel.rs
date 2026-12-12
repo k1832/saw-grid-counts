@@ -6,7 +6,7 @@
 //! tests are what keeps it honest.
 
 use engine_rs::{
-    Epilogue, Mp61, Packed2, ParConfig, PrimePair, Stats2, U256, count_paths2_par,
+    Epilogue, Mp32, Mp61, Packed2, ParConfig, Prime32, PrimePair, Stats2, U256, count_paths2_par,
     count_paths2_par_ctx, sweep2_par_with_hook, sweep2_par_with_hook_ctx,
 };
 
@@ -17,16 +17,29 @@ fn cfg(threads: usize) -> ParConfig {
         threads,
         prefix_bits: 8,
         min_slots: 1,
+        in_place: false,
+    }
+}
+
+/// [`cfg`] with the single-array update.
+fn cfg_inplace(threads: usize) -> ParConfig {
+    ParConfig {
+        in_place: true,
+        ..cfg(threads)
     }
 }
 
 /// Every layer's full array, in rank order, plus the sweep's own totals.
-fn layers(n_cells: usize, mode: Epilogue, threads: usize) -> (Vec<Vec<u64>>, Mp61, Stats2) {
+fn layers_with(n_cells: usize, mode: Epilogue, cfg: ParConfig) -> (Vec<Vec<u64>>, Mp61, Stats2) {
     let mut out = Vec::new();
-    let res = sweep2_par_with_hook::<Mp61>(n_cells, mode, cfg(threads), |_, _, w, _| {
+    let res = sweep2_par_with_hook::<Mp61>(n_cells, mode, cfg, |_, _, w, _| {
         out.push(w.iter().map(|x| x.value()).collect());
     });
     (out, res.acc, res.stats)
+}
+
+fn layers(n_cells: usize, mode: Epilogue, threads: usize) -> (Vec<Vec<u64>>, Mp61, Stats2) {
+    layers_with(n_cells, mode, cfg(threads))
 }
 
 #[test]
@@ -49,18 +62,26 @@ fn arrays_are_bit_identical_for_every_thread_count() {
 }
 
 /// Every layer's full array under the packed dual-residue weight.
+fn packed_layers_with(
+    n_cells: usize,
+    mode: Epilogue,
+    cfg: ParConfig,
+    primes: PrimePair,
+) -> (Vec<Vec<u64>>, Packed2, Stats2) {
+    let mut out = Vec::new();
+    let res = sweep2_par_with_hook_ctx::<Packed2>(n_cells, mode, cfg, primes, |_, _, w, _| {
+        out.push(w.iter().map(|x| x.raw()).collect());
+    });
+    (out, res.acc, res.stats)
+}
+
 fn packed_layers(
     n_cells: usize,
     mode: Epilogue,
     threads: usize,
     primes: PrimePair,
 ) -> (Vec<Vec<u64>>, Packed2, Stats2) {
-    let mut out = Vec::new();
-    let res =
-        sweep2_par_with_hook_ctx::<Packed2>(n_cells, mode, cfg(threads), primes, |_, _, w, _| {
-            out.push(w.iter().map(|x| x.raw()).collect());
-        });
-    (out, res.acc, res.stats)
+    packed_layers_with(n_cells, mode, cfg(threads), primes)
 }
 
 /// The same bit-identity requirement for `Packed2`.
@@ -109,6 +130,83 @@ fn parallel_layers_match_the_serial_engine() {
             assert_eq!(acc, serial.acc, "N = {n_cells}, {mode:?}");
             assert_eq!(stats.transitions, serial.stats.transitions);
             assert_eq!(stats.peak_states, serial.stats.peak_states);
+        }
+    }
+}
+
+/// The in-place sweep is a memory optimisation and nothing else.
+///
+/// Same bar as the thread-count test above, and for the same reason: the M3
+/// hash chain will hash layer arrays, so "same answer" is not enough. The
+/// reference is the double-buffered sweep on one thread — the configuration the
+/// differential gate pinned to the serial engine — and the comparison is every
+/// layer's whole array, at six thread counts and in both epilogues. It is also
+/// the strongest check available on the single-array bookkeeping: a group that
+/// zeroed a slot it did not own, or read one after another group overwrote it,
+/// cannot survive a layer-by-layer comparison even when the final answer does.
+#[test]
+fn inplace_layers_are_bit_identical_to_double_buffered() {
+    for mode in [Epilogue::Deferred, Epilogue::Faithful] {
+        let (want, want_acc, want_stats) = layers(10, mode, 1);
+        assert!(want.len() > 200, "N = 10 should have hundreds of layers");
+        for threads in [1, 2, 4, 10, 20, 0] {
+            let (got, acc, stats) = layers_with(10, mode, cfg_inplace(threads));
+            assert_eq!(got.len(), want.len(), "{mode:?}, {threads} threads");
+            for (k, (a, b)) in want.iter().zip(&got).enumerate() {
+                assert_eq!(a, b, "in place, {mode:?}, {threads} threads: layer {k}");
+            }
+            assert_eq!(acc, want_acc, "in place, {mode:?}, {threads} threads: ACC");
+            assert_eq!(stats.transitions, want_stats.transitions);
+            assert_eq!(stats.peak_states, want_stats.peak_states);
+            assert_eq!(stats.peak_slots, want_stats.peak_slots);
+            assert!(
+                stats.peak_scratch_slots > 0,
+                "the in-place sweep must have used scratch"
+            );
+        }
+    }
+}
+
+/// The serial in-place path, which snapshots a whole layer instead of a group.
+///
+/// `min_slots` above the array size forces it at every layer; the production
+/// default only reaches it below `N = 15`.
+#[test]
+fn inplace_serial_layers_are_bit_identical_to_double_buffered() {
+    for n_cells in 1..=10usize {
+        for mode in [Epilogue::Deferred, Epilogue::Faithful] {
+            let (want, want_acc, want_stats) = layers(n_cells, mode, 1);
+            let serial = ParConfig {
+                min_slots: usize::MAX,
+                ..cfg_inplace(20)
+            };
+            let (got, acc, stats) = layers_with(n_cells, mode, serial);
+            assert_eq!(got, want, "serial in place, N = {n_cells}, {mode:?}");
+            assert_eq!(acc, want_acc, "serial in place, N = {n_cells}, {mode:?}");
+            assert_eq!(stats.transitions, want_stats.transitions);
+            assert_eq!(stats.peak_states, want_stats.peak_states);
+            assert_eq!(stats.peak_slots, want_stats.peak_slots);
+        }
+    }
+}
+
+/// The same bit-identity requirement for the packed dual-residue weight, which
+/// is what the record-scale passes run.
+#[test]
+fn packed2_inplace_layers_are_bit_identical_to_double_buffered() {
+    let primes = PrimePair::from_schedule(2);
+    for mode in [Epilogue::Deferred, Epilogue::Faithful] {
+        let (want, want_acc, want_stats) = packed_layers(10, mode, 1, primes);
+        for threads in [1, 2, 4, 10, 20, 0] {
+            let (got, acc, stats) = packed_layers_with(10, mode, cfg_inplace(threads), primes);
+            assert_eq!(got.len(), want.len(), "{mode:?}, {threads} threads");
+            for (k, (a, b)) in want.iter().zip(&got).enumerate() {
+                assert_eq!(a, b, "in place, {mode:?}, {threads} threads: layer {k}");
+            }
+            assert_eq!(acc, want_acc, "in place, {mode:?}, {threads} threads: ACC");
+            assert_eq!(stats.transitions, want_stats.transitions);
+            assert_eq!(stats.peak_states, want_stats.peak_states);
+            assert_eq!(stats.peak_slots, want_stats.peak_slots);
         }
     }
 }
@@ -198,6 +296,49 @@ fn packed2_a21_a22_match_bfile() {
     }
 }
 
+/// The in-place production configuration: `prefix_bits` at its `(n - 1) / 2`
+/// cap, which is what keeps the per-thread scratch to a fraction of the array.
+fn production_inplace(n_cells: usize) -> ParConfig {
+    ParConfig {
+        threads: 20,
+        prefix_bits: n_cells / 2,
+        in_place: true,
+        ..ParConfig::default()
+    }
+}
+
+/// `N = 22` mod `2^61 - 1` through the single-array sweep: the same residue as
+/// `parallel_modp_a21_a22_match_bfile` in half the memory.
+#[test]
+#[ignore = "slow: ~40 min, ~30 GiB (22.3 GB array + ~8 GB of scratch)"]
+fn inplace_modp_a22_matches_bfile() {
+    let got: Mp61 = count_paths2_par(22, production_inplace(22));
+    assert_eq!(
+        got.value(),
+        2_043_572_129_115_479_458,
+        "in-place a(22) mod p"
+    );
+}
+
+/// OEIS b007764.txt entry 24, i.e. `a(23)` here — the largest `a(N)` this
+/// engine has computed, and the largest that fits 64 GB at all.
+///
+/// 7913642086 slots at 4 bytes is a 31.7 GB array; double-buffered that is
+/// 63 GB before the tables, so this size exists only in place. Two schedule
+/// primes, run as two independent passes, each checked against the b-file
+/// value reduced — the same cross-check every stage has used, at the size
+/// where it starts being the only one available.
+#[test]
+#[ignore = "very slow: two passes of ~3 h each at ~42 GiB"]
+fn inplace_mp32_a23_matches_bfile() {
+    let expected = [(0usize, 841_092_703u32), (1, 1_116_629_549)];
+    for (index, residue) in expected {
+        let p = Prime32::from_schedule(index);
+        let got: Mp32 = count_paths2_par_ctx(23, production_inplace(23), p);
+        assert_eq!(got.value(), residue, "in-place a(23) mod {}", p.value());
+    }
+}
+
 /// The partition must survive a prefix wider or narrower than the default, and
 /// the production `min_slots` fallback must not change any answer either.
 #[test]
@@ -206,18 +347,22 @@ fn answers_do_not_depend_on_the_partition_shape() {
     for prefix_bits in [1usize, 2, 4, 6, 8, 10] {
         for threads in [1usize, 20] {
             for min_slots in [1usize, 1 << 21] {
-                let got: U256 = count_paths2_par(
-                    11,
-                    ParConfig {
-                        threads,
-                        prefix_bits,
-                        min_slots,
-                    },
-                );
-                assert_eq!(
-                    got, want,
-                    "prefix_bits {prefix_bits}, threads {threads}, min_slots {min_slots}"
-                );
+                for in_place in [false, true] {
+                    let got: U256 = count_paths2_par(
+                        11,
+                        ParConfig {
+                            threads,
+                            prefix_bits,
+                            min_slots,
+                            in_place,
+                        },
+                    );
+                    assert_eq!(
+                        got, want,
+                        "prefix_bits {prefix_bits}, threads {threads}, \
+                         min_slots {min_slots}, in_place {in_place}"
+                    );
+                }
             }
         }
     }
