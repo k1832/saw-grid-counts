@@ -353,9 +353,11 @@ faster volume class the phase then read 1.08\,TB at the rate in
 Table~\ref{tab:ioclass} and became bound by the processor, at 4\,726 seconds of
 which 3\,768 were computing.  On the slower class the average device read fell
 to 40\,KB, which is what the phase asks for, and writing ran at 222\,KB a
-request.  The phase time on that class is \todo{not measured yet: no pass on the
-slower volume class has reached a comparable first phase since the advisory call
-was added}.
+request.  The same phase on that class then took 4.3\,h (15\,454\,s), reading
+1.08\,TB at 77\,MB/s while writing 1.46\,TB, and did not change when the number
+of outstanding requests was raised from sixteen to sixty-four: the two streams
+together sit at the volume's combined read-and-write ceiling of roughly
+210\,MB/s, which is the floor for that class.
 
 None of the four causes appears on the desktop drive.  Its page cache holds the
 pages a phase has just written, so no page has to be read back before a write
@@ -406,7 +408,7 @@ Spans starting on a page boundary & --- & 782 \\
 \midrule
 \multicolumn{3}{@{}l}{\emph{Reading spans out of order, before and after}} \\
 Phase read with a 16\,MB window & 46 & 175 \\
-Phase read with random-access advice & \tbd & 973 \\
+Phase read with random-access advice & 77 & 973 \\
 Phase write, at the same time & 184 & --- \\
 \bottomrule
 \end{tabular}
