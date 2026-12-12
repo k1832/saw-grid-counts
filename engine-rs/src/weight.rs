@@ -43,6 +43,17 @@ impl Mp61 {
         Mp61(v % P61)
     }
 
+    /// Wraps a residue that is already in `[0, P61)`.
+    ///
+    /// For the out-of-core engine, whose file slots hold reduced residues and
+    /// which cannot afford a division per slot on the way back in. The caller
+    /// owes the invariant; [`crate::m2disk`] checks it with a release
+    /// `assert!` on every read.
+    #[inline]
+    pub fn from_reduced(v: u64) -> Self {
+        Mp61(v)
+    }
+
     pub fn value(self) -> u64 {
         self.0
     }
@@ -175,6 +186,13 @@ impl Mp32 {
         Mp32(v % p.0)
     }
 
+    /// Wraps a residue that is already below the lane prime; see
+    /// [`Mp61::from_reduced`] for why the unchecked form exists.
+    #[inline]
+    pub fn from_reduced(v: u32) -> Self {
+        Mp32(v)
+    }
+
     pub fn value(self) -> u32 {
         self.0
     }
@@ -282,6 +300,13 @@ impl Packed2 {
     #[inline]
     pub fn raw(self) -> u64 {
         self.0
+    }
+
+    /// Rebuilds a packed word whose two lanes are already reduced; see
+    /// [`Mp61::from_reduced`] for why the unchecked form exists.
+    #[inline]
+    pub fn from_raw(v: u64) -> Self {
+        Packed2(v)
     }
 }
 

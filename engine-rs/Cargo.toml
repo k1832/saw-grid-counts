@@ -4,6 +4,7 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
+blake3 = { version = "1.8.7", features = ["rayon"] }
 rayon = "1.11.0"
 rustc-hash = "2.1.3"
 

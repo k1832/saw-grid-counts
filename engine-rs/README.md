@@ -1019,3 +1019,386 @@ README should say so until someone runs it on a box where `perf` works.
 - **No `Faithful` in place at speed**: its one `h0`-changing layer falls back to
   a serial whole-layer snapshot. That epilogue is a test anchor, never a
   production run, so it was left alone.
+
+# Stage M2 — the out-of-core engine, and `a(25)` (`N = 24` cells)
+
+`N = 23` was the ceiling for a single in-RAM array. `N = 24` is 22477090679
+slots — 90 GB at 4 bytes a slot, 180 GB at 8 — so the array has to live on the
+NVMe and the sweep has to be rebuilt around what is resident. This stage does
+that, reproduces `a(20)` .. `a(23)` out of core with a `--ram-cap` small enough
+to force hundreds of units per phase, and computes `a(25)`: the first term of
+this project produced beyond RAM capacity.
+
+Same machine and build flags as every table above: Intel Core Ultra 7 265F,
+20C/20T, 64 GB DDR5-5600, one 2 TB consumer Gen4 NVMe, rustc 1.93.1,
+`lto = "thin"`, `codegen-units = 1`, idle box.
+
+`src/m2disk.rs` is the engine, `src/chunkidx.rs` the index it addresses the file
+with, `src/bin/m2run.rs` the driver, `tests/m2disk.rs` the gates.
+
+## A. The schedule, unchanged from the prototype
+
+`notes/m2-design-sketch.md` §3b and `src/m2proto.rs` settled what runs where, and
+this stage changes none of it. Each grid row is a contiguous cut of its layer
+list:
+
+- **phase A** — `Right(0,1) .. Down(j-1)` — over units that are aligned ranges of
+  *suffix* keys, a whole number of the pairs `{2t, 2t+1}` that the straddling
+  `Right(j-1, j)` can move a state between;
+- **phase B** — `Right(j, j+1) .. Down(n-1)` — over units that are ranges of
+  *prefix* keys.
+
+`m2proto::phase_cut` and `m2proto::row_spans` are reused verbatim, so the cut the
+prototype validated is literally the cut the disk engine runs.
+
+The one thing the prototype could leave abstract is the file. Two facts fix it:
+
+- a row boundary always has the blocked marker clear, and a phase boundary always
+  has it at slot `j`. So there are exactly **two** layer families on disk, and
+  the ping-pong files have fixed roles rather than alternating ones: `arr0.bin`
+  is always the `bp = None` family, `arr1.bin` always `bp = Some(j)`. A phase
+  reads one and writes the other.
+- that also makes a crash recoverable for free. The file being written is the
+  only one that can be torn, and the checkpoint names the intact one, so a
+  resume simply redoes the interrupted phase.
+
+Peak disk is both families at once: 1.74x `state_space(N)`, because the main
+family is `M_{w+1} - M_w` against the layer family's `M_{w+1} - M_{w-1}`, a ratio
+of 0.740 at `w = 25`. At `N = 24` that is 156 GB at 4 bytes a slot and 313 GB at
+8. `a(27)` (`N = 26`) would be 1.27 TB at 4 bytes — the last size this drive
+holds — and `a(28)` (`N = 27`) 3.6 TB at 4 bytes or 7.3 TB packed, so the record
+target needs a second drive exactly as `CLAUDE.md` §5 budgets.
+
+## B. The chunk index (`chunkidx.rs`)
+
+`rank.rs` orders states by `(start height, left subcode, right subcode)`. The
+file needs them ordered by `(prefix key, suffix key, index)`. Rather than store a
+permutation of 2.2e10 slots, M2 introduces a second minimal perfect hash whose
+*first* sort key is the `g`-pattern.
+
+The factorisation that makes it cheap: a valid code is "where the non-`.` slots
+are" (the pattern `G`) plus "what they say" (a ±1 word of length
+`k = popcount(G)` from `h0` to `0` that never dips below zero). The number of
+such words, `D[k]`, does not depend on *where* the `k` slots sit. So
+
+- a chunk is one `g`-pattern and holds `D[k]` states — or `2 * D[k]` when the
+  layer has a blocked-candidate slot this pattern leaves free, because a blocked
+  state is a main state with `.` at the marker;
+- every chunk length is a table lookup, and the file layout is a **closed form**
+  of `(n, j, bp)`. The "chunk directory" the design sketch asks for is rebuilt
+  from two small prefix-sum tables on every write instead of being stored: at
+  `N = 24, j = 8` the largest of them is 9.4 MB against a 180 GB array.
+
+Within a chunk the word is ranked by the same half-split trick as `rank.rs`, on
+the slot split `m = n / 2`:
+
+```text
+index(code) = base[kl][kr][h] + lidx(l) * f[kr][h] + ridx(r)
+```
+
+`lidx` and `ridx` are the ballot-sequence ranks of the two half-words, read off a
+table indexed by the raw half subcode — so the hot path is the same two wide
+loads and a multiply-add that `rank.rs` pays. The tables are 0.67 GB at `n = 25`
+(0.13 GB for the 12-slot half, 0.54 GB for the 13-slot half), the same order as
+the `HalfTables` they replace; the disk sweep builds these *instead of*, not as
+well as, those.
+
+Only patterns with `popcount ≡ h0 (mod 2)` are non-empty, so half the `2^n`
+chunks have length zero and are skipped everywhere.
+
+`chunkidx::tests::chunk_index_is_a_minimal_perfect_hash` checks the bijection
+against `HalfTables` up to `n = 12`, and `layout_matches_the_rank_family_sizes`
+checks that every `(j, bp)` layout has exactly the size and the state set of the
+corresponding `rank::Indexer`.
+
+## C. Serialisation, units and parallelism
+
+**Dense per-chunk slot arrays.** A span of the file is a plain `Vec<W>` once the
+little-endian words are decoded — no key stored beside the weight. The
+alternative the brief allowed, a sorted `(rank, weight)` stream, was not needed
+and would have cost 3x the bytes at 4-byte weights, i.e. 3x the I/O of the thing
+the whole stage exists to minimise.
+
+**Units are rectangles of the `(P, S)` chunk grid**, `(prefix range, suffix
+range)`, and both phases use the same code path: phase A takes every `P` and a
+slice of `S`, phase B a slice of `P` and every `S`. Because the local layout is
+`(P, S)`-lexicographic just like the file, a prefix bucket's share of a unit is
+one contiguous run at both ends, and a unit is read and written as `2^j`
+positioned spans — one per bucket. Phase B's spans are additionally adjacent, so
+that phase is strictly sequential; phase A's are strided, which is the price the
+design sketch chose to pay instead of a transpose pass. `--ram-cap` picks the
+*largest* granularity that fits, so the spans stay long: 5.5 MB each at the
+`a(25)` settings.
+
+**Inside a unit the existing partition machinery carries over**, with the
+partition sharpened. A transition writes only the layer's two active columns
+plus a `g`-invariant far-end flip, so the output chunk agrees with the input
+chunk on every other `g` bit: grouping the unit's chunks by "pattern with the
+active bits cleared" gives groups of at most four chunks that no transition
+leaves. Groups are packed into tasks by cumulative size, each task owns its
+chunks' `&mut` slices (peeled with `split_at_mut` — no `unsafe` anywhere in the
+stage, and no `mmap`), and the array is bit-identical at any thread count for
+the same reason as in step 4.
+
+**Both closure claims are release asserts, and neither costs a load.** Every
+transition checks that its successor's `g`-pattern agrees with the input's
+outside the layer's two active columns (two `AND`s and a compare on values
+already in registers — this is the group-closure claim the disjoint writes rest
+on), and `Unit::lc_of` checks that the successor's `(P, S)` is inside the loaded
+unit (two more compares). So the claims of
+`notes/m2-bucketing-review2-gemini.md` Q3/Q5 are re-checked on every transition
+of a record-scale run, not only in the prototype, and a schedule bug is a panic
+rather than a wrong answer. Only the finer "and it belongs to *this* task"
+check reads the `owner` table, and that one stays a `debug_assert`.
+
+## D. Two optimisations the in-RAM engine never took
+
+Both are **algebraic**, both leave the array bit-identical, and neither was
+visible from inside `engine2.rs`, which mirrors `engine.py` statement for
+statement.
+
+**1. Half of a `Deferred` plan is the identity.** Under the deferred epilogue the
+forced down edge below slot `c` never rewrites the code: an empty slot stays `.`,
+an occupied one hands its endpoint down the same column — same symbol, same
+index — and `layer_plan` leaves the blocked marker at `c + 1` across it. So
+`Down(c)` is the *exact* identity for every `c < n - 1`; only the row's last
+column is a real layer, because there `bp_out` is `None` and the layer folds the
+blocked block back into the main block. That is `(n-1)^2` of the plan's
+`2n(n-1)` layers.
+
+`engine2::is_identity_layer` names the condition and
+`identity_layers_really_are_the_identity` checks it exhaustively in both
+directions over every state of every layer at `n = 3 .. 9`, both epilogues: every
+layer it accepts moves nothing, and every layer it rejects moves something. The
+disk engine skips the accepted ones. Skipping is sound for the *phase*, not just
+for one layer, because an identity layer has `bp_in == bp_out` — the family a
+phase opens and closes in is unchanged, so the arrays the hash chain commits to
+are the same arrays.
+
+**2. Most successors keep their code.** Every `Down` successor and the skip
+branch of every `Right` carry the input's code unchanged, and a code determines
+its chunk and its index — both already in hand from the enumeration. Recognising
+`ns.code == st.code` replaces two random loads into 0.67 GB of tables with one
+64-bit compare.
+
+Measured at `N = 20`, 20 threads, `mp32`, one unit, same binary otherwise:
+
+| build | wall clock | transitions | phases row 4B / 5A / 5B |
+|---|---|---|---|
+| neither optimisation | (killed) | — | 9.32 / 8.77 / 9.91 s |
+| same-code only | 272.4 s | 3.283e11 | — |
+| both | 189.9 s | 2.100e11 | 5.03 / 4.55 / 5.31 s |
+
+1.43x from the identity skip on full runs, 1.85-1.93x for the pair at matched
+phases. **The hashes are unchanged.** The `N = 18` run hash
+`ddf2ac0c2cd0910a08c1c428c3a7e1aebc039ed063181847d7ddf47766bd5a6b` is what the
+build with *neither* optimisation produced and what the final build — both
+optimisations, the release closure asserts and the checkpoint hardening —
+produces today; the `N = 20` run hash `0e9308b6…c803e1bfe0` is the same for the
+same-code build and the final one; and phases 9, 10 and 11 of `N = 20` hash to
+`232934ab…`, `1974683b…` and `47c46ffb…` under the unoptimised build as well.
+That is the check that these are re-associations of the same DP and not a
+different one.
+
+The transition *count* drops with the identity skip (an elided layer emits one
+edge per live state), so `transitions/sec` from this engine is not comparable
+with `bench2`'s; the wall clock is.
+
+## E. Integrity instrumentation (M3 groundwork)
+
+- **Bytes written** are counted, printed per phase, and appended to `run.log`
+  along with the phase's transitions, seconds and both hashes — `CLAUDE.md` §8
+  wants every byte to an SSD logged, and this is the log.
+- **A BLAKE3 layer commitment.** Each prefix bucket is hashed as it is written,
+  bucket hashes are chained in `P` order into a phase hash, and phase hashes
+  chain into the run hash. The hash covers **array bytes only**, never transition
+  counts, which are prime-dependent (MEMORY). A bucket's bytes reach its hasher
+  in canonical `(P, S)` order however the run is chopped into units, so the run
+  hash is a function of the array contents alone —
+  `the_chain_hash_is_independent_of_the_ram_cap` runs one `N` at three
+  `--ram-cap` settings that pick three different unit shapes and gets one digest.
+  That is what makes the hash usable as a commitment: another machine can
+  reproduce it without reproducing the memory budget.
+- **A checkpoint after every phase**, written to a temp file, fsynced, renamed,
+  and the directory fsynced — so it survives power loss, not only a `SIGKILL`.
+  It holds the arithmetic tag, `N`, the split, the phase count, the chain hash,
+  the byte counters, and **the hash of the array file it names**. `--resume`
+  refuses a checkpoint whose prime, `N` or split disagrees, refuses one whose
+  array is the wrong size, and re-derives that array's hash from the file before
+  continuing, so a resume onto a corrupted array fails loudly
+  (`resuming_onto_a_corrupted_array_is_refused` flips one bit and checks it
+  does). Re-hashing costs one sequential read — ~1 min at the `a(25)` size.
+
+**Two deliberate deviations from the brief's wording, both documented here
+because they change what the instrument measures:**
+
+- the BLAKE3 commitment is per **prefix bucket**, not per `(P, S)` chunk. Chunk
+  granularity would be 16.7M digests per phase at `N = 24` and, more to the
+  point, phase A never writes a whole chunk column at once, so the per-chunk
+  digests would have to be buffered or the chain would depend on the unit
+  shape. Bucket granularity is what makes the digest cap-independent. Per-chunk
+  digests are the right granularity for M3's *RNS error location* and would be
+  a further refinement, not a correction.
+- `bytes_written` counts **completed phases**. A phase killed mid-flight wrote
+  an unknown prefix of its output, and the ledger cannot know how much; on
+  resume the log records the upper bound (`unledgered-writes<=…`) so the
+  endurance total `CLAUDE.md` §8 asks for stays conservative.
+
+## F. Gates
+
+### 1. Bit-identity against the in-RAM sweep
+
+`tests/m2disk.rs`, all in CI:
+
+- `matches_the_in_ram_sweep_at_every_split` — `N = 1 .. 9`, **every** legal split
+  `j = 1 .. n-2`, `--ram-cap` at the minimum: same `a(N)` *and* the same complete
+  final population as `sweep2`, state for state.
+- `matches_the_in_ram_sweep_at_n10_to_n13` — the same, `N = 10 .. 13`, at two
+  splits each (mid-row and `j = 2`, where phase A is two layers).
+- `every_weight_width_round_trips` — `Mp32`, `Packed2` (two prime pairs) and the
+  8-byte path all reproduce the in-RAM answer.
+- `the_chain_hash_is_independent_of_the_ram_cap`, and the four resume tests
+  (both file parities, a changed prime or split, and a corrupted array).
+
+Every pre-existing test stays green: 94 passing and 9 `--ignored` across the
+crate, `cargo fmt` and `cargo clippy --all-targets` silent.
+
+### 2. `a(20)` .. `a(23)` out of core
+
+`tools/m2_gate2.sh`. `mp32`, schedule entry 0 = `2^31 - 1`, 20 threads,
+`--ram-cap 256M` — small enough that every run is hundreds of units and peak
+RSS is under 400 MiB against a multi-GB array. Residues checked against `lit/b007764.txt` (`b[N+1] mod p`).
+
+| N cells | OEIS | split | array slots | units/phase | wall | transitions | trans/s | written | peak RSS | residue |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 19 | a(20) | 10 | 124348275 | 128 | 100.0 s* | 6.735e10 | 6.74e8* | 17.3 GB | 290 MiB | 921162085 |
+| 20 | a(21) | 10 | 349911204 | 64 | 208.9 s | 2.100e11 | 1.005e9 | 51.1 GB | 265 MiB | 76359569 |
+| 21 | a(22) | 11 | 987212856 | 256 | 648.9 s | 6.531e11 | 1.006e9 | 151.0 GB | 341 MiB | 1511748870 |
+| 21 | a(22) | 8 | 987212856 | 256 | 629.6 s | 6.531e11 | 1.037e9 | 151.0 GB | 360 MiB | 1511748870 |
+| 22 | a(23) | 11 | 2791964574 | 2048 | 2116.5 s | 2.027e12 | 9.578e8 | 446.7 GB | 396 MiB | 1976418041 |
+
+\* the `N = 19` row was measured while the `a(25)` run below had the machine, so
+its wall clock is not comparable with the rest; its residue and run hash are.
+
+All six match the b-file. The two `N = 21` rows are the same value at two split
+columns — the schedule is not sensitive to `j` in its answer, and only 3% in its
+speed, with the smaller `j` slightly ahead because it makes phase A's spans
+longer.
+
+`--split 14` at `N = 21` and `--ram-cap 256M` is *refused* by the sizing assert
+("the smallest unit at split 14 needs 374647872 B for its two buffers"), which is
+the `--ram-cap` gate doing its job rather than silently thrashing.
+
+**Out-of-core overhead is ~10%.** `N = 20` in one unit (an 8 GB cap) takes
+189.9 s at 2833 MiB RSS; the same run in 64 units at a 256 MiB cap takes 208.9 s at
+265 MiB, and produces the identical run hash
+`0e9308b668e297e9d02a876423682bd25d102918eb3563c4a62387c803e1bfe0`.
+
+### 3. `a(25)` — `N = 24` cells, beyond RAM
+
+`tools/m2_a25.sh`. One `packed2` pass retires **both** primes the milestone
+names — schedule entries 0 (`2147483647`) and 1 (`2147483629`) are exactly the
+lane pair of `PrimePair::from_schedule(0)` — in one traversal instead of two.
+That is `CLAUDE.md` §5's own production arithmetic, and at this size it is the
+difference between the 6.28 h measured below and ~11 h for two 4-byte passes of
+the same two primes; the independent check is the b-file either way.
+
+```
+m2run --dir <dir> --ram-cap 24G --weight packed2 --pass 0 --split 8 24
+```
+
+| | |
+|---|---|
+| array | 22477090679 slots (`state_space(24)`), 179.8 GB at 8 bytes |
+| files | 133.0 GB (`bp = None`) + 179.8 GB (`bp = Some(8)`) = 313 GB |
+| units | 128 per phase; largest 1090347490 slots = 8.72 GB; 256 spans per phase-A unit |
+| phases | 50, of 25 executed layers per row against 49 planned |
+| wall clock | **22596.1 s = 6.28 h** |
+| transitions | 1.9428e13, 8.598e8 /s |
+| read | 7.821 TB |
+| written | 7.821 TB |
+| peak RSS | 17564 MiB (2 x 8.72 GB of unit buffers + 0.67 GB of half tables) |
+| run hash | `a3482bef2ca01b0998f88d2a366c750a31f74c181e099ec36d22b93298afcbe3` |
+| `a(25) mod 2147483647` | **1723192222** |
+| `a(25) mod 2147483629` | **2106190305** |
+
+Both residues are exactly `b[25] mod p` from `lit/b007764.txt`, whose `a(25)` is
+140 digits. **This is the first value in the project computed with the array off
+the machine's RAM entirely**: 313 GB of files against a 24 GB budget, at 128
+units a phase.
+
+Against the brief's `24 rows x 2 sweeps x 90 GB ~ 4.3 TB` estimate — which is at
+4 bytes a slot, so 8.63 TB for this 8-byte pass — the measured 7.821 TB is
+**0.906x**, and against §G's exact form 0.870x. The pass is also nearly flat:
+after the first four rows fill the array, every phase-A costs 361 +/- 2 s and
+every phase-B 612 +/- 3 s for 24 straight rows, which is what one wants from a
+budget that has to be extrapolated to `a(28)`.
+
+One label to correct: the summary line of this run reads `a(24) …` because it
+predates the fix to `m2run`'s OEIS indexing. The value is `a(25)`, `N = 24`
+cells; `m2run` now prints `OEIS a(N+1) … [N = … cells]`.
+
+
+### 4. Kill and resume
+
+`tools/m2_kill_resume.sh` (a shell harness rather than a `#[test]`, because
+`cargo test` cannot `SIGKILL` itself): `N = 19` run straight
+through, then a second run
+`SIGKILL`ed mid-phase (10 phases checkpointed, both array files on disk) and
+restarted with `--resume`. Identical residue `921162085`, identical run hash
+`90ccaac886d4222fade28fc33741135a10e5ef361ee92be408046914ee70011e`, identical
+cumulative bytes written and transitions — and the resume re-derived the hash of
+`arr1.bin` off the disk and matched it against the checkpoint before continuing.
+`resuming_reproduces_the_uninterrupted_run` is the same check in CI via
+`--stop-after`; `resuming_with_different_parameters_is_refused` checks that a
+changed prime or split is rejected rather than continued into; and
+`resuming_onto_a_corrupted_array_is_refused` flips one bit of the checkpointed
+array and checks the resume dies instead of carrying the flip to the answer.
+
+### 5. Cleanliness
+
+No `unsafe` in the crate. `cargo fmt --all` and
+`cargo clippy --all-targets --release` are both silent.
+
+## G. Measured against the brief's I/O budget
+
+`CLAUDE.md`-era sizing for `a(25)` was "24 rows x 2 sweeps x 90 GB ~ 4.3 TB read
++ 4.3 TB written per pass" at 4 bytes a slot. The engine writes **0.870x** that,
+at every `N` measured, and the number is a closed form rather than a
+coincidence: a row writes the main family once and the blocked-inclusive family
+once, and `main / layer = (M_{w+1} - M_w) / (M_{w+1} - M_{w-1})` is 0.7397 at
+`w = 25`, so `(1 + 0.7397) / 2 = 0.870`. Write volume: every phase writes
+what the next reads. Read volume exceeds write volume by exactly one seed
+array per run in the current build, which hashes the seed file at start-up
+(the a(25) run predates that addition, so its log shows read == write).
+
+**Provenance note (2026-09-01):** the a(25) artifact was produced by the
+build *before* the checkpoint hardening (its checkpoint is `version=1`
+without the array hash, and its summary line carries the old `a(24)`
+mislabel for `N = 24` cells). The residues were validated against the
+b-file independently of any of that, and the current build reproduces the
+pre-edit N = 20 run hash bit for bit, which is strong evidence the array
+semantics are unchanged — but the checkpoint/resume behavior described in
+this README is the current build's, not the one that ran a(25).
+
+## H. What M2 does not do
+
+- **No overlap of I/O with compute.** A unit is read, computed, written, in that
+  order, on one thread of control. Phase 0 of the `a(25)` pass is that cost
+  naked — 121.5 s to move 313 GB with 510 transitions in it — so ~6000 s, a
+  quarter of the run, is I/O the CPU sat through. Double-buffering units would
+  need a second unit's worth of RAM and is the obvious next tuning step, not a
+  redesign.
+- **No two-drive layout.** Peak disk is 1.74x `state_space(N)` on one
+  filesystem: 1.27 TB at 4 bytes a slot for `a(27)` (`N = 26`), which this drive
+  holds, and 3.63 TB — 7.25 TB packed — for `a(28)` (`N = 27`), which it does
+  not. `CLAUDE.md` §5 already says so.
+- **No CRT reconstruction and no RNS error location.** This stage produces
+  residues and a hash chain; combining them into an integer, and locating a
+  faulty lane, is M3/M4.
+- **No spot-check re-execution.** The hash chain commits to every phase's array,
+  which is what an auditor needs to re-run a chunk and compare, but nothing here
+  re-runs one.
+- **No diagonal-symmetry halving** — it does not exist (MEMORY) — and no
+  frontier-order tuning: the split column `j` is a flag with a measured 3%
+  spread, not an optimised parameter.

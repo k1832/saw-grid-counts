@@ -322,6 +322,27 @@ pub fn expand2(layer: &Layer, n: usize, st: Compact, out: &mut Vec<Succ2>) {
     }
 }
 
+/// True when a layer maps every state to itself, so a sweep may skip it.
+///
+/// Under [`Epilogue::Deferred`] the forced down edge below slot `c` never
+/// rewrites the code: an empty slot stays `.` (the new vertex has degree 1 and
+/// no fragment endpoint moves), and an occupied one hands its endpoint down the
+/// same column, which is the same symbol at the same index. Nor does it move
+/// the blocked marker, because `layer_plan` leaves `bp` at `c + 1` across it.
+/// The one exception is the row's last column, where `bp_out` is `None` and the
+/// layer therefore folds the blocked block back into the main block — that is a
+/// real change of family, not an identity.
+///
+/// [`Epilogue::Faithful`]'s `term` down edge closes the far terminal and is not
+/// an identity either; the guard reads `term` rather than the epilogue so the
+/// distinction is made where it lives.
+///
+/// This is checked exhaustively rather than argued: see
+/// `tests::identity_layers_really_are_the_identity`.
+pub fn is_identity_layer(l: &Layer) -> bool {
+    matches!(l.op, Op2::Down { term: false, .. }) && l.bp_in == l.bp_out && l.h0_in == l.h0_out
+}
+
 /// Slots whose `g` bit every transition of an op preserves, restricted to the
 /// first `keff` columns.
 ///
@@ -1171,6 +1192,52 @@ mod tests {
         for n_cells in 1..=6usize {
             let res = sweep2::<crate::weight::Mp61>(n_cells, Epilogue::Faithful);
             assert_eq!(res.stats.peak_slots as u128, state_space(n_cells));
+        }
+    }
+
+    /// [`is_identity_layer`] must be exact in both directions: every layer it
+    /// accepts maps each state of its family to itself, and every layer it
+    /// rejects moves at least one state. Half of a `Deferred` plan's layers are
+    /// identities, so the out-of-core engine skips them; if this ever lends the
+    /// name to a layer that does something, that engine drops work silently.
+    #[test]
+    fn identity_layers_really_are_the_identity() {
+        use crate::rank::{HalfTables, Indexer};
+        for n in 3..=9usize {
+            for mode in [Epilogue::Faithful, Epilogue::Deferred] {
+                let (m1, e1) = (HalfTables::new(n, 1), HalfTables::new(n - 1, 1));
+                let (m2, e2) = (HalfTables::new(n, 2), HalfTables::new(n - 1, 2));
+                let mut identities = 0usize;
+                for layer in layer_plan(n, mode) {
+                    let ix = if layer.h0_in == 1 {
+                        Indexer::new(&m1, &e1, layer.bp_in)
+                    } else {
+                        Indexer::new(&m2, &e2, layer.bp_in)
+                    };
+                    let mut buf = Vec::new();
+                    let mut moved = false;
+                    ix.for_each(|_, st| {
+                        expand2(&layer, n, st, &mut buf);
+                        if buf.as_slice() != [Succ2::To(st)] {
+                            moved = true;
+                        }
+                    });
+                    if is_identity_layer(&layer) {
+                        assert!(!moved, "n {n}, {mode:?}, {:?} is not an identity", layer.op);
+                        identities += 1;
+                    } else {
+                        assert!(
+                            moved,
+                            "n {n}, {mode:?}, {:?} is an unflagged identity",
+                            layer.op
+                        );
+                    }
+                }
+                if mode == Epilogue::Deferred {
+                    // Every row but the last contributes Down(0) .. Down(n-2).
+                    assert_eq!(identities, (n - 1) * (n - 1), "n {n}");
+                }
+            }
         }
     }
 

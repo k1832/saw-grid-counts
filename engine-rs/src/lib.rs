@@ -9,8 +9,10 @@
 //! count array with no hash table in the hot loop. The two engines are held
 //! together by a layer-by-layer differential test (`tests/differential.rs`).
 
+pub mod chunkidx;
 pub mod engine;
 pub mod engine2;
+pub mod m2disk;
 pub mod m2proto;
 pub mod motzkin;
 pub mod rank;
@@ -18,6 +20,7 @@ pub mod state;
 pub mod state2;
 pub mod weight;
 
+pub use chunkidx::{ChunkTables, Layout};
 pub use engine::{
     Stats, SweepConfig, SweepResult, count_paths, count_paths_ctx, dump_states, sweep, sweep_ctx,
     sweep_with_hook, sweep_with_hook_ctx,
@@ -25,9 +28,10 @@ pub use engine::{
 pub use engine2::{
     Epilogue, Layer, Op2, ParConfig, Stats2, Succ2, Sweep2Result, TSlot, Tables, count_paths2,
     count_paths2_ctx, count_paths2_par, count_paths2_par_ctx, expand2, group_input_sizes,
-    layer_plan, state_space, sweep2, sweep2_ctx, sweep2_par, sweep2_par_ctx, sweep2_par_with_hook,
-    sweep2_par_with_hook_ctx, sweep2_with_hook, sweep2_with_hook_ctx,
+    is_identity_layer, layer_plan, state_space, sweep2, sweep2_ctx, sweep2_par, sweep2_par_ctx,
+    sweep2_par_with_hook, sweep2_par_with_hook_ctx, sweep2_with_hook, sweep2_with_hook_ctx,
 };
+pub use m2disk::{DiskWeight, RunConfig, RunOutcome, Unit as DiskUnit};
 pub use m2proto::{
     Keys, Loaded, PhaseA, ProtoResult, ProtoStats, Store, Unit, UnitSizes, phase_cut, prefix_key,
     row_spans, run_split, run_split_unpaired, run_split_with_hook, suffix_key, unit_sizes,
