@@ -200,7 +200,7 @@ Sequence & Object & Vertices per side & Digits & Moduli & Margin & Method & Stat
 \begin{figure}[t]
 \centering
 \begin{tikzpicture}[
-  x=5.9mm, y=1mm,
+  x=5.4mm, y=1mm,
   meas/.style={draw=figblue!85, line width=0.45pt, fill=figblue!30},
   proj/.style={draw=black!55, line width=0.45pt,
                pattern=north east lines, pattern color=black!35},
@@ -220,17 +220,21 @@ Sequence & Object & Vertices per side & Digits & Moduli & Margin & Method & Stat
 \node[tny, anchor=west] at (7.25,35) {all ten attested, 7 Sept};
 
 \filldraw[meas] (5.08,22) rectangle (7.49,26);
-\filldraw[proj] (7.49,22) rectangle (20.0,26);
+\filldraw[proj] (7.49,22) rectangle (24.0,26);
 \node[tny, anchor=south west] at (5.08,26.8)
-  {\sawcount{27}: four machines on the slower volume class, passes 0 to 5};
-\node[tny, fill=white, inner sep=1pt] at (13.7,24) {projected to finish 20 Sept};
+  {\sawcount{27}: four machines on the slower (HDD) volume class, passes 0 to 5};
+\draw[black!55, line width=0.35pt] (16.0,21.7) -- (16.0,26.3);
+\node[tny, fill=white, inner sep=1pt] at (16.0,24) {single pass, 16 Sept (proj.)};
+\node[tny, fill=white, inner sep=1pt] at (21.7,24) {two passes, 24 Sept (proj.)};
 \draw[ax] (6.0,21.3) -- (6.0,26.7);
 
 \filldraw[meas] (6.0,11) rectangle (7.49,15);
-\filldraw[proj] (7.49,11) rectangle (17.0,15);
+\filldraw[proj] (7.49,11) rectangle (20.0,15);
 \node[tny, anchor=south west] at (6.0,15.8)
-  {\sawcount{27}: two machines on the faster volume class, passes 6 to 9};
-\node[tny, fill=white, inner sep=1pt] at (12.2,13) {projected to finish 17 Sept};
+  {\sawcount{27}: two machines on the faster (SSD) volume class, passes 6 to 9};
+\draw[black!55, line width=0.35pt] (14.0,10.7) -- (14.0,15.3);
+\node[tny, fill=white, inner sep=1pt] at (14.0,13) {first pass, 14 Sept (proj.)};
+\node[tny, fill=white, inner sep=1pt] at (18.6,13) {second, 20 Sept (proj.)};
 \draw[ax] (7.0,10.3) -- (7.0,15.7);
 
 \filldraw[meas] (6.26,0) rectangle (7.4,4);
@@ -243,9 +247,10 @@ Sequence & Object & Vertices per side & Digits & Moduli & Margin & Method & Stat
   {first two input fixes\\ deployed, 6--7 Sept};
 
 %% ---- time axis ----------------------------------------------------------
-\draw[ax] (0,-3) -- (21.2,-3);
+\draw[ax] (0,-3) -- (24.6,-3);
 \foreach \d/\lab in {0/{31 Aug}, 3/{3 Sept}, 6/{6 Sept}, 9/{9 Sept},
-                     12/{12 Sept}, 15/{15 Sept}, 18/{18 Sept}, 21/{21 Sept}} {
+                     12/{12 Sept}, 15/{15 Sept}, 18/{18 Sept}, 21/{21 Sept},
+                     24/{24 Sept}} {
   \draw[ax] (\d,-3) -- (\d,-4.4);
   \node[tny, anchor=north] at (\d,-5.0) {\lab};}
 \draw[black!60, densely dashed, line width=0.45pt] (7.49,-3.4) -- (7.49,26.6);
@@ -268,9 +273,15 @@ class of rented volume carry passes 0 to 5 and two on the faster class carry
 passes 6 to 9, the first pair starting on 5 September and the last machine on 7
 September, at the ticks inside those two bars.  The Hamiltonian terms were computed on the desktop, in memory, on 6
 and 7 September.  The hatched parts of the two $\sawcount{27}$ bars are not
-measurements: they extend each group at the rate its phases were running once
-the first two fixes of Section~\ref{sec:ioclass} were deployed, which is five
-days a pass on the faster volume class and six on the slower.  Money is not shown
+measurements: they extend each group at the measured per-pass pace once all the
+fixes of Section~\ref{sec:ioclass} were deployed: on the faster (SSD) volume
+class, about 6.2 days a pass (span phases about 2.5 h, bucket phases about 3.0
+h, compute-bound), projecting the first pair of passes to finish about 14
+September and the second pair about 20 September; on the slower (HDD) volume
+class, about 8 days a pass (span phases about 4.3 h, at the volume's combined read and write ceiling, bucket phases about 2.8 h), projecting the two
+single-pass machines to finish about 16 September and the two two-pass
+machines about 24 September.  The $\sawcount{27}$ reconstruction as a whole is
+therefore projected to complete about 24 September.  Money is not shown
 here, because the campaign accounts are not yet reconciled; cost per machine is
 reported in Table~\ref{tab:hardware} when it is known.}
 \label{fig:timeline}
