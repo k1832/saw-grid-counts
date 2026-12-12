@@ -1,0 +1,30 @@
+# Relaunches the campaign driver on every boot, so a reboot or a power cut
+# costs only the phase in flight: the driver skips attested passes and m2run
+# resumes the current one from its checkpoint. This is the bare-metal
+# replacement for the GCP startup-script (deploy/startup-a26.sh); there is no
+# metadata server, so the knobs come from /etc/saw-driver.env.
+# Installed by deploy/setup-hetzner.sh, which also writes that file and
+# substitutes User= when CAMPAIGN_USER is not the default.
+[Unit]
+Description=A007764/A003763 campaign driver (tmux session "campaign")
+Documentation=https://github.com/k1832/certified-saw-grid/blob/main/deploy/HETZNER.md
+Wants=network-online.target
+After=network-online.target
+# The driver writes terabytes into /mnt/scratch: never start before it is
+# mounted. With nofail in fstab this makes a missing scratch fail the unit
+# loudly instead of filling the root disk.
+RequiresMountsFor=/mnt/scratch
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+User=k1832
+EnvironmentFile=/etc/saw-driver.env
+# The read-ahead window is copied into each struct file at open(), so it has to
+# be set before the driver opens an array file. "+" runs this one as root.
+ExecStartPre=+/bin/bash /etc/saw-readahead.sh
+ExecStart=/bin/bash -lc 'tmux has-session -t campaign 2>/dev/null || tmux new-session -d -s campaign "SPLIT=${SPLIT} RAM_CAP=${RAM_CAP} IO_THREADS=${IO_THREADS} bash ~/certified-saw-grid/deploy/${DRIVER} ${PASS_RANGE} 2>&1 | tee -a ~/campaign.log"'
+ExecStop=/bin/bash -lc 'tmux kill-session -t campaign 2>/dev/null || true'
+
+[Install]
+WantedBy=multi-user.target
