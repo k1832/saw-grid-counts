@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # The a(26) campaign: 10 packed passes of N=25 cells, integrity-covered.
-# Run inside tmux on the VM:  bash deploy/run_a26.sh [start_pass]
+# Run inside tmux on the VM:  bash deploy/run_a26.sh [start_pass] [end_pass]
+# Several VMs can split the passes: give each a disjoint range.
 # Stops loudly on the first integrity failure. Artifacts (manifests,
 # logs, attestations, residues — kilobytes) accumulate in ~/a26-artifacts;
 # arrays are deleted after each pass attests.
@@ -10,8 +11,9 @@ BIN=./target/release
 ART=~/a26-artifacts
 mkdir -p "$ART"
 START=${1:-0}
+END=${2:-9}
 
-for P in $(seq "$START" 9); do
+for P in $(seq "$START" "$END"); do
   DIR=/mnt/scratch/a26-p$P
   if [ -f "$ART/pass$P.attestation" ] && grep -q "0 failed" "$ART/pass$P.attestation"; then
     echo "=== pass $P already attested, skipping ==="
@@ -34,6 +36,7 @@ for P in $(seq "$START" 9); do
   echo "=== pass $P attested and cleaned ($(date -u)) ==="
 done
 
+[ "$END" -lt 9 ] && { echo "Range complete (passes $START..$END). Gather all VMs' residues before CRT."; exit 0; }
 echo "=== CRT reconstruction against the b-file ==="
 A26=$(awk '$1 == 26 {print $2}' ../lit/b007764.txt)
 $BIN/rnscheck --value "$A26" "$ART/residues-a26.txt" \
