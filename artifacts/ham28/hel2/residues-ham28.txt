@@ -1,0 +1,3 @@
+# Hamiltonian cycles on 28x28 vertices = N 27 cells, engine-rs m2run
+2147483647 139753208 hamcycle27-ham28-p0
+2147483629 2054816387 hamcycle27-ham28-p0
