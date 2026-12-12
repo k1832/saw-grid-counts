@@ -9,9 +9,7 @@ type: software
 authors:
   - family-names: Morisaki
     given-names: Keita
-license:
-  - MIT
-  - CC-BY-4.0
+license: MIT
 repository-code: "https://github.com/k1832/saw-grid-counts"
 keywords:
   - self-avoiding walks
