@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+# The a(26) campaign: 10 packed passes of N=25 cells, integrity-covered.
+# Run inside tmux on the VM:  bash deploy/run_a26.sh [start_pass]
+# Stops loudly on the first integrity failure. Artifacts (manifests,
+# logs, attestations, residues — kilobytes) accumulate in ~/a26-artifacts;
+# arrays are deleted after each pass attests.
+set -euo pipefail
+cd ~/certified-saw-grid/engine-rs
+BIN=./target/release
+ART=~/a26-artifacts
+mkdir -p "$ART"
+START=${1:-0}
+
+for P in $(seq "$START" 9); do
+  DIR=/mnt/scratch/a26-p$P
+  echo "=== pass $P -> $DIR ($(date -u)) ==="
+  if [ -f "$DIR/checkpoint.txt" ]; then
+    RESUME=--resume
+  else
+    RESUME=""
+    mkdir -p "$DIR"
+  fi
+  $BIN/m2run --dir "$DIR" --weight packed2 --pass "$P" --split 10 \
+    --ram-cap 24G --audit-rate 0.015625 $RESUME 25 2>&1 | tee -a "$ART/pass$P.log"
+  $BIN/m3verify --dir "$DIR" 2>&1 | tee "$ART/pass$P.attestation"
+  grep -q "0 failed" "$ART/pass$P.attestation" || { echo "ATTESTATION FAILED, pass $P — stopping"; exit 1; }
+  cp "$DIR/manifest.txt" "$ART/pass$P.manifest"
+  cat "$DIR/residues.txt" >> "$ART/residues-a26.txt"
+  rm -f "$DIR"/arr*.bin
+  echo "=== pass $P attested and cleaned ($(date -u)) ==="
+done
+
+echo "=== CRT reconstruction against the b-file ==="
+A26=$(awk '$1 == 26 {print $2}' ../lit/b007764.txt)
+$BIN/rnscheck --value "$A26" "$ART/residues-a26.txt" \
+  2>&1 | tee "$ART/crt-verdict.txt" || true
+echo "Campaign complete. Fetch ~/a26-artifacts."
