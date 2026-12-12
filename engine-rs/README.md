@@ -2324,6 +2324,44 @@ against 62 GB of RAM, so the read-modify-writes are served from the page cache
 and cost no seek. The volume that made this visible is the fleet's HDD tier,
 where they cost one.
 
+A separate fleet regate at `N = 16` with many more units per phase saw the
+boundary count fall 64x rather than 32x; both are real — the gap is the unit
+count, not a contradiction, since more and smaller units give the carry fewer
+bytes to fold into each bucket's next span before its page is touched again.
+
+## I. Read-ahead versus scattered reads (`POSIX_FADV_RANDOM`)
+
+Section G fixed the reader's concurrency but left the *device's* read-ahead
+window alone: `read_ahead_kb=16384`, which phase B's sequential spans and the
+resume re-hash need. Phase A's spans are scattered — one per prefix bucket,
+~64 KB each — and with that window sitting between the file and the device,
+each 64 KB span became a ~230 KB device request (227 KB average, measured):
+phase A read 3-4x the bytes it used, ~46 MB/s useful on the HDD tier and
+~175 MB/s on the SSD one, unmoved by `--io-threads` 16 vs 64
+(`advise_input_reads`, `src/m2disk.rs`).
+
+`advise_input_reads` now calls `posix_fadvise` on the input file before each
+phase: `POSIX_FADV_RANDOM` in suffix-window (phase A) phases, `POSIX_FADV_NORMAL`
+in prefix-bucket (phase B) phases, since phase B's spans are each one
+contiguous unit-length run and want the window kept, as does the resume
+re-hash's whole-file stream. After the change the SSD tier's phase A read
+1.08 TB at 973 MB/s and became compute-bound; the HDD tier's phase A read at
+77 MB/s while the writer held the volume's combined ceiling concurrently.
+
+**Why the digests and the ledger cannot move.** `posix_fadvise` is a hint to
+the kernel's read-ahead logic, not to `pread`: it cannot move a byte, a digest
+or a manifest field, and a filesystem that ignores it reads exactly as it did
+before the change. `tests/read_advice.rs` pins the pre-change manifests and
+checks the advised build reproduces them byte for byte. The output file stays
+on the default — its writes are ascending and page-aligned (section H) and the
+resume re-hash's whole-file read on it wants the window kept, so it is never
+advised `RANDOM`.
+
+**Fleet requirement.** The advice only fixes phase A's read *shape*; the 16 MB
+window phase B and the resume re-hash need is a device setting this process
+does not control, so `deploy/startup-a26.sh` sets `read_ahead_kb=16384` on the
+scratch device before the driver starts.
+
 ---
 
 # Memory-level parallelism: what was tried, and what actually paid
