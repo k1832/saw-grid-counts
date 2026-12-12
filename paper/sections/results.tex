@@ -153,12 +153,15 @@ three under one modulus.  The checks at 21 and 23 vertices per side are running.
 Until they finish, these three rows are our own single computation, checked
 against nothing external.
 
-The \seq{A003763} row is a reproduction rather than a new term, and it agrees
-with the published value.  Its reconstruction sits 15 bits below the product of the eight
-smallest moduli, which is under one modulus of margin.  By our own protocol in
-Section~\ref{sec:integrity} that margin is too thin to make the verdict safe on
-its own, because a value above the product would look the same.  The agreement
-with the published term is what supports this row.  The margin does not.
+The \seq{A003763} rows are reproductions rather than new terms, and both agree
+with the published values.  The 22-vertex reconstruction sits 15 bits below the
+product of the eight smallest moduli, which is under one modulus of margin.
+By our own protocol in Section~\ref{sec:integrity} that margin is too thin to
+make the verdict safe on its own, because a value above the product would look
+the same.  The agreement with the published term is what supports that row.
+The margin does not.  The 24-vertex reconstruction has more headroom, 28 bits
+below the product of the ten smallest of its twelve moduli, though by the same protocol that is still
+under one modulus and the caveat applies equally.
 
 \begin{table}[t]
 \caption{Hamiltonian results from the same program under the rule changes of
@@ -180,6 +183,8 @@ the value.}
 Sequence & Object & Vertices per side & Digits & Moduli & Margin & Method & Status \\
 \midrule
 \seq{A003763}(11) & cycles & 22 & 71 & 10 & 15 bits
+  & in memory & reproduction, matches the published value \\
+\seq{A003763}(12) & cycles & 24 & 85 & 12 & 28 bits
   & in memory & reproduction, matches the published value \\
 \seq{A001184}(9) & corner-to-corner paths & 19 & 52 & 10 & 76 bits
   & in memory & new, confirmation pending \\

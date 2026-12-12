@@ -110,7 +110,8 @@ saying exactly why is part of what this section contributes.
 \node[bx, densely dashed, draw=black!55, text width=120mm, fill=black!3]
   (ver) at (65,3)
   {afterwards the verifier reads the record, the arrays and the residues, and
-   prints one attestation: thirteen checks and one verdict};
+   prints one attestation: thirteen checks, plus one more on a resumed
+   pass, and one verdict};
 \end{tikzpicture}
 \caption{How the mechanisms of the integrity layer fit around one phase of a
 pass.  A phase reads one array file and writes the other, and three instruments
@@ -263,8 +264,10 @@ recorded seed draws.  It recomputes the geometry from the grid size and the
 split column.  It checks the byte counter against the closed form of
 equation~\eqref{eq:iobudget}, in total and per phase.  It checks the retained
 array file against the last phase's digest.  It reconstructs from the residues.
-And it checks that the residue file is the one the record commits to.  Thirteen
-checks, in 0.14 seconds on a pass of $\sawcount{20}$.
+And it checks that the residue file is the one the record commits to.  A
+resumed pass gets one more: that the code version stayed the same across
+the resume.  Thirteen checks, or fourteen on a resumed pass, in 0.14 seconds
+on a pass of $\sawcount{20}$.
 
 Four of those checks exist because a run's record can flatter it.  A run can
 turn its own instruments off, so ``read-back was on'' and ``no fault was
@@ -312,7 +315,7 @@ Table~\ref{tab:tamper} lists an injected fault per row and the mechanism that
 caught it.  Every row is also a regression test.  Rows (a), (b) and (e) stop
 the pass before the offending phase is committed, so they leave the record
 short rather than wrong, and the verifier then fails four or five of its
-thirteen checks on what survives.  Row (f) needed no tampering at all.  A pass
+thirteen (or fourteen, on a resumed pass) checks on what survives.  Row (f) needed no tampering at all.  A pass
 stopped and resumed with a different sampling seed keeps an intact chain,
 finishes, and is still caught, because the sample counts are redrawn rather
 than believed.  That is a plausible operator mistake as much as a dishonesty
