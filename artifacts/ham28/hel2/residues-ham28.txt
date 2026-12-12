@@ -4,3 +4,21 @@
 # Hamiltonian cycles on 28x28 vertices = N 27 cells, engine-rs m2run
 2147483587 191611330 hamcycle27-ham28-p1
 2147483579 1190104877 hamcycle27-ham28-p1
+# Hamiltonian cycles on 28x28 vertices = N 27 cells, engine-rs m2run
+2147483563 653071359 hamcycle27-ham28-p2
+2147483549 909221191 hamcycle27-ham28-p2
+# Hamiltonian cycles on 28x28 vertices = N 27 cells, engine-rs m2run
+2147483543 1286157570 hamcycle27-ham28-p3
+2147483497 234327254 hamcycle27-ham28-p3
+# Hamiltonian cycles on 28x28 vertices = N 27 cells, engine-rs m2run
+2147483489 1297919981 hamcycle27-ham28-p4
+2147483477 462510699 hamcycle27-ham28-p4
+# Hamiltonian cycles on 28x28 vertices = N 27 cells, engine-rs m2run
+2147483423 1722738212 hamcycle27-ham28-p5
+2147483399 2078568145 hamcycle27-ham28-p5
+# Hamiltonian cycles on 28x28 vertices = N 27 cells, engine-rs m2run
+2147483353 707362186 hamcycle27-ham28-p6
+2147483323 215284255 hamcycle27-ham28-p6
+# Hamiltonian cycles on 28x28 vertices = N 27 cells, engine-rs m2run
+2147483269 109890965 hamcycle27-ham28-p7
+2147483249 1420271352 hamcycle27-ham28-p7

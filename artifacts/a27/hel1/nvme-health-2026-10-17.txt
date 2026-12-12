@@ -1,0 +1,9 @@
+# NVMe SMART/health log (log page 0x02, read with a read-only ioctl; no smartctl on the box)
+# saw-hel1, a(27) campaign, during pass 8 (phase 21/54). Lifetime counters: the drives were
+# used before we rented the box (power-on hours), and no baseline was taken at setup, so the
+# campaign's own share is the m2run ledger, not these totals. Re-read at the end of pass 9
+# for a measured delta over passes 8-9 (compare with the ledger's bytes written).
+2026-10-17T15:48:12Z
+/dev/nvme0 KIOXIA KCD71RUG3T84 crit_warn=0 spare=100% pct_used=2% written=764.9TB read=320.7TB power_on_h=21848 power_cycles=20 unsafe_shutdowns=3 media_errors=0 err_log=343
+/dev/nvme1 KIOXIA KCD71RUG3T84 crit_warn=0 spare=100% pct_used=6% written=1759.8TB read=1018.7TB power_on_h=29989 power_cycles=32 unsafe_shutdowns=2 media_errors=0 err_log=145
+# ledger at the same time: pass 8 cum-written 27928468932320 B (phase 21/54, 2026-10-17T15:48:33Z)
