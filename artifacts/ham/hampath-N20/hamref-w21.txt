@@ -1,0 +1,14 @@
+variant corner
+w 21
+prime 2147483647
+answer 1191928859
+peak_states 184037880
+bytes_per_entry 21
+seconds 8383.057
+variant corner
+w 21
+prime 2147483629
+answer 1029615878
+peak_states 184037880
+bytes_per_entry 21
+seconds 9088.427

@@ -5,3 +5,10 @@ answer 1938322632
 peak_states 24381960
 bytes_per_entry 21
 seconds 1897.502
+variant corner
+w 19
+prime 2147483629
+answer 1400780871
+peak_states 24381960
+bytes_per_entry 21
+seconds 832.239
