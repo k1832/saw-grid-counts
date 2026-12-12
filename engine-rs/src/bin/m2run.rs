@@ -7,7 +7,9 @@
 //!                      the checkpoint (default `./m2run-N<N>`)
 //!   `--split J`        split column; `0` (the default) picks `n / 2`
 //!   `--ram-cap SIZE`   bytes the two in-RAM unit buffers may take, with `K`,
-//!                      `M` or `G` suffixes (default `24G`)
+//!                      `M` or `G` suffixes (default `24G`). With
+//!                      `--audit-rate > 0` the spot-check snapshots take up to
+//!                      as much again: budget `2 x` this.
 //!   `--threads T`      rayon workers; `0` means one per core
 //!   `--weight MODE`    `mp32` (default, 4 B/slot), `packed2` or `mp61`
 //!   `--prime-index I`  `mp32`: entry `I` of `weight::prime_schedule`
@@ -16,11 +18,29 @@
 //!   `--stop-after K`   stop cleanly after `K` more phases (crash-safety test)
 //!   `--keep`           leave the array files behind
 //!
+//! Milestone M3 (the integrity layer, `CLAUDE.md` §6c DEFAULT — random
+//! hardware faults, not an adversary):
+//!
+//!   `--audit-rate P`   probability that a unit is recomputed from its input
+//!                      snapshot and compared bit for bit (default `1/64`;
+//!                      `0` disables)
+//!   `--audit-seed S`   seed of the audit sampler, recorded in the manifest
+//!   `--no-readback`    skip re-deriving each phase's input digest (for
+//!                      measuring what that check costs; not for real runs)
+//!   `--inject FAULT`   deliberately corrupt the run so a check can be seen to
+//!                      fire: `audit-replay` or `written-bit:<phase>`. Prints a
+//!                      banner; never use on a run whose residue you intend to
+//!                      keep.
+//!
+//! Every run writes `manifest.txt` beside `run.log`; `m3verify --dir <dir>`
+//! checks it.
+//!
 //! Long runs must not be foreground: use
 //! `setsid nohup cargo run --release --bin m2run -- ... > log 2>&1 &`.
 
 use engine_rs::{
-    DiskWeight, Mp32, Mp61, Packed2, Prime32, PrimePair, RunConfig, RunOutcome, m2disk, state_space,
+    DiskWeight, Fault, Mp32, Mp61, Packed2, Prime32, PrimePair, RunConfig, RunOutcome, m2disk,
+    state_space,
 };
 
 /// Peak resident set size in KiB, from `/proc/self/status`.
@@ -104,7 +124,22 @@ fn report<W: DiskWeight>(cfg: &RunConfig, out: &RunOutcome<W>, answer: String, c
         "peak RSS         {:.0} MiB",
         peak_rss_kib().map_or(0.0, |k| k as f64 / 1024.0)
     );
+    println!(
+        "audits           {} of {} units recomputed and compared ({:.1} s, {:.1}% of wall)",
+        out.audited_units,
+        out.units,
+        out.audit_secs,
+        100.0 * out.audit_secs / out.secs.max(1e-9)
+    );
     println!("run hash         {chain}");
+    println!("manifest         {}", out.manifest.display());
+    println!(
+        "manifest mac     {}",
+        out.manifest_mac
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect::<String>()
+    );
     // OEIS A007764 is indexed by VERTICES per side, the engine by CELLS, so the
     // term this run produces is a(N + 1). Printing the engine's own `N` here
     // would invert the index on the one line a record claim gets quoted from.
@@ -115,10 +150,37 @@ fn report<W: DiskWeight>(cfg: &RunConfig, out: &RunOutcome<W>, answer: String, c
     );
 }
 
+/// Writes the pass's residues where `rnscheck` and `m3verify` can find them.
+///
+/// One line per prime, so concatenating the `residues.txt` of every pass of one
+/// `N` gives exactly the redundant set `CLAUDE.md` §5 asks for. `mp61` is left
+/// out on purpose: its modulus is wider than the 32 bits the RNS tool's Garner
+/// step keeps in a `u64`, and it is a development mode, not a production lane.
+fn write_residues(cfg: &RunConfig, lines: &[(u32, String)]) {
+    let path = cfg.dir.join("residues.txt");
+    let mut body = format!(
+        "# OEIS a({}) = N {} cells, engine-rs m2run\n",
+        cfg.n_cells + 1,
+        cfg.n_cells
+    );
+    for (p, v) in lines {
+        body.push_str(&format!(
+            "{p} {v} a{}-{}\n",
+            cfg.n_cells + 1,
+            cfg.dir
+                .file_name()
+                .map_or("run", |s| s.to_str().unwrap_or("run"))
+        ));
+    }
+    std::fs::write(&path, body).expect("residue file");
+    println!("residues         {}", path.display());
+}
+
 fn main() {
     let mut cfg = RunConfig::new(0, ".");
     cfg.ram_cap = 24 << 30;
     cfg.quiet = false;
+    cfg.audit_rate = engine_rs::DEFAULT_AUDIT_RATE;
     let mut mode = String::from("mp32");
     let mut pass = 0usize;
     let mut dir: Option<String> = None;
@@ -142,6 +204,22 @@ fn main() {
             }
             "--resume" => cfg.resume = true,
             "--keep" => cfg.keep = true,
+            "--audit-rate" => {
+                cfg.audit_rate = value("--audit-rate").parse().expect("--audit-rate");
+                assert!(
+                    (0.0..=1.0).contains(&cfg.audit_rate),
+                    "--audit-rate is a probability"
+                );
+            }
+            "--audit-seed" => cfg.audit_seed = value("--audit-seed").parse().expect("--audit-seed"),
+            "--no-readback" => cfg.verify_reads = false,
+            "--inject" => {
+                let spec = value("--inject");
+                cfg.fault = Some(
+                    Fault::parse(&spec)
+                        .unwrap_or_else(|| panic!("--inject takes audit-replay or written-bit:N")),
+                );
+            }
             other => target = Some(other.parse().expect("N must be an integer")),
         }
     }
@@ -149,6 +227,13 @@ fn main() {
     cfg.dir = dir
         .unwrap_or_else(|| format!("m2run-N{}", cfg.n_cells))
         .into();
+
+    if let Some(f) = cfg.fault {
+        println!("################################################################");
+        println!("## FAULT INJECTION ARMED: {f:?}");
+        println!("## This run is deliberately corrupted. Its residue is garbage.");
+        println!("################################################################");
+    }
 
     match mode.as_str() {
         "mp32" => {
@@ -160,6 +245,9 @@ fn main() {
                 .map_or("(stopped early)".into(), |a| a.to_string());
             let chain = out.chain.iter().map(|b| format!("{b:02x}")).collect();
             report(&cfg, &out, answer, chain);
+            if let Some(a) = out.answer {
+                write_residues(&cfg, &[(ctx.value(), a.value().to_string())]);
+            }
         }
         "packed2" => {
             let ctx = PrimePair::from_schedule(pass);
@@ -174,6 +262,16 @@ fn main() {
                 .map_or("(stopped early)".into(), |a| a.to_string());
             let chain = out.chain.iter().map(|b| format!("{b:02x}")).collect();
             report(&cfg, &out, answer, chain);
+            if let Some(a) = out.answer {
+                let (lo, hi) = a.lanes();
+                write_residues(
+                    &cfg,
+                    &[
+                        (ctx.p0.value(), lo.to_string()),
+                        (ctx.p1.value(), hi.to_string()),
+                    ],
+                );
+            }
         }
         "mp61" => {
             println!("weight mp61 (2^61-1)");

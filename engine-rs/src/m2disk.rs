@@ -37,20 +37,41 @@
 //! decoded. Positions are a closed form of `(n, j, bp)`; the chunk directory is
 //! rebuilt from it on every write rather than stored.
 //!
-//! # Integrity instrumentation (M3 groundwork)
+//! # The integrity layer (milestone M3)
+//!
+//! `CLAUDE.md` §6c's DEFAULT variant, whose threat model is **random hardware
+//! faults** — a mercurial core, a bad DIMM, a bit rotting between a write and
+//! the read that follows it — and explicitly *not* a malicious prover. Nothing
+//! here is a certificate and nothing here is called one.
 //!
 //! - every byte written is counted, printed per phase and appended to
 //!   `run.log`, as `CLAUDE.md` §8 requires;
 //! - each prefix bucket is BLAKE3-hashed as it is written, the bucket hashes
 //!   are chained in `P` order into a phase hash, and the phase hashes are
 //!   chained into a run hash. The hash covers the array bytes only — never
-//!   transition counts, which are prime-dependent;
+//!   transition counts or live-state counts, which are prime-dependent
+//!   (`MEMORY.md`), and never timings;
+//! - each phase **re-derives the digest of the array it reads** and compares it
+//!   with what the phase that wrote it committed to, so a byte that changes on
+//!   disk between two phases stops the run instead of riding it to the answer
+//!   (`RunConfig::verify_reads`);
+//! - a randomly sampled fraction of units (`RunConfig::audit_rate`) is
+//!   **recomputed from an input snapshot taken before the first execution** and
+//!   compared bit for bit, which is the only check here that can see a compute
+//!   fault: the hash chain binds what was written, not that it was computed
+//!   right. Which units those are is a function of the recorded seed alone
+//!   ([`expected_audited_units`]), so the per-phase count is recomputable by a
+//!   verifier rather than taken on the run's word;
 //! - a checkpoint is written after every phase, and `--resume` re-validates it
-//!   against the files on disk and continues.
+//!   against the files on disk and continues;
+//! - a [`crate::manifest`] records the run's parameters and every phase's
+//!   digest in an append-only, `mac`-chained file, so the run is auditable
+//!   after the fact rather than only resumable.
 //!
 //! Because a bucket's bytes reach its hasher in canonical `(P, S)` order
 //! whatever the unit granularity, the chain hash depends on the array contents
-//! alone: two runs with different `--ram-cap` produce the same run hash.
+//! alone: two runs with different `--ram-cap` produce the same run hash, and so
+//! do two runs with different audit rates.
 
 use std::fs::{File, OpenOptions};
 use std::io::Write as _;
@@ -63,6 +84,7 @@ use rayon::prelude::*;
 use crate::chunkidx::{ChunkTables, Layout};
 use crate::engine2::{Epilogue, Layer, Op2, Succ2, expand2, is_identity_layer, layer_plan};
 use crate::m2proto::{phase_cut, row_spans};
+use crate::manifest::{self, ManifestWriter};
 use crate::state2::{CLOSE, Compact};
 use crate::weight::{Mp32, Mp61, Packed2, Weight};
 
@@ -81,7 +103,18 @@ pub trait DiskWeight: Weight + Copy + Send + Sync {
     const BYTES: usize;
     /// Short name for the run log and the resume check.
     fn mode_tag(ctx: Self::Ctx) -> String;
+    /// Slot width named by a [`DiskWeight::mode_tag`] string, for a verifier
+    /// that has a manifest but not the type.
+    fn tag_bytes(tag: &str) -> Option<usize> {
+        match tag.split(':').next()? {
+            "mp32" => Some(4),
+            "packed2" | "mp61" => Some(8),
+            _ => None,
+        }
+    }
     fn write_le(self, out: &mut [u8]);
+    /// Whether a slot's bytes are a legal encoding — what `read_le` asserts.
+    fn is_reduced(bytes: &[u8], ctx: Self::Ctx) -> bool;
     fn read_le(bytes: &[u8], ctx: Self::Ctx) -> Self;
 }
 
@@ -95,6 +128,11 @@ impl DiskWeight for Mp32 {
     #[inline]
     fn write_le(self, out: &mut [u8]) {
         out.copy_from_slice(&self.value().to_le_bytes());
+    }
+
+    #[inline]
+    fn is_reduced(bytes: &[u8], ctx: Self::Ctx) -> bool {
+        u32::from_le_bytes(bytes.try_into().expect("4 bytes")) < ctx.value()
     }
 
     #[inline]
@@ -118,6 +156,12 @@ impl DiskWeight for Packed2 {
     }
 
     #[inline]
+    fn is_reduced(bytes: &[u8], ctx: Self::Ctx) -> bool {
+        let v = u64::from_le_bytes(bytes.try_into().expect("8 bytes"));
+        (v & 0xffff_ffff) < u64::from(ctx.p0.value()) && (v >> 32) < u64::from(ctx.p1.value())
+    }
+
+    #[inline]
     fn read_le(bytes: &[u8], ctx: Self::Ctx) -> Self {
         let v = u64::from_le_bytes(bytes.try_into().expect("8 bytes"));
         assert!(
@@ -138,6 +182,11 @@ impl DiskWeight for Mp61 {
     #[inline]
     fn write_le(self, out: &mut [u8]) {
         out.copy_from_slice(&self.value().to_le_bytes());
+    }
+
+    #[inline]
+    fn is_reduced(bytes: &[u8], _ctx: Self::Ctx) -> bool {
+        u64::from_le_bytes(bytes.try_into().expect("8 bytes")) < crate::weight::P61
     }
 
     #[inline]
@@ -568,21 +617,35 @@ fn expand<W: DiskWeight>(
 // Positioned I/O
 // ---------------------------------------------------------------------------
 
+/// Reads a span, and — when `hasher` is given — feeds the raw bytes into that
+/// prefix bucket's read-back digest.
+///
+/// Hashing on the way *in* is what turns the chain from a record of what was
+/// written into a check of what is still there: the bytes of one bucket reach
+/// its hasher in canonical `(P, S)` order however the phase is cut into units
+/// (phase A visits ascending suffix windows, phase B reads a whole bucket in one
+/// unit), so the digest a phase derives from its input file is comparable with
+/// the digest the phase that wrote that file committed to.
 fn read_span<W: DiskWeight>(
     f: &File,
     file_off: u64,
     dst: &mut [W],
     stage: &mut [u8],
     ctx: W::Ctx,
+    hasher: Option<&mut blake3::Hasher>,
 ) -> u64 {
     let bw = W::BYTES;
     let per = stage.len() / bw;
     let mut done = 0usize;
+    let mut hasher = hasher;
     while done < dst.len() {
         let cnt = per.min(dst.len() - done);
         let bytes = &mut stage[..cnt * bw];
         f.read_exact_at(bytes, file_off + (done * bw) as u64)
             .expect("array read");
+        if let Some(h) = hasher.as_deref_mut() {
+            h.update_rayon(bytes);
+        }
         dst[done..done + cnt]
             .par_chunks_mut(1 << 14)
             .zip(bytes.par_chunks((1 << 14) * bw))
@@ -626,6 +689,201 @@ fn write_span<W: DiskWeight>(
 }
 
 // ---------------------------------------------------------------------------
+// One unit through a whole phase
+// ---------------------------------------------------------------------------
+
+/// The layout of one layer family.
+fn fam(layouts: &[Layout], bp: Option<usize>) -> &Layout {
+    &layouts[bp.map_or(0, |p| 1 + p)]
+}
+
+/// Takes one loaded unit through every layer of a phase.
+///
+/// On entry `bufs.0[..in_slots]` holds the unit in `off_in` order; on return it
+/// holds the phase's output in the returned slot count, again in `off_in` order
+/// (the two buffers and the two offset vectors are swapped per layer). Pulling
+/// this out of the phase loop is what makes the spot-check audit possible at
+/// all: the audit runs it twice on the same input bytes and compares.
+#[allow(clippy::too_many_arguments)]
+fn run_unit<W: DiskWeight>(
+    tabs: &ChunkTables,
+    layouts: &[Layout],
+    layers: &[Layer],
+    n: usize,
+    j: usize,
+    unit: Unit,
+    bufs: &mut (Vec<W>, Vec<W>),
+    off_in: &mut Vec<u64>,
+    off_out: &mut Vec<u64>,
+    ctx: W::Ctx,
+    ntasks: usize,
+    scratch: &mut LayerScratch,
+) -> (W, u64, usize) {
+    let mut acc = W::default();
+    let mut transitions = 0u64;
+    let mut out_slots = 0usize;
+    for layer in layers {
+        let next_lay = fam(layouts, layer.bp_out);
+        let os = local_offsets(tabs, next_lay, unit, off_out) as usize;
+        assert!(
+            os <= bufs.1.len(),
+            "output unit of {os} slots exceeds the sized buffers"
+        );
+        let (a, t) = run_layer(
+            tabs,
+            layer,
+            n,
+            j,
+            unit,
+            off_in,
+            &bufs.0[..],
+            off_out,
+            &mut bufs.1[..os],
+            ctx,
+            ntasks,
+            scratch,
+        );
+        acc.add_assign(&a, ctx);
+        transitions += t;
+        std::mem::swap(&mut bufs.0, &mut bufs.1);
+        std::mem::swap(off_in, off_out);
+        out_slots = os;
+    }
+    (acc, transitions, out_slots)
+}
+
+/// Index of the first slot where two output buffers differ.
+fn first_difference<W: PartialEq>(a: &[W], b: &[W]) -> Option<usize> {
+    a.iter().zip(b).position(|(x, y)| x != y)
+}
+
+// ---------------------------------------------------------------------------
+// Audit sampling
+// ---------------------------------------------------------------------------
+
+/// SplitMix64: the audit sampler.
+///
+/// Deliberately trivial and self-contained — the point is that a verifier with
+/// the manifest's `audit_seed` can say exactly which units were audited, so the
+/// sampling has to be a documented function of the seed and nothing else.
+struct SplitMix64(u64);
+
+impl SplitMix64 {
+    fn next_u64(&mut self) -> u64 {
+        self.0 = self.0.wrapping_add(0x9e37_79b9_7f4a_7c15);
+        let mut z = self.0;
+        z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+        z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+        z ^ (z >> 31)
+    }
+}
+
+/// Per-phase audit stream.
+///
+/// Seeded from `(seed, phase)` rather than run once end to end, so which units
+/// are audited survives a resume: an interrupted phase re-audits exactly the
+/// units it would have.
+fn audit_stream(seed: u64, phase: usize) -> SplitMix64 {
+    let mut h = blake3::Hasher::new();
+    h.update(&seed.to_le_bytes());
+    h.update(&(phase as u64).to_le_bytes());
+    let d = h.finalize();
+    SplitMix64(u64::from_le_bytes(d.as_bytes()[..8].try_into().expect("8")))
+}
+
+/// The draw a unit is audited under, as a `u64` threshold.
+///
+/// One definition, used by the run loop and by [`expected_audited_units`], so a
+/// verifier's recomputation cannot drift from what the run did.
+fn audit_cut_of(rate: f64) -> u64 {
+    (rate * 2f64.powi(64)) as u64
+}
+
+/// How many units phase `phase` must have audited, from the manifest's own
+/// `(audit_rate, audit_seed, units)` and nothing else.
+///
+/// The per-phase `audited=` count in a manifest is otherwise **self-reported**:
+/// a run that logged a number it did not earn would read as covered. This is
+/// the recomputation that makes it checkable — the sampler is a documented
+/// function of the seed, so anyone holding the manifest can rerun the draws
+/// without rerunning the phase. `bin/m3verify` fails a run whose recorded count
+/// is not this one.
+///
+/// The two ends of the rate are special-cased exactly as the run loop does
+/// them: at rate `0` no draw is taken at all, and at rate `>= 1` every unit is
+/// audited without one.
+pub fn expected_audited_units(rate: f64, seed: u64, phase: usize, units: u64) -> u64 {
+    if rate <= 0.0 {
+        return 0;
+    }
+    if rate >= 1.0 {
+        return units;
+    }
+    let cut = audit_cut_of(rate);
+    let mut rng = audit_stream(seed, phase);
+    (0..units).filter(|_| rng.next_u64() < cut).count() as u64
+}
+
+// ---------------------------------------------------------------------------
+// Deliberate corruption, for the tamper-injection gates
+// ---------------------------------------------------------------------------
+
+/// A fault the run injects into itself so a check can be seen to fire.
+///
+/// Present in the shipping binary rather than behind `cfg(test)` because the
+/// M3 gate is an end-to-end demonstration on a real run directory, not a unit
+/// test — `tools/m3_demo.sh` drives these from the command line. Every variant
+/// is inert unless asked for, and `m2run` prints a banner when one is armed so
+/// no fault-injected run can be mistaken for a real one.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Fault {
+    /// Flip one bit of the *replayed* output of the first audited unit, as a
+    /// transient compute fault in the second execution would.
+    AuditReplay,
+    /// Flip one bit of the array file this phase just wrote, after its digest
+    /// was taken — bit rot between a write and the read that follows it.
+    WrittenBit { phase: usize },
+}
+
+impl Fault {
+    /// `audit-replay` or `written-bit:<phase>`.
+    pub fn parse(s: &str) -> Option<Self> {
+        match s.split_once(':') {
+            None if s == "audit-replay" => Some(Fault::AuditReplay),
+            Some(("written-bit", p)) => Some(Fault::WrittenBit {
+                phase: p.parse().ok()?,
+            }),
+            _ => None,
+        }
+    }
+}
+
+/// Flips the low bit of the first slot at or after `from` whose flipped form is
+/// still a legal residue, so the corruption is caught by the digest rather than
+/// by `read_le`'s reduction assert. Returns the slot index.
+fn flip_one_slot_bit<W: DiskWeight>(path: &Path, total_slots: u64, from: u64, ctx: W::Ctx) -> u64 {
+    let f = OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open(path)
+        .expect("open array for fault injection");
+    let mut b = vec![0u8; W::BYTES];
+    for slot in from..total_slots {
+        f.read_exact_at(&mut b, slot * W::BYTES as u64)
+            .expect("fault read");
+        b[0] ^= 1;
+        if W::is_reduced(&b, ctx) {
+            f.write_all_at(&b, slot * W::BYTES as u64)
+                .expect("fault write");
+            f.sync_all().expect("fault sync");
+            return slot;
+        }
+        b[0] ^= 1;
+    }
+    panic!("no slot in {} could take a bit flip", path.display());
+}
+
+// ---------------------------------------------------------------------------
 // Driver
 // ---------------------------------------------------------------------------
 
@@ -637,6 +895,9 @@ pub struct RunConfig {
     pub split: usize,
     pub dir: PathBuf,
     /// Bytes the two in-RAM unit buffers may occupy together.
+    ///
+    /// With `audit_rate > 0` the two spot-check snapshots take up to as much
+    /// again, so plan for `2 * ram_cap`.
     pub ram_cap: u64,
     /// Rayon workers; `0` means one per core.
     pub threads: usize,
@@ -646,7 +907,24 @@ pub struct RunConfig {
     /// Keep the array files after the run (needed to read the population back).
     pub keep: bool,
     pub quiet: bool,
+    /// Probability that a unit is recomputed from its input snapshot and its
+    /// output compared bit for bit. `0` disables the audit.
+    pub audit_rate: f64,
+    /// Seed of the audit sampler, recorded in the manifest so an auditor can
+    /// say which units were checked.
+    pub audit_seed: u64,
+    /// Re-derive each phase's input digest as it is read and compare it with
+    /// the digest the phase that wrote it committed to.
+    pub verify_reads: bool,
+    /// Deliberate corruption, for the tamper-injection gates. Always `None` in
+    /// a real run.
+    pub fault: Option<Fault>,
 }
+
+/// Default audit rate: `CLAUDE.md` §6c asks for randomised spot-check
+/// re-execution, and 1/64 costs ~1.6% of compute for a 1 - (63/64)^u chance of
+/// covering any given fault-prone unit over `u` units of a run.
+pub const DEFAULT_AUDIT_RATE: f64 = 1.0 / 64.0;
 
 impl RunConfig {
     pub fn new(n_cells: usize, dir: impl Into<PathBuf>) -> Self {
@@ -660,9 +938,17 @@ impl RunConfig {
             stop_after: None,
             keep: false,
             quiet: true,
+            audit_rate: 0.0,
+            audit_seed: DEFAULT_AUDIT_SEED,
+            verify_reads: true,
+            fault: None,
         }
     }
 }
+
+/// A fixed default seed, so an unconfigured run is still reproducible from its
+/// manifest rather than from an unrecorded source of entropy.
+pub const DEFAULT_AUDIT_SEED: u64 = 0x5eed_0000_0000_0033;
 
 pub struct RunOutcome<W> {
     /// `a(N)` in the run's arithmetic, or `None` when `stop_after` cut the run
@@ -682,6 +968,16 @@ pub struct RunOutcome<W> {
     pub max_unit_slots: u64,
     pub suffix_unit_keys: usize,
     pub prefix_unit_keys: usize,
+    /// Units taken through a phase, and how many of them were recomputed and
+    /// compared.
+    pub units: u64,
+    pub audited_units: u64,
+    /// Seconds spent inside the audit's second execution and its comparison.
+    pub audit_secs: f64,
+    /// The run manifest.
+    pub manifest: PathBuf,
+    /// The manifest's own last `mac`, i.e. its commitment to itself.
+    pub manifest_mac: [u8; 32],
 }
 
 fn hex(h: &[u8; 32]) -> String {
@@ -798,6 +1094,34 @@ fn chain_buckets(buckets: &[blake3::Hasher]) -> [u8; 32] {
     *h.finalize().as_bytes()
 }
 
+/// The digest of an array file on disk, for a verifier that has a manifest and
+/// a retained `arr0.bin` but not the run.
+///
+/// `slot_bytes` comes from the manifest's `weight=` tag via
+/// [`DiskWeight::tag_bytes`], so no weight type is needed here.
+pub fn array_file_digest(
+    path: &Path,
+    n_cells: usize,
+    split: usize,
+    slot_bytes: usize,
+) -> Result<[u8; 32], String> {
+    let n = n_cells + 1;
+    let j = if split == 0 { n / 2 } else { split };
+    let tabs = ChunkTables::new(n, 1);
+    let lay = Layout::new(&tabs, j, None);
+    let f = File::open(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let len = f.metadata().map_err(|e| e.to_string())?.len();
+    if len != lay.total * slot_bytes as u64 {
+        return Err(format!(
+            "{} is {len} B; the N = {n_cells} split {j} array is {} B",
+            path.display(),
+            lay.total * slot_bytes as u64
+        ));
+    }
+    let mut stage = vec![0u8; SLAB_BYTES];
+    Ok(array_hash(&f, &lay, slot_bytes, &mut stage))
+}
+
 /// Re-derives an array file's hash by reading it back, for `--resume`.
 fn array_hash(f: &File, lay: &Layout, slot_bytes: usize, stage: &mut [u8]) -> [u8; 32] {
     let mut buckets: Vec<blake3::Hasher> = (0..lay.np).map(|_| blake3::Hasher::new()).collect();
@@ -850,7 +1174,6 @@ pub fn run<W: DiskWeight>(cfg: &RunConfig, ctx: W::Ctx) -> RunOutcome<W> {
         .collect();
     let lay_none = &layouts[0];
     let lay_bpj = &layouts[1 + j];
-    let fam = |bp: Option<usize>| -> &Layout { &layouts[bp.map_or(0, |p| 1 + p)] };
 
     // Unit granularity: the largest that fits the cap, so units are few and
     // their spans long. Sized over *every* layer family the plan visits, not
@@ -905,6 +1228,7 @@ pub fn run<W: DiskWeight>(cfg: &RunConfig, ctx: W::Ctx) -> RunOutcome<W> {
     let path1 = cfg.dir.join("arr1.bin");
     let ckpt_path = cfg.dir.join("checkpoint.txt");
     let log_path = cfg.dir.join("run.log");
+    let manifest_path = cfg.dir.join("manifest.txt");
 
     let mut state = Checkpoint {
         version: 2,
@@ -920,6 +1244,7 @@ pub fn run<W: DiskWeight>(cfg: &RunConfig, ctx: W::Ctx) -> RunOutcome<W> {
         unledgered: 0,
     };
     let mut stage = vec![0u8; SLAB_BYTES];
+    let mut manifest: ManifestWriter;
 
     if cfg.resume {
         let got = Checkpoint::read(&ckpt_path)
@@ -978,6 +1303,18 @@ pub fn run<W: DiskWeight>(cfg: &RunConfig, ctx: W::Ctx) -> RunOutcome<W> {
                 state.unledgered
             ),
         );
+        manifest = ManifestWriter::append_to(&manifest_path)
+            .unwrap_or_else(|e| panic!("refusing to resume onto a damaged manifest: {e}"));
+        manifest.append(
+            "resume",
+            &[
+                ("phases_done", state.phases_done.to_string()),
+                ("chain", hex(&state.chain)),
+                ("array", hex(&state.array)),
+                ("bytes_written", state.bytes_written.to_string()),
+                ("unledgered", state.unledgered.to_string()),
+            ],
+        );
     } else {
         // Seed: `s` at slot 0 as the single unmatched `)`, everything else free.
         let f0 = File::create(&path0).expect("create arr0");
@@ -1014,6 +1351,38 @@ pub fn run<W: DiskWeight>(cfg: &RunConfig, ctx: W::Ctx) -> RunOutcome<W> {
                 cfg.ram_cap
             ),
         );
+        // The manifest header is the run's self-description: everything a
+        // verifier needs to know what it is checking, and nothing
+        // prime-dependent or timed.
+        manifest = ManifestWriter::create(&manifest_path);
+        manifest.append(
+            "run",
+            &[
+                ("n_cells", cfg.n_cells.to_string()),
+                ("n", n.to_string()),
+                ("split", j.to_string()),
+                ("weight", tag.clone()),
+                ("slot_bytes", W::BYTES.to_string()),
+                ("slots", lay_none.total.to_string()),
+                ("bp_slots", lay_bpj.total.to_string()),
+                ("epilogue", "deferred".to_string()),
+                ("seed_array", hex(&state.array)),
+                // Shortest round-tripping form, not a fixed number of decimals:
+                // a verifier recomputes the audit sample from this field, and a
+                // rate that came back as a different `f64` would draw a
+                // different sample and fail a clean run.
+                ("audit_rate", format!("{:?}", cfg.audit_rate)),
+                ("audit_seed", cfg.audit_seed.to_string()),
+                ("verify_reads", cfg.verify_reads.to_string()),
+                (
+                    "fault",
+                    cfg.fault
+                        .map_or("none".to_string(), |f| format!("{f:?}"))
+                        .replace(' ', ""),
+                ),
+                ("code", manifest::code_version().replace(' ', "+")),
+            ],
+        );
     }
 
     let mut bufs: (Vec<W>, Vec<W>) = (
@@ -1024,6 +1393,24 @@ pub fn run<W: DiskWeight>(cfg: &RunConfig, ctx: W::Ctx) -> RunOutcome<W> {
     let mut off_out: Vec<u64> = Vec::new();
     let mut scratch = LayerScratch::default();
     let mut max_unit_slots = 0u64;
+
+    // Spot-check state.
+    //
+    // MEMORY BUDGET, and it is not what `--ram-cap` says: the two snapshots
+    // grow to the largest *audited* unit's input and output, so with auditing
+    // on the resident buffers reach up to **twice** `--ram-cap`, not 1.5x.
+    // They are not allocated at all at rate 0. `RunConfig::ram_cap` bounds the
+    // sweep's own pair of buffers; size a machine for `2 * ram_cap` whenever
+    // audits are on.
+    let audited_on = cfg.audit_rate > 0.0;
+    let audit_always = cfg.audit_rate >= 1.0;
+    let audit_cut = audit_cut_of(cfg.audit_rate);
+    let mut in_snap: Vec<W> = Vec::new();
+    let mut out_snap: Vec<W> = Vec::new();
+    let mut audited_units = 0u64;
+    let mut total_units = 0u64;
+    let mut audit_secs = 0.0f64;
+    let mut fault_armed = cfg.fault == Some(Fault::AuditReplay);
 
     let total_phases = 2 * n;
     let stop_at = cfg
@@ -1068,8 +1455,8 @@ pub fn run<W: DiskWeight>(cfg: &RunConfig, ctx: W::Ctx) -> RunOutcome<W> {
         } else {
             (&path1, &path0)
         };
-        let lay_first = fam(layers[0].bp_in);
-        let lay_last = fam(layers[layers.len() - 1].bp_out);
+        let lay_first = fam(&layouts, layers[0].bp_in);
+        let lay_last = fam(&layouts, layers[layers.len() - 1].bp_out);
         let fin = File::open(fin_path).expect("open input array");
         let fout = OpenOptions::new()
             .create(true)
@@ -1102,18 +1489,23 @@ pub fn run<W: DiskWeight>(cfg: &RunConfig, ctx: W::Ctx) -> RunOutcome<W> {
 
         let mut hashers: Vec<blake3::Hasher> =
             (0..lay_last.np).map(|_| blake3::Hasher::new()).collect();
+        let mut in_hashers: Vec<blake3::Hasher> =
+            (0..lay_first.np).map(|_| blake3::Hasher::new()).collect();
+        let expect_in = state.array;
+        let mut rng = audit_stream(cfg.audit_seed, ph);
         let t_phase = Instant::now();
         let mut phase_trans = 0u64;
         let mut phase_read = 0u64;
         let mut phase_written = 0u64;
+        let mut phase_audited = 0u64;
         let mut complete = W::default();
 
         pool.install(|| {
-            for &unit in &units {
-                let slots = local_offsets(&tabs, lay_first, unit, &mut off_in);
-                max_unit_slots = max_unit_slots.max(slots);
+            for (ui, &unit) in units.iter().enumerate() {
+                let slots = local_offsets(&tabs, lay_first, unit, &mut off_in) as usize;
+                max_unit_slots = max_unit_slots.max(slots as u64);
                 assert!(
-                    slots as usize <= bufs.0.len(),
+                    slots <= bufs.0.len(),
                     "unit of {slots} slots exceeds the sized buffers"
                 );
                 for p in unit.p0..unit.p1 {
@@ -1128,38 +1520,81 @@ pub fn run<W: DiskWeight>(cfg: &RunConfig, ctx: W::Ctx) -> RunOutcome<W> {
                         &mut bufs.0[lo..lo + len],
                         &mut stage,
                         ctx,
+                        cfg.verify_reads.then(|| &mut in_hashers[p]),
                     );
                 }
 
-                let mut cur_lay = lay_first;
-                for layer in &layers {
-                    let next_lay = fam(layer.bp_out);
-                    let out_slots = local_offsets(&tabs, next_lay, unit, &mut off_out);
-                    assert!(
-                        out_slots as usize <= bufs.1.len(),
-                        "output unit of {out_slots} slots exceeds the sized buffers"
-                    );
-                    let (acc, trans) = run_layer(
+                // The audit draw and the input snapshot both happen *before*
+                // the first execution, so the two executions provably start
+                // from identical bytes.
+                let audit = audited_on && (audit_always || rng.next_u64() < audit_cut);
+                if audit {
+                    in_snap.clear();
+                    in_snap.extend_from_slice(&bufs.0[..slots]);
+                }
+
+                let (acc, trans, out_slots) = run_unit(
+                    &tabs,
+                    &layouts,
+                    &layers,
+                    n,
+                    j,
+                    unit,
+                    &mut bufs,
+                    &mut off_in,
+                    &mut off_out,
+                    ctx,
+                    ntasks,
+                    &mut scratch,
+                );
+                complete.add_assign(&acc, ctx);
+                phase_trans += trans;
+
+                if audit {
+                    let t_audit = Instant::now();
+                    out_snap.clear();
+                    out_snap.extend_from_slice(&bufs.0[..out_slots]);
+                    bufs.0[..slots].copy_from_slice(&in_snap);
+                    local_offsets(&tabs, lay_first, unit, &mut off_in);
+                    let (_, _, again) = run_unit(
                         &tabs,
-                        layer,
+                        &layouts,
+                        &layers,
                         n,
                         j,
                         unit,
-                        &off_in,
-                        &bufs.0[..],
-                        &off_out,
-                        &mut bufs.1[..out_slots as usize],
+                        &mut bufs,
+                        &mut off_in,
+                        &mut off_out,
                         ctx,
                         ntasks,
                         &mut scratch,
                     );
-                    complete.add_assign(&acc, ctx);
-                    phase_trans += trans;
-                    std::mem::swap(&mut bufs.0, &mut bufs.1);
-                    std::mem::swap(&mut off_in, &mut off_out);
-                    cur_lay = next_lay;
+                    assert_eq!(again, out_slots, "a replayed unit changed shape");
+                    if fault_armed {
+                        // Test hook: a transient fault in the second execution.
+                        fault_armed = false;
+                        let at = out_slots / 2;
+                        let one = W::one(ctx);
+                        bufs.0[at].add_assign(&one, ctx);
+                    }
+                    if let Some(k) = first_difference(&bufs.0[..out_slots], &out_snap) {
+                        panic!(
+                            "AUDIT FAILURE: phase {ph} (row {row} {}), unit {ui} of {} \
+                             {unit:?} recomputed differently at local slot {k} of \
+                             {out_slots}: first pass {}, second pass {}. The two runs \
+                             started from identical input bytes, so this is a compute \
+                             fault, not a schedule bug. Nothing from this phase has \
+                             been committed.",
+                            if is_a { "A" } else { "B" },
+                            units.len(),
+                            out_snap[k],
+                            bufs.0[k]
+                        );
+                    }
+                    phase_audited += 1;
+                    audit_secs += t_audit.elapsed().as_secs_f64();
                 }
-                assert!(std::ptr::eq(cur_lay, lay_last), "phase ended off-family");
 
                 for p in unit.p0..unit.p1 {
                     let lo = off_in[unit.lc_of(p, unit.s0)] as usize;
@@ -1178,6 +1613,27 @@ pub fn run<W: DiskWeight>(cfg: &RunConfig, ctx: W::Ctx) -> RunOutcome<W> {
             }
         });
 
+        // The input the phase actually consumed must be the array the phase
+        // that wrote it committed to. This is the only check that sees bit rot
+        // *between* a write and the read that follows it — the write-side chain
+        // binds what left RAM, not what came back off the platter. It fires at
+        // the end of the phase, which is the earliest point at which a phase-A
+        // prefix bucket has been read in full, and always before anything is
+        // committed.
+        if cfg.verify_reads {
+            let got = chain_buckets(&in_hashers);
+            assert_eq!(
+                hex(&got),
+                hex(&expect_in),
+                "INTEGRITY FAILURE: phase {ph} read {} as digest {} but the phase \
+                 that wrote it committed to {}. The file changed on disk between \
+                 the two. Nothing from this phase has been committed.",
+                fin_path.display(),
+                hex(&got),
+                hex(&expect_in)
+            );
+        }
+
         fout.sync_all().expect("sync output array");
         let phase_hash = chain_buckets(&hashers);
         let mut chain = blake3::Hasher::new();
@@ -1193,13 +1649,45 @@ pub fn run<W: DiskWeight>(cfg: &RunConfig, ctx: W::Ctx) -> RunOutcome<W> {
             complete == W::default(),
             "Deferred epilogue absorbed weight through Complete"
         );
+        audited_units += phase_audited;
+        total_units += units.len() as u64;
+        // The manifest line goes down before the checkpoint, so a crash between
+        // the two leaves a manifest that records one *more* phase than the
+        // checkpoint — a state the resume path handles by redoing that phase
+        // and that `manifest::verify` reads as a legitimate rewind. The other
+        // order would leave a gap no verifier could bridge.
+        manifest.append(
+            "phase",
+            &[
+                ("index", ph.to_string()),
+                ("kind", if is_a { "A" } else { "B" }.to_string()),
+                ("row", row.to_string()),
+                ("array", hex(&phase_hash)),
+                ("written", phase_written.to_string()),
+                ("units", units.len().to_string()),
+                ("audited", phase_audited.to_string()),
+                ("chain", hex(&state.chain)),
+            ],
+        );
         state.write(&ckpt_path);
+
+        if cfg.fault == Some(Fault::WrittenBit { phase: ph }) {
+            let slot = flip_one_slot_bit::<W>(fout_path, lay_last.total, lay_last.total / 2, ctx);
+            log_line(
+                &log_path,
+                &format!(
+                    "FAULT INJECTED: flipped bit 0 of slot {slot} in {} after phase {ph} \
+                     was committed",
+                    fout_path.display()
+                ),
+            );
+        }
 
         let secs = t_phase.elapsed().as_secs_f64();
         let line = format!(
             "phase {ph}/{total_phases} row {row} {} units {} layers {}/{} secs {secs:.2} \
              trans {phase_trans} trans/s {:.3e} read {} written {} cum-written {} \
-             phase-hash {} chain {}",
+             audited {phase_audited} phase-hash {} chain {}",
             if is_a { "A" } else { "B" },
             units.len(),
             layers.len(),
@@ -1223,6 +1711,28 @@ pub fn run<W: DiskWeight>(cfg: &RunConfig, ctx: W::Ctx) -> RunOutcome<W> {
     } else {
         None
     };
+    if state.phases_done == total_phases {
+        // The run commitment: the last line of the manifest, and the only place
+        // the residue is written down next to the chain that produced it.
+        manifest.append(
+            "final",
+            &[
+                ("phases", state.phases_done.to_string()),
+                ("run_chain", hex(&state.chain)),
+                ("final_array", hex(&state.array)),
+                ("bytes_written", state.bytes_written.to_string()),
+                ("bytes_read", state.bytes_read.to_string()),
+                ("unledgered", state.unledgered.to_string()),
+                ("units", total_units.to_string()),
+                ("audited", audited_units.to_string()),
+                ("arrays_kept", cfg.keep.to_string()),
+                (
+                    "residue",
+                    answer.as_ref().map_or("none".into(), |a| a.to_string()),
+                ),
+            ],
+        );
+    }
     if !cfg.keep && state.phases_done == total_phases {
         let _ = std::fs::remove_file(&path0);
         let _ = std::fs::remove_file(&path1);
@@ -1241,6 +1751,11 @@ pub fn run<W: DiskWeight>(cfg: &RunConfig, ctx: W::Ctx) -> RunOutcome<W> {
         max_unit_slots,
         suffix_unit_keys: swidth,
         prefix_unit_keys: pwidth,
+        units: total_units,
+        audited_units,
+        audit_secs,
+        manifest: manifest_path,
+        manifest_mac: manifest.mac(),
     }
 }
 

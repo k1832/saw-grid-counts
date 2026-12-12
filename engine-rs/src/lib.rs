@@ -14,8 +14,11 @@ pub mod engine;
 pub mod engine2;
 pub mod m2disk;
 pub mod m2proto;
+pub mod m3check;
+pub mod manifest;
 pub mod motzkin;
 pub mod rank;
+pub mod rns;
 pub mod state;
 pub mod state2;
 pub mod weight;
@@ -31,12 +34,17 @@ pub use engine2::{
     is_identity_layer, layer_plan, state_space, sweep2, sweep2_ctx, sweep2_par, sweep2_par_ctx,
     sweep2_par_with_hook, sweep2_par_with_hook_ctx, sweep2_with_hook, sweep2_with_hook_ctx,
 };
-pub use m2disk::{DiskWeight, RunConfig, RunOutcome, Unit as DiskUnit};
+pub use m2disk::{
+    DEFAULT_AUDIT_RATE, DEFAULT_AUDIT_SEED, DiskWeight, Fault, RunConfig, RunOutcome,
+    Unit as DiskUnit, array_file_digest,
+};
 pub use m2proto::{
     Keys, Loaded, PhaseA, ProtoResult, ProtoStats, Store, Unit, UnitSizes, phase_cut, prefix_key,
     row_spans, run_split, run_split_unpaired, run_split_with_hook, suffix_key, unit_sizes,
 };
+pub use manifest::ManifestWriter;
 pub use rank::{HalfTables, Indexer};
+pub use rns::{Big, Residue, RnsSet, Verdict};
 pub use state::State;
 pub use state2::{Compact, project};
 pub use weight::{

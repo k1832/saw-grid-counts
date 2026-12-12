@@ -1395,10 +1395,570 @@ this README is the current build's, not the one that ran a(25).
   not. `CLAUDE.md` §5 already says so.
 - **No CRT reconstruction and no RNS error location.** This stage produces
   residues and a hash chain; combining them into an integer, and locating a
-  faulty lane, is M3/M4.
+  faulty lane, is M3/M4. *(Done in M3 — `src/rns.rs`, `bin/rnscheck`.)*
 - **No spot-check re-execution.** The hash chain commits to every phase's array,
   which is what an auditor needs to re-run a chunk and compare, but nothing here
-  re-runs one.
+  re-runs one. *(Done in M3 — `--audit-rate`.)*
 - **No diagonal-symmetry halving** — it does not exist (MEMORY) — and no
   frontier-order tuning: the split column `j` is a flag with a measured 3%
   spread, not an optimised parameter.
+
+---
+
+# Stage M3 — the integrity layer
+
+`CLAUDE.md` §6c's **DEFAULT** variant, and only that one. The threat model is
+**random hardware faults** — a mercurial core, a bad DIMM, a bit rotting on an
+SSD between a write and the read that follows it — over a run that is weeks
+long and 10^13 transitions wide on consumer hardware. It is explicitly *not* a
+malicious prover: every digest checked here is one the prover also computed, so
+a prover who wanted to lie could. Nothing in this stage is a certificate, and
+the word "certified" is not used for it (`MEMORY.md`); the vocabulary is
+**integrity-covered**.
+
+The prior art to position against is GIMPS, which made this exact argument —
+iterated computation on volunteer hardware, double-checking is expensive and
+unsound, replace it with a cheap in-computation error check — and shipped it in
+2018 (Gerbicz error checking; Pietrzak/Li–Gallot PRP proofs). The honest
+technical difference is that Gerbicz exploits the group homomorphism of modular
+exponentiation, and this DP's layer transition is a sparse, non-invertible,
+non-multiplicative map over a state space that changes shape every layer. See
+`lit/certified-enumeration.md`.
+
+## A. The four components
+
+| | what it catches | what it cannot |
+|---|---|---|
+| hash-chained commitments + manifest (`src/manifest.rs`) | a run's record disagreeing with itself; a damaged, truncated or swapped log | anything about the arithmetic |
+| read-back digests (`--no-readback` to disable) | a byte changing on disk between the phase that wrote it and the phase that reads it | a fault inside RAM or the CPU |
+| spot-check re-execution (`--audit-rate`) | a transient compute fault, in the sampled fraction | a *deterministic* wrong answer — both executions agree |
+| RNS redundancy (`src/rns.rs`, `bin/rnscheck`) | one wrong residue among `k`, located and corrected | two or more, which it reports as unattributable |
+
+They are complementary in a specific way worth stating: **the hash chain binds
+what was written, not that it was computed right.** A run that computes a wrong
+array and hashes it faithfully passes every hash check. That gap is exactly
+what the audit closes, and it is why `CLAUDE.md` §6c lists three components
+rather than one.
+
+## B. The manifest (`src/manifest.rs`)
+
+Every run writes `manifest.txt` beside `run.log`: a plain-text, append-only,
+fsync'd file whose every line ends in a `mac` chaining BLAKE3 over the previous
+line's `mac` and this line's text.
+
+```
+engine-rs-manifest-v1
+run n_cells=12 n=13 split=6 weight=packed2:2147483647:2147483629 slot_bytes=8
+    slots=71799 bp_slots=98123 epilogue=deferred seed_array=1f0e7ad7… 
+    audit_rate=0.25 audit_seed=6840123409045651507 verify_reads=true
+    fault=none code=engine-rs-0.1.0+git=00253e26…+dirty mac=fea3de63…
+phase index=0 kind=A row=0 array=0ad888b7… written=784984 units=1 audited=0
+    chain=57624253… mac=697cf925…
+…
+final phases=26 run_chain=7ccf51f7… final_array=d1029ceb… bytes_written=17671888
+    bytes_read=18246280 unledgered=0 units=26 audited=4 arrays_kept=true
+    residue=1273767376|30662890 mac=97a831c7…
+```
+
+(Line-wrapped here; each record is one physical line.)
+
+Four properties are load-bearing:
+
+- **Self-describing.** The header carries everything a verifier needs to
+  recompute the geometry — `N`, the split column, the arithmetic, the slot
+  width, both family sizes, the audit parameters, and the built commit read
+  straight out of `.git` rather than shelled out to `git`. `m3verify` re-derives
+  `slots` and `bp_slots` from `(N, split)` and refuses a manifest that claims
+  anything else. `audit_rate` is written in its shortest round-tripping form
+  rather than to a fixed number of decimals, because the verifier redraws the
+  audit sample from it and a rate that came back as a different `f64` would
+  draw a different sample.
+- **The commit says when it is not the source.** A bare hash is a claim that
+  the tree was that commit. `git status --porcelain` on the source tree decides
+  whether it was, and the answer is a suffix: `git=<sha>`, `git=<sha>+dirty`,
+  or `git=<sha>+dirty-unknown` when there is no `git` to ask. Untracked files
+  count as dirty — the conservative direction. This is the one place the run
+  shells out; it is read-only, once per run, and a failure degrades to
+  `dirty-unknown` rather than aborting the run.
+- **Two independent chains.** The `mac` chain catches an edited byte anywhere.
+  The *run* chain — `chain_k = BLAKE3(chain_{k-1} ‖ array_k)`, unchanged from
+  M2 — is re-derived from the array digests the manifest records, so a manifest
+  whose digests were swapped and then re-`mac`ed still fails
+  (`a_rechained_manifest_still_fails_the_run_chain`).
+- **Arrays only.** No transition counts, no live-state counts, no timings.
+  `MEMORY.md`: both counts are prime-dependent, because a state whose weight is
+  `0` mod this pass's prime is skipped, so binding them would make two
+  arithmetically equivalent runs disagree. `written=` and `units=` are closed
+  forms of the geometry and are safe.
+- **Resume-safe.** A resume appends a `resume` record naming the state it
+  rewinds to, and verification checks that state against the manifest's own
+  history. The manifest line for a phase goes down *before* its checkpoint, so
+  a crash in that window leaves a manifest one phase ahead of the checkpoint —
+  a legitimate rewind onto a repeated phase index, which verification accepts
+  and the later occurrence wins (`a_rewind_over_a_repeated_phase_verifies`).
+  The other order would leave a gap nothing could bridge.
+
+**Operator note — a torn manifest write has no repair path.** Each line is
+written with one `write` and an `fsync`, so a crash normally truncates the file
+at a line boundary and `--resume` picks the chain up from the last complete
+line. A power loss *inside* a line can still leave a partial one: the file then
+ends in text with no `mac=`, or with a `mac=` that does not chain, and
+`ManifestWriter::append_to` refuses it — deliberately, since a resume must not
+extend a damaged record. There is no repair tool and there will not be one: the
+`mac` of a hand-mended line is a number a human chose, which is the one thing
+the file exists to rule out. The two supported actions are
+
+1. **restore the manifest from a backup that ends at a line boundary**, then
+   `--resume`. One condition, and it is not optional: the restored file must
+   already record at least as many phases as `checkpoint.txt` says are done,
+   because a resume announces the checkpoint's position and verification
+   rejects a `resume` record claiming more phases than the manifest holds. A
+   copy taken *after* the last completed phase satisfies that; an older one
+   does not, and the run must be restarted instead.
+2. **restart the pass.** `ManifestWriter::create` renames the damaged file
+   aside rather than overwriting it, so the torn record survives for a
+   post-mortem and the new run starts a clean chain.
+
+Neither loses the *result*: the arrays are still on disk and the residue is
+recomputable. What is lost is the damaged run's claim to have been covered, and
+that is the correct thing to lose. On the fleet this argues for copying
+`manifest.txt` off the box between phases — it is kilobytes.
+
+## C. Read-back digests
+
+Each phase re-derives the digest of the array it *reads* — per prefix bucket,
+in the same canonical `(P, S)` order the write side uses — and compares it with
+what the phase that wrote it committed to. A bucket's bytes reach its hasher in
+canonical order whatever the unit granularity, which is what makes the two
+digests comparable at all (the same argument M2 uses for the write chain).
+
+The check fires at the end of the phase, because that is the earliest point at
+which a phase-A prefix bucket has been read in full — a phase-A unit is a
+suffix window across *every* bucket. Nothing has been committed by then: no
+checkpoint, no manifest line. A resume then restarts the same phase, reads the
+same corrupt input, and fails again, which is the right behaviour.
+
+`without_the_read_back_check_the_same_flip_is_not_caught_by_the_chain` is the
+test that says why this is worth having: with `verify_reads` off, the identical
+injected flip rides all the way to a different residue and a different run hash,
+with nothing anywhere to say so.
+
+## D. Spot-check re-execution
+
+With probability `--audit-rate` (default `1/64`) a unit is **recomputed a
+second time from a snapshot of its input taken before the first execution**,
+and the two output buffers are compared slot by slot. A disagreement aborts
+with the phase, row, unit index, unit rectangle and the first differing slot.
+
+Four details that are not incidental:
+
+- **The snapshot comes first.** Both executions provably start from identical
+  bytes, so a difference is a compute fault and not a schedule bug — which is
+  what the abort message claims.
+- **The sample is a function of a recorded seed.** SplitMix64 seeded from
+  `BLAKE3(audit_seed ‖ phase)`, so an auditor with the manifest can say which
+  units were checked, and a resume re-audits exactly the units the interrupted
+  phase would have. `the_audit_sample_is_reproducible_from_its_seed`.
+- **And the count is therefore recomputable, not merely reported.** Every
+  `phase` line carries `units=` and `audited=`, and `audited=` on its own is a
+  number the run wrote about itself: a run that recorded audits it never ran
+  would read as covered. `m3verify` redraws the sample for every phase record
+  from `(audit_rate, audit_seed, index, units)` — the manifest's own fields,
+  through the same `m2disk::expected_audited_units` the run loop uses, so the
+  two cannot drift — and fails on any disagreement. It checks the records a
+  resume superseded too, so an inflated count cannot hide behind a rewind. This
+  is what makes case (f) of the tamper matrix fire without anything being
+  edited at all.
+- **The audit is invisible in the result.** Its transitions are not ledgered,
+  its writes do not happen, and its accumulator is discarded.
+  `audits_do_not_change_the_result` runs the same `N` at rates 0, 1/8 and 1 and
+  gets one run hash, one residue, one byte total and one transition count.
+
+The unit is the granularity the out-of-core schedule already has, so the
+fraction of *compute* re-executed is the audit rate regardless of `--ram-cap`.
+What changes with the cap is the resolution: at a cap large enough to hold the
+whole array, a run is one unit per phase and 1/64 rounds to zero. `m3verify`
+fails a run whose audit rate sampled nothing, so that state cannot pass for a
+covered one.
+
+The cost in RAM is the honest caveat: the two snapshots grow to the largest
+audited unit, so a run with audits on holds up to **twice** `--ram-cap` in
+buffers rather than the cap the flag names. That matters for the `a(27)` /
+`a(28)` budgets, which are sized off `--ram-cap`.
+
+## E. RNS redundancy and error location (`src/rns.rs`, `bin/rnscheck`)
+
+Given `k` residues of which any `k - 2` determine the value (`CLAUDE.md` §5:
+always at least two redundant primes), let `R` be the product of the `k - 2`
+smallest primes.
+
+1. CRT all `k` into `X` by Garner's mixed-radix method. `X < R` ⇒ **consistent**.
+2. Otherwise CRT each `(k-1)`-subset. Exactly one index whose reconstruction
+   lands below `R` **locates** a fault, and that reconstruction is the value.
+3. Zero or several such indices: **not attributable**. The tool names the two
+   explanations — two or more faults, or a set under-provisioned for the value
+   — and says plainly that *the residues alone do not separate them*: deciding
+   between them needs a trusted bound on how big the answer should be, not more
+   arithmetic on these residues. It hands back no number.
+
+**Step 2 is exact, not probabilistic — under its hypothesis**, and both halves
+of that sentence matter.
+
+> **If** the true value `V` satisfies `V < R`, **and** at most one of the `k`
+> residues is wrong, **then** the set is consistent exactly when none is wrong;
+> and when one is, exactly one index's exclusion lands below `R`, that index is
+> the faulty one, and its reconstruction is `V`.
+
+The proof is a counting argument, and it is worth stating because the obvious
+"the wrong subsets land uniformly, so a collision is unlikely" is weaker than
+the truth. For `i ≠ c` the excluded-`i` subset still contains the bad residue,
+so its reconstruction agrees with `V` on the `k - 2` primes other than `i` and
+`c`: it is `V + tM` for `M` the product of those, and `M ≥ R` because `R` is
+the product of the `k - 2` *smallest*. `t ≥ 1` puts it at or above `R`; `t ≤ -1`
+puts it below zero, which a CRT representative cannot be. So exactly one index
+falls below `R`, always. The same counting shows a set with one fault is never
+called consistent, and that two faults are never mis-attributed to one of the
+*faulty* residues.
+
+The one probabilistic route left *inside* the hypothesis is excluding a
+**clean** index while two faults remain: that reconstruction shares only
+`k - 3` primes with `V` and could land below `R` with probability about
+`R / ∏(k-1 primes)` — one prime's worth, roughly `2^-31` for 31-bit lanes, not
+`2^-62`. That is a probability over the *fault*, not over any randomness of
+ours, and it is one reason this is a hardware-fault check and not a proof.
+
+### `V < R` is a hypothesis the residues cannot establish
+
+This is the part it is easy to overclaim, so it is stated at full strength. All
+the tool sees is a residue vector, and two explanations of one vector are
+**information-theoretically indistinguishable**:
+
+1. the true value is `V < R`, and residue `c` is wrong;
+2. nothing is wrong, and the true value is `X = CRT(all k) ≥ R` — the set was
+   **under-provisioned** for it.
+
+Both reproduce the vector exactly. No arithmetic on the residues chooses
+between them. So a `SINGLE FAULT LOCATED` verdict reads literally as "*if* the
+value is below `R`, the fault is at `c`", and an under-provisioned clean run is
+reported *as a located fault*. `an_under_provisioned_clean_set_looks_exactly_like_a_single_fault`
+is that case in three lines: primes 5, 7, 11 and the value 81, which is past
+`R = 5`; `81 mod 77 = 4` is the one exclusion that lands back inside, so index
+0 is "located" and 4 is offered as the "correction" — of a set with nothing
+wrong in it. `NOT ATTRIBUTABLE` is symmetric: a genuine double fault and an
+under-provisioned run are not distinguishable either.
+
+**Provisioning is therefore part of the protocol, not an afterthought.** `k` is
+chosen *before* the run from a trusted a-priori bound on the size of the
+answer — the OEIS b-file for a term being reproduced, the growth-constant
+estimate `a(N) ≈ a(N-1)·λ^(2N-1)` for a new one — as
+
+```
+k ≥ ceil(bits(V) / 31) + 2        for 31-bit lanes
+```
+
+which is exactly `CLAUDE.md` §5's "enough primes for the value plus two
+redundant", and why §5 says 21 + 2 for `a(28)` and not 21. Choosing `k` from
+the reconstructed value would be circular. `rnscheck` prints `R`'s bit length
+next to the reconstruction's on every verdict, and warns when the margin is
+under one 31-bit lane — a value one prime larger than expected would then fall
+outside the hypothesis and be reported as a fault. It also labels the "2
+redundant" line as the assumption it is rather than as a measurement.
+
+The bignum is ~150 lines in `src/rns.rs` rather than a `num-bigint` dependency:
+Garner needs only "multiply by a small, add a small", and decimal printing needs
+"divide by a small". `U256` was too narrow — `a(28)` is ~585 bits.
+
+## F. The verifier (`bin/m3verify`)
+
+```
+m3verify --dir PATH [--residues FILE] [--no-array]
+```
+
+Thirteen checks: the `mac` chain; the run chain re-derived from the phase
+digests (and each `resume` rewinding to a state the file itself records); the
+run being finished; **no fault injected**; **read-back digests on**; **the
+audit sample non-empty**; **the audit counts redrawn from the seed**; the
+geometry recomputed from `(N, split)`; the ledger against its closed form
+`(N+1) × (slots + bp_slots) × slot_bytes`; the same per phase; the retained
+`arr0.bin` against the last phase's digest; the residues under `rnscheck`; and
+**the residue file bound to the manifest's own `residue=`**. It prints a
+one-page attestation and exits non-zero on any failure.
+
+The checks in bold exist because a run's record can flatter it.
+
+- **A run can turn its own instruments off.** The `--inject` banner is
+  transient stdout and the manifest is the durable artifact, so a deliberately
+  corrupted run, or one launched with `--no-readback`, must be caught by the
+  thing that reads the manifest or it attests to nothing.
+- **A run can report an audit it did not run.** `audited=` is self-reported, so
+  it is redrawn from `(audit_rate, audit_seed, index, units)` for every phase
+  record and compared. Without it, "audited 21 of 1280" is a number the prover
+  typed.
+- **`residues.txt` is not in the chain.** `m2run` writes it beside the
+  manifest, and nothing hashes it. The binding closes that: each lane of the
+  weight tag must appear in the file (manifest → file, catching a deleted or
+  renamed lane) and every file entry under one of those primes must equal what
+  the final record committed to (file → manifest, catching an edited or
+  duplicated one). Entries under other primes are left alone — the normal input
+  is every pass of one `N` concatenated, and a pass speaks only for its own
+  lanes. A residue file next to a run with no final record fails outright.
+- **A `--ram-cap` that holds the whole array leaves the audit no resolution.**
+  One unit a phase, `1/64` of that is zero units, and a run where none of the
+  three mechanisms fired would otherwise read as fully attested. When the
+  sample *is* empty the message now separates the causes rather than blaming
+  the cap for all of them: one unit a phase (the cap), an expectation below one
+  sample (ordinary sampling at that rate and unit count), or no committed phase
+  at all.
+
+**Disclosure, not a new failure.** A run launched with `--audit-rate 0` is
+consistent and *not covered*, and it used to attest with the same green
+top-line as an audited one. It still exits `0` — the pass/fail policy is
+unchanged — but its coverage line is marked `[??]` and the verdict reads
+`consistent, BUT NOT FULLY COVERED`, naming the mechanism that did not run. The
+summary line counts warnings next to failures.
+
+## G. What M3 does **not** do
+
+- **No coverage of the encode/decode path.** The write-side digest is taken on
+  the staged bytes, so a fault in the count-array → little-endian conversion is
+  hashed faithfully and the read-back digest agrees with it. Likewise a fault
+  in `read_le` feeds both executions of an audited unit equally. What is
+  covered is the array in RAM (audit) and the bytes on disk (chain); the two
+  narrow conversions between them are not.
+- **No coverage of the phase accumulator.** The audit compares output buffers,
+  not the `Complete` accumulator `run_unit` returns. Under `Epilogue::Deferred`
+  — the only epilogue the out-of-core driver runs — that accumulator is
+  structurally always zero and is asserted so every phase, so there is nothing
+  there to corrupt today; under a different epilogue it would be an uncovered
+  path.
+- **`--ram-cap` is not the audit's memory bound.** The two spot-check snapshots
+  grow to the largest audited unit, so a run with audits on can hold twice
+  `--ram-cap` in buffers. Budget for that; the flag bounds the sweep's own
+  pair.
+- **No sum-check certificate.** `CLAUDE.md` §6c's STRETCH variant, which does
+  not gate the record, is untouched.
+- **No independent check of the seed.** The header records `seed_array`, the
+  digest of the array before any transition ran, and the run itself checks it
+  (phase 0's read-back digest compares its input against exactly that value) —
+  but `m3verify` does not recompute it from `(N, split, weight)`, so a third
+  party takes the starting state on the manifest's word. Recomputing it is a
+  hash of an almost-all-zero array and would be a genuine addition.
+- **The audit recomputation binds the count, not the work.** Redrawing the
+  sample proves the recorded `audited=` is the one the recorded seed
+  prescribes. It cannot prove the second execution actually ran, or that its
+  comparison was made: a run that drew the right units and skipped the compare
+  would pass. What it removes is the freedom to invent a coverage number, which
+  is the number an operator reads.
+- **No signature, no independent trust root.** The chain is keyless. It detects
+  damage, not dishonesty.
+- **No automatic re-run on a located RNS fault.** `rnscheck` names the lane and
+  prints the corrected value; re-running that prime is a human decision.
+- **No coverage of a deterministic bug.** Two executions of a wrong program
+  agree. `CLAUDE.md` §8's "two independent implementations" invariant is what
+  covers that, and it is a different mechanism.
+
+## H. What the integrity layer costs
+
+`tools/m3_overhead.sh`. Four runs of `N = 19` cells (OEIS `a(20)`), `mp32`
+schedule entry 0, split 10, 20 threads, differing only in which checks are on.
+The machine was idle and checked with `ps` first — an earlier version of this
+table was 1.48x slow because a stray `setsid`'d run from a previous launch was
+still on the box (`MEMORY.md`).
+
+**At `--ram-cap 256M`, 320 units in the run (8 per phase):**
+
+| checks | wall | units audited | audit time | run hash |
+|---|---|---|---|---|
+| neither | 75.1 s | 0 / 320 | — | `90ccaac8…` |
+| read-back | 73.3 s | 0 / 320 | — | `90ccaac8…` |
+| read-back + audits 1/64 | 75.2 s | 6 / 320 (1.9%) | 1.5 s (2.0%) | `90ccaac8…` |
+| read-back + audits 1/8 | 84.0 s | 51 / 320 (15.9%) | 10.0 s (12.0%) | `90ccaac8…` |
+
+**At `--ram-cap 4G`, 40 units in the run (1 per phase):**
+
+| checks | wall | units audited | audit time |
+|---|---|---|---|
+| neither | 68.9 s | 0 / 40 | — |
+| read-back | 67.7 s | 0 / 40 | — |
+| read-back + audits 1/64 | 67.9 s | **0 / 40** | — |
+| read-back + audits 1/8 | 76.0 s | 4 / 40 (10%) | 7.2 s (9.4%) |
+
+Four things to read off these:
+
+- **Read-back digests are free.** 73.3 s against 75.1 s is noise in the wrong
+  direction; the bytes are already streaming through RAM on their way into the
+  unit buffer, and the write side's per-bucket hashers are reused verbatim. A
+  separate verification pass over the same file would have cost +50% reads.
+- **Audits cost the sampled fraction of compute, and nothing else.** 1.9% of
+  units sampled → 1.5 s; 15.9% → 10.0 s. Both are ≈ the sampled fraction times
+  the ~63 s this run spends computing rather than moving bytes. At the 1/64
+  default that is **2.0% of wall clock**.
+- **The unit is the audit's resolution.** At a cap that holds the whole array a
+  run is one unit per phase, and 1/64 over 40 units samples *nothing*. The rate
+  is a fraction of compute either way; what changes is whether the sample is
+  non-empty. Quote an audit rate with its unit count or it means nothing —
+  which is why `tools/m3_demo.sh` runs at a 256 MiB cap.
+- **Every configuration produces the identical run hash and residue.** The
+  instrument does not move the measurement; `audits_do_not_change_the_result`
+  is the same claim in CI, and `90ccaac886d4222fade28fc33741135a10e5ef361ee92be408046914ee70011e`
+  is bit for bit the hash the M2 kill-and-resume gate recorded before any of
+  this existed, which is the regression check that the read-path refactor left
+  the array semantics alone.
+
+## I. The M3 gate — `a(20)` end to end
+
+`tools/m3_demo.sh`. `CLAUDE.md` §7 M3 asks for "certified `a(20)` end-to-end,
+verifier < 1 min"; in this stage's vocabulary that is **integrity-covered**
+`a(20)`, and the verifier takes **0.14 s**.
+
+### 1. The run
+
+`a(20)` is 88 digits, so `CLAUDE.md` §5's "enough primes plus two redundant" is
+10 + 2 = 12 lanes: **six `packed2` passes** of `N = 19` cells, `--ram-cap 256M`
+(1280 units a run, so 1/64 samples something), `--split 10`, 20 threads,
+audits and read-back on.
+
+| pass | lanes | wall | audited | audit time | run hash |
+|---|---|---|---|---|---|
+| 0 | 2147483647, 2147483629 | 97.6 s | 21 / 1280 | 1.3 s (1.3%) | `678b9e4f…` |
+| 1 | 2147483587, 2147483579 | 94.5 s | 21 / 1280 | 1.2 s (1.3%) | `997719fc…` |
+| 2 | 2147483563, 2147483549 | 94.7 s | 21 / 1280 | 1.3 s (1.3%) | `52aad3d9…` |
+| 3 | 2147483543, 2147483497 | 94.3 s | 21 / 1280 | 1.2 s (1.3%) | `080ac408…` |
+| 4 | 2147483489, 2147483477 | 97.6 s | 21 / 1280 | 1.2 s (1.3%) | `b0d6a7c5…` |
+| 5 | 2147483423, 2147483399 | 95.3 s | 21 / 1280 | 1.2 s (1.3%) | `769225a5…` |
+
+Each pass writes 34.567 GB (peak RSS 367 MiB); 207.4 GB for the twelve lanes.
+The audit count is identical across passes because the sample is a function of
+`(audit_seed, phase)` and the geometry, and those are prime-independent — a
+small confirmation that nothing prime-dependent leaked into the sampler.
+
+The whole demo was run twice, before and after the verifier gained the
+self-report checks of §F. All twelve residues, all six run hashes and every
+manifest `mac` came back bit-identical; only the wall clocks moved (by up to
+4%, machine noise). That is the reproducibility claim these artifacts are for.
+
+### 2. `m3verify` on pass 0
+
+The transcript below is from that `a(20)` demo, and predates the audit-sample
+recomputation, the residue binding and the coverage disclosure of §F. Those
+three add two check lines and a warning column; the eleven lines here are
+unchanged by them, and §6 is the same verifier on a small run with all thirteen
+showing. The `a(20)` run directories were deleted with the demo's scratch tree,
+so this is quoted rather than re-derived.
+
+```
+[ok] manifest mac chain           42 records, every line's mac verified
+[ok] run hash chain               40 phases chain to 678b9e4f…
+[ok] run finished                 40 of 40 phases, final record present
+[ok] no fault injected            the run declares no deliberate corruption
+[ok] read-back digests            each phase re-derived the digest of the array it read
+[ok] audit coverage               21 of 1280 units recomputed and compared (1.64% at rate 0.015625)
+[ok] array geometry               91695540 + 124348275 slots recomputed from (N = 19, split 10)
+[ok] ledger total                 34567010400 B written; closed form 20 * (91695540 + 124348275) * 8 = 34567010400 B
+[ok] ledger per phase             every phase wrote its family exactly once (994786200 B on A, 733564320 B on B)
+[ok] final array digest           arr0.bin hashes to 8ccb7c00…
+[ok] residues (RNS)               12 residues consistent; value has 88 digits
+11 checks, 0 failed, 0.14 s
+```
+
+**0.14 s and 47 MB of RSS**, against six runs of ~95 s each and 207 GB written
+— including a full re-hash of the retained 995 MB `arr0.bin`. The gate wanted a
+minute.
+
+### 3. The residues
+
+Twelve lanes, all computed by this engine, reconstruct
+
+```
+a(20) = 1523344971704879993080742810319229690899454255323294555776029866737355060592877569255844
+```
+
+which is `lit/b007764.txt` entry 20 exactly. The redundant range is 94 digits
+(the ten smallest of the twelve primes) against an 88-digit value, so two lanes
+really are spare.
+
+### 4. The tamper matrix
+
+Every case is *also* a `#[test]` (`tests/m3integrity.rs`, `tests/m2disk.rs`);
+this is the same set run from a shell against a real run directory. Cases (a)
+to (e) are quoted from the `a(20)` demo; (f), (g) and (h) were added later and
+are quoted from the `N = 14` mini-demo of §6, which runs the identical script.
+
+| case | injected | what fired | exit |
+|---|---|---|---|
+| (a) | one bit in a checkpointed `arr0.bin` between phases of a paused run | resume re-derives the array digest and refuses: *"checkpointed array … does not match its recorded hash"* | 101 |
+| (b) | one bit in a *written* array mid-run (`--inject written-bit:3`) | phase 4's read-back digest: *"INTEGRITY FAILURE: phase 4 read … as digest b613ce0d… but the phase that wrote it committed to 83fd0df6…"* | 101 |
+| (c) | one residue in the 12-lane set (+12345) | `rnscheck`: *SINGLE FAULT LOCATED, index 2, prime 2147483587, recorded 1544481160, should be 1544468815*, and the corrected value still matches the b-file | 2 |
+| (d) | one character of manifest line 6, mac left alone | `m3verify`: *"manifest chain broken at line 6"*, VERDICT FAILED | 1 |
+| (e) | one slot of the *second* execution of an audited unit (`--inject audit-replay`) | *"AUDIT FAILURE: phase 0 (row 0 A), unit 0 of 8 Unit { p0: 0, p1: 1024, s0: 0, s1: 128 } recomputed differently at local slot 2841457 of 5682915: first pass 0, second pass 1"* | 101 |
+| (f) | **nothing edited**: a run stopped at phase 8 and resumed with a different `--audit-seed` | `m3verify`: *"audit sample: 11 phase record(s) claim a sample the seed does not draw: phase 9 claims 1 of 2 units, the seed draws 0; …"*, VERDICT FAILED | 1 |
+| (g) | one digit of `residues.txt`, which no chain covers | `m3verify`: *"residue binding: prime 2147483563: the manifest commits to 53053659, the residue file says 53053660 (a15-pass2)"*, VERDICT FAILED | 1 |
+| (h) | *(not a corruption)* a run launched with `--audit-rate 0` | `m3verify`: `[??] audit coverage … no spot-check re-execution covered this run`, *"VERDICT: consistent, BUT NOT FULLY COVERED"* | **0** |
+
+Case (f) is the one that needs no vandalism at all. The header records the seed
+the *first* launch was given; the resumed launch drew its sample from another
+one; the `mac` chain is intact, the run finished, and every other check passes.
+Before the recomputation, that run attested as covered. It is also a real
+operator mistake, not only a lying-prover story.
+
+Case (h) is disclosure rather than a gate: exit `0`, as the policy has always
+allowed, with the top-line verdict naming the mechanism that did not run.
+
+Cases (a), (b) and (e) leave the manifest *short*, not wrong: the abort happens
+before the phase's checkpoint and manifest line, so the run stops rather than
+committing anything it cannot stand behind. `m3verify` on such a directory
+refuses the residue, failing **four or five of the thirteen** checks — measured
+on the `N = 14` mini-demo: (a) four, (b) and (e) five.
+
+| failed check | (a) | (b) | (e) |
+|---|---|---|---|
+| `run finished` — *4 of 30 phases, final record MISSING* | ✓ | ✓ | ✓ (0 of 30) |
+| `no fault injected` — the header records `--inject` | | ✓ | ✓ |
+| `audit coverage` — the truncated prefix sampled nothing | ✓ | ✓ | ✓ |
+| `ledger total` — the closed form is for a *complete* run | ✓ | ✓ | ✓ |
+| `final array digest` — the kept array is mid-run, or absent | ✓ | ✓ | ✓ |
+
+The `audit coverage` row is the size-dependent one: an aborted prefix with
+enough units may still have sampled some, in which case it passes and the count
+is one lower. The other four are structural. An aborted run is not a partially
+valid one.
+
+### 5. Tests
+
+`tests/m3integrity.rs` (18), `src/m3check.rs` (15), `src/manifest.rs` (10) and
+`src/rns.rs` (12) on top of M2's 94: **149 passing, 9 `--ignored`** across the
+crate, every pre-existing one still green. `cargo fmt --all --check` and
+`cargo clippy --all-targets --release -- -D warnings` both silent, no `unsafe`.
+
+The verifier's checks live in `src/m3check.rs` rather than in `bin/m3verify.rs`
+so that `cargo test` can reach them: the shell demo is the end-to-end gate, but
+a gate that only ever runs by hand is not a regression test. The binary is now
+argument parsing and printing over that module. Five of the unit tests build a
+synthetic run directory with *real* geometry and then edit one field —
+manifest chain, run chain, audit count, ledger, residue file — and four more
+run the actual engine and verify the directory it leaves.
+
+### 6. The `N = 14` mini-demo
+
+`N=14 CAP=4M SPLIT=7 tools/m3_demo.sh` — the same script, ~40 s and ~25 MB of
+scratch, which is how the new cases were exercised without a second 25-minute
+`a(20)` run. Six `packed2` passes of `N = 14` cells reconstruct
+`a(15) = 227449714676812739631826459327989863387613323440` (48 digits, 158
+bits) against `lit/b007764.txt`, inside a 310-bit range. `m3verify` on pass 0:
+
+```
+[ok] manifest mac chain           32 records, every line's mac verified
+[ok] run hash chain               30 phases chain to 81b3aa0a…
+[ok] run finished                 30 of 30 phases, final record present
+[ok] no fault injected            the run declares no deliberate corruption
+[ok] read-back digests            each phase re-derived the digest of the array it read
+[ok] audit coverage               4 of 240 units recomputed and compared (1.67% at rate 0.015625)
+[ok] audit sample                 every one of 30 phase records matches the sample redrawn from (seed 6840123409045651507, phase, units)
+[ok] array geometry               542895 + 739833 slots recomputed from (N = 14, split 7)
+[ok] ledger total                 153927360 B written; closed form 15 * (542895 + 739833) * 8 = 153927360 B
+[ok] ledger per phase             every phase wrote its family exactly once (5918664 B on A, 4343160 B on B)
+[ok] final array digest           arr0.bin hashes to ce6cb3ab…
+[ok] residues (RNS)               12 residues consistent; value has 48 digits (158 bits) inside a 310-bit range
+[ok] residue binding              2 lane(s) of packed2:2147483647:2147483629: the residue file agrees with the residue= the manifest's final record commits to
+13 checks, 0 failed, 0 warned, 0.01 s
+```

@@ -255,7 +255,17 @@ fn resuming_onto_a_corrupted_array_is_refused() {
     let refused = std::panic::catch_unwind(move || {
         m2disk::run::<Mp32>(&cfg, Prime32::from_schedule(0));
     });
-    assert!(refused.is_err(), "resume accepted a corrupted array");
+    // The message matters as much as the panic: a resume can also die on a
+    // wrong prime, a wrong split or a missing file, and this test would pass
+    // for any of those if it only checked that something went wrong.
+    let why = refused
+        .expect_err("resume accepted a corrupted array")
+        .downcast::<String>()
+        .expect("panic payload");
+    assert!(
+        why.contains("does not match its recorded hash"),
+        "resume died of something other than the corruption: {why}"
+    );
 }
 
 /// A resume that names different arithmetic, a different `N` or a different
