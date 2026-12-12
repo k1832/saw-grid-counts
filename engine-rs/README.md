@@ -233,23 +233,47 @@ The rest of the M0b suite:
 - `rank` — for widths up to 16, main and blocked blocks together and at four
   blocked-slot positions: `rank` is injective, its image is exactly
   `0 .. count`, `unrank(rank(s)) == s`, and `for_each` agrees with both. Up to
-  width 10 the enumeration is also checked against brute force.
+  width 10 the enumeration is also checked against brute force. Plus the two
+  properties the parallel sweep leans on: rows are contiguous and tile the rank
+  space (`locate` agreeing with `rank` on every state), and `row_key` reads the
+  same `g` bits through the blocked block's one-slot elision as off the state.
 - `oeis` — `a(1)..a(13)` exactly through both epilogue modes, mod-p agreement,
   the closed-form array size at every `N`, and the peak live-state table.
   `#[ignore]`d: `a(14)..a(18)` mod p against the b-file, ~10 minutes.
+- `parallel` — the `g`-code partition: whole-array bit-identity across thread
+  counts, agreement with the serial engine layer by layer, `a(1)..a(13)`
+  exactly, and independence from the partition shape. `#[ignore]`d:
+  `a(16)..a(20)` mod p against the b-file.
 
-Not covered: the `Deferred` epilogue has no per-layer cross-check, only
-end-to-end agreement with `Faithful` (to `N = 11`) and with the b-file (to
-`N = 18`). It is the mode the benchmark and `count_paths2` use.
+`Deferred` — the mode `bench2`, `count_paths2` and every parallel entry point
+use — shares its layer plan with `Faithful` over the prefix up to and
+including the down edge that first reaches `t`: `(n - 1)(2n - 1)` layers, all
+but the last row. Over that prefix both modes execute the same computation,
+so the layer comparison there is a plan-equality check, not an independent
+cross-check; what independently validates `Deferred`'s last-row semantics is
+end-to-end evidence (exact `a(1)..a(13)`, b-file residues, agreement with
+`Faithful`'s final answers). `epilogues_agree_over_their_shared_layer_prefix` compares through the
+state rather than the rank, and pins the divergence to that one layer, so a
+plan that split earlier or later fails rather than silently comparing less.
+
+Still not covered: the last row itself. There the two are different dynamic
+programs with no state-level correspondence — `Faithful` puts `t` on the
+frontier as its own terminal, `Deferred` walks the s-fragment into it — so they
+are tied together only end-to-end (exactly to `N = 13`, and against the b-file
+to `N = 20`).
 
 ## Benchmark (`bench2`)
 
 ```
-cargo run --release --bin bench2            # N = 14, 15, 16
-cargo run --release --bin bench2 -- 17 18
+cargo run --release --bin bench2                          # N = 14, 15, 16
+cargo run --release --bin bench2 -- 17 18                 # all cores
+cargo run --release --bin bench2 -- --threads 4 17        # four rayon workers
+cargo run --release --bin bench2 -- --serial 17           # unpartitioned sweep
+cargo run --release --bin bench2 -- --prefix-bits 6 17    # partition tuning
 ```
 
-Same machine and build flags as the M0a table; `peak RSS` is again cumulative
+The single-thread table below predates the parallel sweep; `--serial` reproduces
+it. Same machine and build flags as the M0a table; `peak RSS` is again cumulative
 over the process. Every residue was checked against the OEIS b-file value
 reduced mod `2^61 - 1`. `N = 17` was measured for both engines, for the
 comparison below; `N = 18` was not run under M0a (extrapolating its `N = 17`
@@ -313,12 +337,11 @@ The compact encoding holds exactly `M_{n+1} - M_{n-1}` live states, which is the
 
 Best observed single-thread rate, uncontended: 1.34e8 transitions/s while the
 array is in cache, 1.0e8 once it is not — against 9.5e6-1.8e7 for the hash-map
-engine. The M1 gate of 5e8/s is now ~5x away rather than ~50x, which is roughly
-what step 4 of the design note (the `g`-code partition over 20 threads) should
-close. Two obvious single-thread costs remain: the `O(n)` scan that finds a
-fragment's far end, which the TR's Figure 5 does in `O(1)` from a precomputed
-match table; and `rank`, which does four separate table loads that could be one
-packed `(h, index)` array per half.
+engine. That left the M1 gate of 5e8/s ~5x away rather than ~50x; the `g`-code
+partition below closes it. Two obvious single-thread costs remain: the `O(n)`
+scan that finds a fragment's far end, which the TR's Figure 5 does in `O(1)`
+from a precomputed match table; and `rank`, which does four separate table loads
+that could be one packed `(h, index)` array per half.
 
 ### Limits
 
@@ -328,3 +351,197 @@ but order 1 GB per table at `n = 26`, and the sweep builds four of them.
 `HalfTables::new` asserts `width <= 26` so the growth is a deliberate decision
 rather than a surprise; the record targets (`n = 28`) will need that revisited
 along with a lazier table layout. M0a's own `MAX_SLOTS = 24` is untouched.
+
+---
+
+# Step 4 — the `g`-code partition (shared-memory parallelism)
+
+Step 4 of `../notes/m0b-design.md`, from Iwashita et al. §4.4.
+
+## The partition
+
+Map each slot to one bit: `g = 0` for `.`, `g = 1` for either parenthesis. A
+right edge at columns `(c, c+1)` then changes `g` only at `c` and `c + 1` — the
+one other slot it can touch is a fragment's far end, and that only ever flips a
+parenthesis's direction. A down edge writes only its own column, and only when
+it reaches the far terminal. A retirement writes nothing. So the `g` vector over
+the remaining slots is invariant; states sharing it form groups no transition
+escapes, and the groups can be swept concurrently.
+
+**Getting from groups to array slots.** `rank` does not order states by
+`g`-code, so the partition needs a handle on the count array. This port uses the
+*row*: fixing the left subcode of the half-split fixes `cnt_r[h]` consecutive
+ranks, one per right subcode, and rows tile the whole array in row order. Every
+state in a row shares its left half, hence its `g` bits there, so a row belongs
+to exactly one group — and a set of rows is a set of contiguous,
+`split_at_mut`-able slices. `rank` itself is unchanged; `rank.rs` only gained
+`locate` (the same computation, split into row and offset) and the row table.
+
+Two consequences of picking rows:
+
+- The partition is coarsened to the `g` bits of the first `min(prefix_bits,
+  (n-1)/2)` columns — the widest prefix that sits inside the left half of both
+  the main table and the blocked one, which is a slot narrower. Coarsening
+  costs nothing: any function of an invariant is invariant. The TR made the same
+  choice ("the leftmost ~n/2 bits") for the same §4.3 reason.
+- The layer's own columns stay *inside* the prefix and simply go free, so a
+  layer has `2^(prefix bits - |own columns in the prefix|)` groups: 64 to 256 at
+  the default 8 bits. Excluding `c` and `c + 1` from the prefix instead would
+  have left `c = 0` with a single group and made the first columns of every row
+  serial.
+
+Rejected: enumerating each group with the §4.3 nested loops restricted to its
+`g`-pattern (a per-group table rebuild every layer), and chunking the
+left-subcode table by index (chunks are not write-disjoint — a transition moves
+states between them).
+
+## Disjointness, and why the result is bit-identical
+
+`run_layer_par` chains `split_at_mut` down the row list, so every group gets its
+own non-overlapping `&mut` sub-slices of the output array. No atomics, no locks,
+no `unsafe`. A `debug_assert` at each write checks that the target row really
+belongs to the writing task, and the test suite runs with debug assertions on:
+dropping `c + 1` from the excluded set makes all four parallel tests panic
+there.
+
+Because the slot sets are disjoint and the weight types add associatively, the
+arrays are bit-identical for every thread count — the property the M3 layer-hash
+chain needs. `arrays_are_bit_identical_for_every_thread_count` compares every
+layer's *full* array (not just the answer) at 1, 2, 4, 10, 20 and default
+threads, in both epilogue modes, and `parallel_layers_match_the_serial_engine`
+pins those arrays to the serial engine the differential gate validated.
+
+`sweep2`, `count_paths2` and `sweep2_with_hook` stay serial; the parallel
+entry points are `sweep2_par`, `count_paths2_par` and `sweep2_par_with_hook`,
+all taking a `ParConfig { threads, prefix_bits, min_slots }`.
+
+## Benchmark matrix
+
+Same machine as the tables above (Intel Core Ultra 7 265F, 20C/20T,
+64 GB DDR5-5600, rustc 1.93.1, `lto = "thin"`, `codegen-units = 1`), mod
+`2^61 - 1`, `Deferred` epilogue. Best of three runs each; `peak RSS` is
+cumulative over the process. Every residue matches the OEIS b-file value reduced
+mod `2^61 - 1`, and `tests/parallel.rs` pins `N = 16..20` to those residues.
+
+**Read the wall clocks as a floor.** This desktop was carrying 26 runaway
+background processes at 76% of a core each, so all 20 cores were committed for
+the whole session. "Where it flattens, and why" below has the control run that
+calibrates how much that cost.
+
+| N | threads | peak states | array slots | transitions | secs | trans/sec | peak RSS MiB |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 16 | serial | 5682915 | 5682915 | 3400031462 | 21.80 | 1.56e8 | 90 |
+| 16 | 1 | 5682915 | 5682915 | 3400031462 | 28.17 | 1.21e8 | 90 |
+| 16 | 4 | 5682915 | 5682915 | 3400031462 | 16.82 | 2.02e8 | 92 |
+| 16 | 10 | 5682915 | 5682915 | 3400031462 | 11.49 | 2.96e8 | 91 |
+| 16 | 20 | 5682915 | 5682915 | 3400031462 | 10.06 | 3.38e8 | 91 |
+| 17 | serial | 15842505 | 15842505 | 10709493169 | 69.59 | 1.54e8 | 246 |
+| 17 | 1 | 15842505 | 15842505 | 10709493169 | 104.76 | 1.02e8 | 247 |
+| 17 | 4 | 15842505 | 15842505 | 10709493169 | 45.33 | 2.36e8 | 248 |
+| 17 | 10 | 15842505 | 15842505 | 10709493169 | 25.41 | 4.22e8 | 249 |
+| 17 | 20 | 15842505 | 15842505 | 10709493169 | 19.76 | 5.42e8 | 248 |
+| 18 | serial | 44315637 | 44315637 | 33616416030 | 222.56 | 1.51e8 | 682 |
+| 18 | 1 | 44315637 | 44315637 | 33616416030 | 298.07 | 1.13e8 | 684 |
+| 18 | 4 | 44315637 | 44315637 | 33616416030 | 124.50 | 2.70e8 | 684 |
+| 18 | 10 | 44315637 | 44315637 | 33616416030 | 70.66 | 4.76e8 | 685 |
+| 18 | 20 | 44315637 | 44315637 | 33616416030 | 48.97 | 6.87e8 | 686 |
+
+Speedup against the same engine on one thread:
+
+| N | 4 threads | 10 threads | 20 threads | partition cost at 1 thread |
+| --- | --- | --- | --- | --- |
+| 16 | 1.67x | 2.45x | 2.80x | 1.29x slower than serial |
+| 17 | 2.31x | 4.12x | 5.30x | 1.51x slower than serial |
+| 18 | 2.39x | 4.22x | 6.09x | 1.34x slower than serial |
+
+Then the two sizes past the previous ceiling, at 20 threads (`N = 19` best of
+two, `N = 20` a single run). `N = 20` is the largest `a(N)` this engine has
+computed; both residues match the b-file:
+
+| N | peak states = array slots | transitions | secs | trans/sec | peak RSS MiB |
+| --- | --- | --- | --- | --- | --- |
+| 19 | 124348275 | 105200282083 | 141.50 | 7.43e8 | 1910 |
+| 20 | 349911204 | 328337338303 | 410.29 | 8.00e8 | 5358 |
+
+Extrapolating the serial rate (~1.5e8/s), `N = 20` would be ~36 minutes on one
+thread against the 6.8 measured, and `N = 19` ~11.7 minutes against 2.4.
+
+## M1 gate: **passed**, from `N = 17` up
+
+The gate is 5e8 transitions/s on some backend. Measured 5.42e8 at `N = 17`,
+6.87e8 at `N = 18`, 7.43e8 at `N = 19` and 8.00e8 at `N = 20`, all at 20
+threads, all on a box that was already fully committed to other work. `N = 16`
+reaches only 3.38e8 — the gate is met at the sizes that matter, and the rate
+still rises with `N`.
+
+## Where it flattens, and why
+
+The 10-to-20-thread step buys 1.14x / 1.29x / 1.44x at `N = 16 / 17 / 18`, and
+20-thread speedup over one thread is 2.80x / 5.30x / 6.09x. Both *improve* with
+`N`, and per-transition throughput is still climbing at `N = 20`, so this is not
+a curve that has flattened against a wall of its own. Four effects, in
+descending order of what they explain here:
+
+1. **The box, not the code — this is the binding constraint at 20 threads.** A
+   control run of 20 *independent* single-threaded sweeps (embarrassingly
+   parallel: no shared array, no synchronisation, nothing to load-balance)
+   reached 8.88e8 aggregate transitions/s at `N = 15` and 9.27e8 at `N = 16` —
+   5.6x and 5.9x the single-process rate, not 20x. That is the ceiling this
+   loaded machine offers *any* parallel job, and `N = 18`'s 6.09x already meets
+   it. The 20-thread column therefore measures the machine, not the partition,
+   and the algorithm's real asymptote needs an idle box to find.
+2. **Per-layer dispatch, which is why small `N` scales worse.** Every layer is a
+   global barrier plus a fresh dispatch of 64-256 rayon tasks. Forcing the
+   parallel path all the way down (`--min-slots 1`, 20 threads) makes that cost
+   visible on its own:
+
+   | N | array slots | serial s | 20 threads s | speedup |
+   | --- | --- | --- | --- | --- |
+   | 11 | 36037 | 0.080 | 0.520 | 0.15x |
+   | 12 | 98123 | 0.270 | 1.450 | 0.19x |
+   | 13 | 268737 | 0.640 | 3.050 | 0.21x |
+   | 14 | 739833 | 2.040 | 4.470 | 0.46x |
+   | 15 | 2046207 | 6.600 | 6.390 | 1.03x |
+
+   Break-even is 2e6 slots, hence `ParConfig::min_slots = 1 << 21`. The same
+   fixed cost is what separates `N = 16` (2.80x, ~18 ms of work per layer) from
+   `N = 18` (6.09x, ~90 ms).
+3. **Partition overhead, 1.29-1.51x on one thread.** A serial write is
+   `next[rank]`; a partitioned one is `pieces[local[row]][offset]` — two extra
+   loads and a bounds check — plus the per-layer row split and task collection.
+   That is the price of expressing disjoint ownership in safe Rust while leaving
+   `rank` alone. The fix, if M1 wants it back, is a `g`-major rank layout so a
+   task owns one contiguous slice and the write becomes `piece[rank - start]`;
+   that changes the ordering inside `HalfTables`, not the partition.
+4. **Memory bandwidth — expected, but not yet reached.** Each transition is a
+   read-modify-write of one `u64` at a scattered rank. If every one missed
+   cache that would be 128 B of DRAM traffic, and `N = 20`'s 8.00e8/s would need
+   102 GB/s against a ~90 GB/s dual-channel DDR5-5600 ceiling — so there is real
+   line-level reuse, and the fact that throughput *rises* from 3.38e8 to 8.00e8
+   as the array grows from 45 MB to 2.8 GB says bandwidth is not what binds
+   today. `../notes/m0b-design.md` §5 expects it to become the wall on an idle
+   machine; that measurement is still owed.
+
+## Choosing `prefix_bits`
+
+More groups is better until the cap, at 20 threads (trans/s, best of two):
+
+| prefix bits | 4 | 5 | 6 | 7 | 8 |
+| --- | --- | --- | --- | --- | --- |
+| N = 16 | 2.61e8 | 3.08e8 | 3.35e8 | 3.41e8 | 3.31e8 |
+| N = 17 | 3.15e8 | 3.99e8 | 4.75e8 | 5.19e8 | 5.43e8 |
+
+Monotone at `N = 17` and flat from 6 at `N = 16` — 8 is the default, and it is
+already at the `(n-1)/2` cap for both sizes, so a wider prefix is not available
+without changing the half-split. Group sizes are visibly uneven (a `g`-pattern
+with more `(`/`)` covers more left subcodes), which is exactly why finer
+partitions keep paying: rayon's work stealing absorbs the skew as long as there
+are enough groups to steal.
+
+## What this stage does **not** do
+
+- No idle-machine measurement, so the scaling ceiling above is a floor.
+- No in-place (single-buffer) update; the sweep still double-buffers.
+- No packed 31-bit dual-residue mode, no CRT driver, no out-of-core layer.
+- `HalfTables` still asserts `width <= 26`, and the `g`-major layout that would
+  remove the 1.3x partition overhead is unbuilt. All of this is M1/M2 scope.

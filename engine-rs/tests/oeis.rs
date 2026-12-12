@@ -165,21 +165,27 @@ fn modp_a14_through_a16_match_bfile() {
     }
 }
 
-/// The whole `bench2` range through the compact engine, pinned to the b-file.
-/// `N = 17` and `N = 18` are beyond what M0a can check in reasonable time.
+/// OEIS b007764.txt entries 15..21 reduced mod `2^61 - 1`, i.e. `a(14)..a(20)`
+/// in this project's indexing. `tests/parallel.rs` is a separate crate and
+/// carries its own copy of the tail of this list.
+const BFILE_RESIDUES: [(usize, u64); 7] = [
+    (14, 295_786_244_304_242_272),
+    (15, 1_043_373_448_493_361_472),
+    (16, 1_848_341_015_513_298_621),
+    (17, 26_012_453_882_134_253),
+    (18, 374_673_072_255_655_058),
+    (19, 1_451_962_770_218_514_055),
+    (20, 1_756_514_607_207_840_900),
+];
+
+/// The serial `bench2` range through the compact engine, pinned to the b-file.
+/// `N = 17` and `N = 18` are beyond what M0a can check in reasonable time; the
+/// parallel engine carries `N = 19` and `N = 20` (`tests/parallel.rs`).
 #[test]
 #[ignore = "slow: covers the benchmark range, ~10 min and ~700 MiB"]
 fn compact_modp_a14_through_a18_match_bfile() {
-    // OEIS b007764.txt entries 15..19 reduced mod 2^61 - 1.
-    let expected = [
-        (14, 295_786_244_304_242_272u64),
-        (15, 1_043_373_448_493_361_472),
-        (16, 1_848_341_015_513_298_621),
-        (17, 26_012_453_882_134_253),
-        (18, 374_673_072_255_655_058),
-    ];
-    for (n, residue) in expected {
-        let got: Mp61 = count_paths2(n);
-        assert_eq!(got.value(), residue, "engine2 a({n}) mod p");
+    for (n, residue) in BFILE_RESIDUES.iter().take(5) {
+        let got: Mp61 = count_paths2(*n);
+        assert_eq!(got.value(), *residue, "engine2 a({n}) mod p");
     }
 }

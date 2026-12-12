@@ -22,6 +22,8 @@
 //! the last row, and the slot's blocked-ness is read off the code rather than
 //! off `bp`. See [`Epilogue`] for the two ways of doing that.
 
+use rayon::prelude::*;
+
 use crate::motzkin;
 use crate::rank::{HalfTables, Indexer};
 use crate::state2::{CLOSE, Compact, DOT, FarEnd, OPEN, far_end, sym, with_sym};
@@ -305,11 +307,251 @@ fn expand2(layer: &Layer, n: usize, st: Compact, out: &mut Vec<Succ2>) {
     }
 }
 
+/// Slots whose `g` bit every transition of an op preserves, restricted to the
+/// first `keff` columns.
+///
+/// TR §4.4: with `g(.) = 0` and `g(`(`) = g(`)`) = 1`, a right edge at columns
+/// `(c, c+1)` leaves `g` alone everywhere except `c` and `c+1` — the third slot
+/// it can touch is a fragment's far end, which only ever flips `(` to `)` or
+/// back. A down edge writes only its own column `c` (`.` -> `)` when it reaches
+/// the far terminal, otherwise nothing), and a retirement writes nothing. So the
+/// `g` vector over the remaining slots is invariant, and states sharing it form
+/// a group no transition escapes.
+///
+/// Restricting to `0 .. keff` (the left half of the rank split) is a coarsening
+/// of that partition, which is all disjointness needs; the payoff is that the
+/// group is then a property of a *row*, i.e. of a contiguous run of ranks.
+fn key_slots(op: Op2, keff: usize) -> Vec<usize> {
+    let (a, b) = match op {
+        Op2::Right { i } => (i, i + 1),
+        Op2::Down { c, .. } | Op2::Leave { c } => (c, c),
+    };
+    (0..keff).filter(|&j| j != a && j != b).collect()
+}
+
+/// How the `g`-code partition is cut into rayon tasks.
+#[derive(Clone, Copy, Debug)]
+pub struct ParConfig {
+    /// Worker threads; `0` asks rayon for one per logical core.
+    pub threads: usize,
+    /// Frontier columns whose `g` bits index the partition, so at most
+    /// `2^prefix_bits` (and at least `2^(prefix_bits - 2)`) tasks per layer.
+    /// Capped at `(n - 1) / 2`, the shorter of the two rank half-widths.
+    pub prefix_bits: usize,
+    /// Layers with fewer count-array slots than this run serially.
+    ///
+    /// Measured, not guessed: at 20 threads the partitioned sweep is 5-8x
+    /// *slower* than the serial one up to `N = 13` (2.7e5 slots), still 2x
+    /// slower at `N = 14` (7.4e5), and first breaks even at `N = 15`
+    /// (2.0e6 slots). Below that the per-layer rayon dispatch of 64-256 tasks
+    /// costs more than the work it spreads. The default sits just above
+    /// `N = 15`, so the first size that actually runs parallel is the first one
+    /// that gains from it.
+    pub min_slots: usize,
+}
+
+impl Default for ParConfig {
+    fn default() -> Self {
+        ParConfig {
+            threads: 0,
+            prefix_bits: 8,
+            min_slots: 1 << 21,
+        }
+    }
+}
+
+/// Per-layer totals, in a shape both the serial and the parallel driver return.
+struct LayerTotals<W> {
+    acc: W,
+    transitions: u64,
+    live: usize,
+}
+
+/// One end of a layer: the state family and the array indexed by it.
+type Side<'a, W> = (Indexer<'a>, &'a [W]);
+type SideMut<'a, W> = (Indexer<'a>, &'a mut [W]);
+
+fn run_layer_serial<W: Weight>(
+    layer: &Layer,
+    n: usize,
+    (ix_in, cur): Side<'_, W>,
+    (ix_out, next): SideMut<'_, W>,
+) -> LayerTotals<W> {
+    let zero = W::default();
+    let mut acc = W::default();
+    let mut transitions = 0u64;
+    let mut live = 0usize;
+    let mut buf: Vec<Succ2> = Vec::with_capacity(2);
+    ix_in.for_each(|rank, st| {
+        let w = &cur[rank as usize];
+        if *w == zero {
+            return;
+        }
+        live += 1;
+        expand2(layer, n, st, &mut buf);
+        transitions += buf.len() as u64;
+        for s in buf.iter() {
+            match s {
+                Succ2::Complete => acc.add_assign(w),
+                Succ2::To(ns) => next[ix_out.rank(*ns) as usize].add_assign(w),
+            }
+        }
+    });
+    LayerTotals {
+        acc,
+        transitions,
+        live,
+    }
+}
+
+/// One layer, spread over the `g`-code groups of [`key_slots`].
+///
+/// **Why the writes are disjoint.** Every state of a row shares its left
+/// subcode, hence its `g` bits over `slots`, so the key is a row property; rows
+/// tile the count array in row order, so chaining `split_at_mut` hands each key
+/// its own non-overlapping `&mut` sub-slices. A transition preserves the key, so
+/// a task only ever writes rows it owns — asserted at every write under
+/// `debug_assert`, which is where the test suite runs.
+///
+/// Determinism follows: the slot sets are disjoint whatever the thread count,
+/// tasks are visited in key order when their results are folded, and the weight
+/// types add associatively. The array is bit-identical for any `threads`.
+fn run_layer_par<W: Weight + Send + Sync>(
+    layer: &Layer,
+    n: usize,
+    slots: &[usize],
+    (ix_in, cur): Side<'_, W>,
+    (ix_out, next): SideMut<'_, W>,
+    pool: &rayon::ThreadPool,
+) -> LayerTotals<W> {
+    debug_assert_eq!(next.len() as u64, ix_out.size());
+    let nkeys = 1usize << slots.len();
+
+    let nrows_out = ix_out.num_rows();
+    let mut out_key = vec![0u32; nrows_out];
+    let mut local = vec![0u32; nrows_out];
+    let mut pieces: Vec<Vec<&mut [W]>> = (0..nkeys).map(|_| Vec::new()).collect();
+    let mut rest: &mut [W] = next;
+    let mut cursor = 0u64;
+    for row in 0..nrows_out {
+        debug_assert_eq!(ix_out.row_start(row), cursor);
+        let len = ix_out.row_len(row);
+        let (head, tail) = rest.split_at_mut(len as usize);
+        rest = tail;
+        cursor += len;
+        let k = ix_out.row_key(row, slots) as usize;
+        out_key[row] = k as u32;
+        local[row] = pieces[k].len() as u32;
+        pieces[k].push(head);
+    }
+    assert!(rest.is_empty(), "rows must tile the count array");
+
+    let mut rows_in: Vec<Vec<u32>> = (0..nkeys).map(|_| Vec::new()).collect();
+    for row in 0..ix_in.num_rows() {
+        rows_in[ix_in.row_key(row, slots) as usize].push(row as u32);
+    }
+
+    let tasks: Vec<(Vec<u32>, Vec<&mut [W]>)> = rows_in.into_iter().zip(pieces).collect();
+    let out_key = &out_key;
+    let local = &local;
+    let results: Vec<(W, u64, usize)> = pool.install(|| {
+        tasks
+            .into_par_iter()
+            .enumerate()
+            .map(|(key, (rows, mut owned))| {
+                for piece in owned.iter_mut() {
+                    piece.fill(W::default());
+                }
+                let zero = W::default();
+                let mut acc = W::default();
+                let mut transitions = 0u64;
+                let mut live = 0usize;
+                let mut buf: Vec<Succ2> = Vec::with_capacity(2);
+                for &row in &rows {
+                    let row = row as usize;
+                    let base = ix_in.row_start(row) as usize;
+                    ix_in.for_each_row(row, |off, st| {
+                        let w = &cur[base + off as usize];
+                        if *w == zero {
+                            return;
+                        }
+                        live += 1;
+                        expand2(layer, n, st, &mut buf);
+                        transitions += buf.len() as u64;
+                        for s in buf.iter() {
+                            match s {
+                                Succ2::Complete => acc.add_assign(w),
+                                Succ2::To(ns) => {
+                                    let (orow, ooff) = ix_out.locate(*ns);
+                                    debug_assert_eq!(
+                                        out_key[orow] as usize, key,
+                                        "a transition crossed the g-code partition"
+                                    );
+                                    owned[local[orow] as usize][ooff as usize].add_assign(w);
+                                }
+                            }
+                        }
+                    });
+                }
+                (acc, transitions, live)
+            })
+            .collect()
+    });
+
+    let mut acc = W::default();
+    let mut transitions = 0u64;
+    let mut live = 0usize;
+    for (a, t, l) in &results {
+        acc.add_assign(a);
+        transitions += t;
+        live += l;
+    }
+    LayerTotals {
+        acc,
+        transitions,
+        live,
+    }
+}
+
 /// Runs the compact sweep, calling `hook(layer_index, indexer, weights, acc)`
 /// before every layer and once after the last one.
-pub fn sweep2_with_hook<W: Weight>(
+pub fn sweep2_with_hook<W: Weight + Send + Sync>(
     n_cells: usize,
     mode: Epilogue,
+    hook: impl FnMut(usize, &Indexer, &[W], &W),
+) -> Sweep2Result<W> {
+    sweep2_core(n_cells, mode, None, hook)
+}
+
+/// [`sweep2_with_hook`] over rayon, partitioned by the `g`-code of TR §4.4.
+///
+/// The result is bit-identical to the serial sweep for every `cfg.threads`.
+pub fn sweep2_par_with_hook<W: Weight + Send + Sync>(
+    n_cells: usize,
+    mode: Epilogue,
+    cfg: ParConfig,
+    hook: impl FnMut(usize, &Indexer, &[W], &W),
+) -> Sweep2Result<W> {
+    sweep2_core(n_cells, mode, Some(cfg), hook)
+}
+
+pub fn sweep2_par<W: Weight + Send + Sync>(
+    n_cells: usize,
+    mode: Epilogue,
+    cfg: ParConfig,
+) -> Sweep2Result<W> {
+    sweep2_par_with_hook(n_cells, mode, cfg, |_, _, _: &[W], _| {})
+}
+
+/// OEIS A007764 through the parallel compact engine.
+pub fn count_paths2_par<W: Weight + Send + Sync>(n_cells: usize, cfg: ParConfig) -> W {
+    sweep2_par::<W>(n_cells, Epilogue::Deferred, cfg).acc
+}
+
+fn sweep2_core<W: Weight + Send + Sync>(
+    n_cells: usize,
+    mode: Epilogue,
+    cfg: Option<ParConfig>,
     mut hook: impl FnMut(usize, &Indexer, &[W], &W),
 ) -> Sweep2Result<W> {
     if n_cells == 0 {
@@ -324,6 +566,19 @@ pub fn sweep2_with_hook<W: Weight>(
     let tables = Tables::new(n, mode);
     let plan = layer_plan(n, mode);
 
+    // The partition lives in the left half of the rank split, and the blocked
+    // sub-space is one slot narrower, so `(n - 1) / 2` is the ceiling on both.
+    let keff = cfg.map_or(0, |c| {
+        assert!(c.prefix_bits <= 16, "prefix wider than the key type");
+        c.prefix_bits.min((n - 1) / 2)
+    });
+    let pool = cfg.map(|c| {
+        rayon::ThreadPoolBuilder::new()
+            .num_threads(c.threads)
+            .build()
+            .expect("rayon thread pool")
+    });
+
     let start = tables.indexer(1, None);
     let mut cur: Vec<W> = vec![W::default(); start.size() as usize];
     // Initial frontier: `s` at slot 0 as a degree-0 terminal, i.e. the single
@@ -333,7 +588,6 @@ pub fn sweep2_with_hook<W: Weight>(
     let mut next: Vec<W> = Vec::new();
     let mut acc = W::default();
     let mut stats = Stats2::default();
-    let mut buf: Vec<Succ2> = Vec::with_capacity(2);
     let zero = W::default();
 
     for (k, layer) in plan.iter().enumerate() {
@@ -345,34 +599,28 @@ pub fn sweep2_with_hook<W: Weight>(
         stats.peak_slots = stats.peak_slots.max(cur.len());
 
         let out_size = ix_out.size() as usize;
-        if next.len() == out_size {
-            next.fill(W::default());
-        } else {
+        if next.len() != out_size {
             next.clear();
             next.resize(out_size, W::default());
         }
-        let mut live = 0usize;
-        {
-            let (next, acc, stats, buf) = (&mut next, &mut acc, &mut stats, &mut buf);
-            let cur = &cur;
-            let live = &mut live;
-            ix_in.for_each(|rank, st| {
-                let w = &cur[rank as usize];
-                if *w == zero {
-                    return;
-                }
-                *live += 1;
-                expand2(layer, n, st, buf);
-                stats.transitions += buf.len() as u64;
-                for s in buf.iter() {
-                    match s {
-                        Succ2::Complete => acc.add_assign(w),
-                        Succ2::To(ns) => next[ix_out.rank(*ns) as usize].add_assign(w),
-                    }
-                }
-            });
-        }
-        stats.peak_states = stats.peak_states.max(live);
+
+        let slots = key_slots(layer.op, keff);
+        let parallel = match (&pool, cfg) {
+            // One group is no partition at all, and a small layer loses more to
+            // the split-and-collect than it gains.
+            (Some(_), Some(c)) => !slots.is_empty() && cur.len() >= c.min_slots,
+            _ => false,
+        };
+        let totals = if parallel {
+            let pool = pool.as_ref().expect("checked above");
+            run_layer_par(layer, n, &slots, (ix_in, &cur), (ix_out, &mut next), pool)
+        } else {
+            next.fill(W::default());
+            run_layer_serial(layer, n, (ix_in, &cur), (ix_out, &mut next))
+        };
+        acc.add_assign(&totals.acc);
+        stats.transitions += totals.transitions;
+        stats.peak_states = stats.peak_states.max(totals.live);
         std::mem::swap(&mut cur, &mut next);
     }
 
@@ -394,13 +642,13 @@ pub fn sweep2_with_hook<W: Weight>(
     Sweep2Result { acc, stats }
 }
 
-pub fn sweep2<W: Weight>(n_cells: usize, mode: Epilogue) -> Sweep2Result<W> {
+pub fn sweep2<W: Weight + Send + Sync>(n_cells: usize, mode: Epilogue) -> Sweep2Result<W> {
     sweep2_with_hook(n_cells, mode, |_, _, _: &[W], _| {})
 }
 
 /// OEIS A007764 via the compact engine: corner-to-corner self-avoiding paths on
 /// an `N x N` grid of cells.
-pub fn count_paths2<W: Weight>(n_cells: usize) -> W {
+pub fn count_paths2<W: Weight + Send + Sync>(n_cells: usize) -> W {
     sweep2::<W>(n_cells, Epilogue::Deferred).acc
 }
 

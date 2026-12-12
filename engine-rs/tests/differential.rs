@@ -154,6 +154,99 @@ fn layer_by_layer_agreement_through_n9() {
     }
 }
 
+// ---------------------------------------------------------------------------
+// Deferred against Faithful, layer by layer over the prefix they share.
+//
+// `Faithful` is the mode the gate above anchors to `engine.py`; `Deferred` is
+// the mode production runs. Until now the two were only tied together
+// end-to-end (`a(1)..a(13)`, plus b-file residues to `a(18)`), which would not
+// localise a divergence and would not notice one that cancels out. The plans
+// are identical until the far terminal enters the frontier, and over that
+// prefix the state families match slot for slot, so the arrays can be compared
+// directly — through the state, not the rank, so a future change to either
+// indexing shows up as a mismatch rather than as a silent reinterpretation.
+// ---------------------------------------------------------------------------
+
+fn same_layer(a: &engine_rs::Layer, b: &engine_rs::Layer) -> bool {
+    a.op == b.op
+        && a.bp_in == b.bp_in
+        && a.bp_out == b.bp_out
+        && a.h0_in == b.h0_in
+        && a.h0_out == b.h0_out
+        && a.t_in == b.t_in
+        && a.t_out == b.t_out
+}
+
+/// Weight maps for hook indices `0..=upto`, keyed by state.
+fn maps_up_to(n_cells: usize, mode: Epilogue, upto: usize) -> (Vec<LayerMap>, Vec<U256>) {
+    let mut maps = Vec::new();
+    let mut accs = Vec::new();
+    sweep2_with_hook::<U256>(n_cells, mode, |k, ix, weights, acc| {
+        if k > upto {
+            return;
+        }
+        let mut map = LayerMap::default();
+        ix.for_each(|rank, st| {
+            let w = weights[rank as usize];
+            if w != U256::default() {
+                map.insert(st, w);
+            }
+        });
+        maps.push(map);
+        accs.push(*acc);
+    });
+    (maps, accs)
+}
+
+#[test]
+fn epilogues_agree_over_their_shared_layer_prefix() {
+    for n_cells in 1..=9usize {
+        let n = n_cells + 1;
+        let pf = layer_plan(n, Epilogue::Faithful);
+        let pd = layer_plan(n, Epilogue::Deferred);
+        let k = (0..pf.len().min(pd.len()))
+            .find(|&k| !same_layer(&pf[k], &pd[k]))
+            .expect("the plans must diverge once the far terminal appears");
+        // The one layer that differs is the down edge into `t`: faithful marks
+        // it a closed terminal (and jumps to the h0 = 2 family), deferred keeps
+        // it an ordinary degree-capped vertex.
+        assert_eq!(
+            pf[k].op,
+            Op2::Down {
+                c: n - 1,
+                term: true
+            },
+            "N = {n_cells}"
+        );
+        assert_eq!(
+            pd[k].op,
+            Op2::Down {
+                c: n - 1,
+                term: false
+            },
+            "N = {n_cells}"
+        );
+        assert_eq!(k + 1, (n - 1) * (2 * n - 1), "N = {n_cells}: prefix length");
+
+        let (fm, fa) = maps_up_to(n_cells, Epilogue::Faithful, k);
+        let (dm, da) = maps_up_to(n_cells, Epilogue::Deferred, k);
+        assert_eq!(fm.len(), k + 1, "N = {n_cells}");
+        assert_eq!(dm.len(), k + 1, "N = {n_cells}");
+        for i in 0..=k {
+            assert_eq!(fa[i], da[i], "N = {n_cells}, ACC before layer {i}");
+            assert_eq!(
+                fm[i], dm[i],
+                "N = {n_cells}, layer {i} of {} ({:?}) differs between epilogues",
+                k, pf[i].op
+            );
+        }
+        assert!(
+            !fm[k].is_empty(),
+            "N = {n_cells}: the shared prefix is empty"
+        );
+    }
+}
+
 /// The projection merges M0a states, so the compact engine holds strictly fewer
 /// live states — and never more than the Motzkin closed form.
 #[test]

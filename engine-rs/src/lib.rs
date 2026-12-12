@@ -21,8 +21,9 @@ pub use engine::{
     Stats, SweepConfig, SweepResult, count_paths, dump_states, sweep, sweep_with_hook,
 };
 pub use engine2::{
-    Epilogue, Layer, Op2, Stats2, Sweep2Result, TSlot, Tables, count_paths2, layer_plan,
-    state_space, sweep2, sweep2_with_hook,
+    Epilogue, Layer, Op2, ParConfig, Stats2, Sweep2Result, TSlot, Tables, count_paths2,
+    count_paths2_par, layer_plan, state_space, sweep2, sweep2_par, sweep2_par_with_hook,
+    sweep2_with_hook,
 };
 pub use rank::{HalfTables, Indexer};
 pub use state::State;

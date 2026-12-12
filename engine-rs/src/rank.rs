@@ -24,10 +24,32 @@
 //! function at every column. That is the shape the TR's in-place update (§4.1,
 //! eq. 5) is stated over — but nothing here demonstrates that the `phi_j`
 //! compatibility conditions hold, so treat "ready for in-place" as untested.
+//!
+//! # Rows
+//!
+//! Fixing the left subcode fixes a *row*: `cnt_r[h]` consecutive ranks, one per
+//! right subcode. Rows tile the whole index in row order, and every state of a
+//! row agrees on the left half — including its `g`-code (TR §4.4). That is the
+//! hook the parallel sweep hangs on: a partition of the rows is a partition of
+//! the count array into contiguous, `split_at_mut`-able pieces.
 
 use crate::state2::{Compact, MAX_WIDTH, elide, is_valid, sym, unelide};
 
 const INVALID: u8 = u8::MAX;
+
+/// One left subcode's slice of the rank space: the `cnt_r[h]` consecutive ranks
+/// `l || r` for every right subcode `r` of the matching height.
+///
+/// Rows tile `0 .. total` in row order, which is what lets a layer hand out
+/// disjoint `&mut` sub-slices of the count array without any unsafe code — see
+/// [`crate::engine2`]'s parallel sweep.
+#[derive(Clone, Copy, Debug)]
+struct Row {
+    start: u64,
+    len: u64,
+    h: u8,
+    l: u32,
+}
 
 /// Half-split rank tables for the main (unblocked) codes of one width/height.
 #[derive(Debug)]
@@ -43,6 +65,8 @@ pub struct HalfTables {
     r_list: Vec<Vec<u32>>,
     cnt_r: Vec<u64>,
     base: Vec<u64>,
+    rows: Vec<Row>,
+    row_off: Vec<u64>,
     total: u64,
 }
 
@@ -97,6 +121,21 @@ impl HalfTables {
         }
         let total = base[hmax + 1];
 
+        let mut rows = Vec::new();
+        let mut row_off = vec![0u64; hmax + 2];
+        for h in 0..=hmax {
+            row_off[h] = rows.len() as u64;
+            for (il, &l) in l_list[h].iter().enumerate() {
+                rows.push(Row {
+                    start: base[h] + il as u64 * cnt_r[h],
+                    len: cnt_r[h],
+                    h: h as u8,
+                    l,
+                });
+            }
+        }
+        row_off[hmax + 1] = rows.len() as u64;
+
         HalfTables {
             width,
             h0,
@@ -109,6 +148,8 @@ impl HalfTables {
             r_list,
             cnt_r,
             base,
+            rows,
+            row_off,
             total,
         }
     }
@@ -154,6 +195,50 @@ impl HalfTables {
         let (il, ir) = (off / self.cnt_r[h], off % self.cnt_r[h]);
         u64::from(self.l_list[h][il as usize])
             | (u64::from(self.r_list[h][ir as usize]) << (2 * self.m))
+    }
+
+    /// Number of rows, i.e. of distinct left subcodes that some right subcode
+    /// completes.
+    pub fn num_rows(&self) -> usize {
+        self.rows.len()
+    }
+
+    /// First rank of `row`. Rows are consecutive and cover `0 .. total`.
+    #[inline]
+    pub fn row_start(&self, row: usize) -> u64 {
+        self.rows[row].start
+    }
+
+    /// Number of ranks in `row` (`cnt_r[h]` for the row's height).
+    #[inline]
+    pub fn row_len(&self, row: usize) -> u64 {
+        self.rows[row].len
+    }
+
+    /// The left subcode every state in `row` shares.
+    #[inline]
+    pub fn row_left(&self, row: usize) -> u64 {
+        u64::from(self.rows[row].l)
+    }
+
+    /// Splits [`HalfTables::rank`] into the row and the offset within it.
+    #[inline]
+    pub fn locate(&self, code: u64) -> (usize, u64) {
+        let l = (code & ((1u64 << (2 * self.m)) - 1)) as usize;
+        let r = (code >> (2 * self.m)) as usize;
+        let h = self.l_h[l];
+        debug_assert!(h != INVALID && self.r_h[r] == h, "rank of an invalid code");
+        let row = self.row_off[h as usize] + u64::from(self.l_idx[l]);
+        (row as usize, u64::from(self.r_idx[r]))
+    }
+
+    /// Visits `(offset within the row, code)` for every state of one row.
+    pub fn for_each_row(&self, row: usize, mut f: impl FnMut(u64, u64)) {
+        let Row { h, l, .. } = self.rows[row];
+        let l = u64::from(l);
+        for (ir, &r) in self.r_list[h as usize].iter().enumerate() {
+            f(ir as u64, l | (u64::from(r) << (2 * self.m)));
+        }
     }
 
     /// Visits every main code in rank order, without materialising a state list
@@ -269,6 +354,95 @@ impl<'a> Indexer<'a> {
         }
     }
 
+    /// Rows of the main block, then of the blocked block. Every row is a
+    /// contiguous run of ranks and the rows tile `0 .. size()`, so splitting the
+    /// count array row by row hands out disjoint `&mut` slices with no unsafe.
+    pub fn num_rows(&self) -> usize {
+        self.main.num_rows()
+            + if self.bp.is_some() {
+                self.elided.num_rows()
+            } else {
+                0
+            }
+    }
+
+    #[inline]
+    pub fn row_start(&self, row: usize) -> u64 {
+        let nm = self.main.num_rows();
+        if row < nm {
+            self.main.row_start(row)
+        } else {
+            self.main.total() + self.elided.row_start(row - nm)
+        }
+    }
+
+    #[inline]
+    pub fn row_len(&self, row: usize) -> u64 {
+        let nm = self.main.num_rows();
+        if row < nm {
+            self.main.row_len(row)
+        } else {
+            self.elided.row_len(row - nm)
+        }
+    }
+
+    /// [`Indexer::rank`] split into the row and the offset within it.
+    #[inline]
+    pub fn locate(&self, st: Compact) -> (usize, u64) {
+        if st.blocked {
+            let p = self
+                .bp
+                .expect("blocked state in a layer with no blocked slot");
+            debug_assert_eq!(sym(st.code, p), crate::state2::DOT);
+            let (row, off) = self.elided.locate(elide(st.code, p));
+            (self.main.num_rows() + row, off)
+        } else {
+            self.main.locate(st.code)
+        }
+    }
+
+    /// Visits `(offset within the row, state)` for every state of one row.
+    pub fn for_each_row(&self, row: usize, mut f: impl FnMut(u64, Compact)) {
+        let nm = self.main.num_rows();
+        if row < nm {
+            self.main
+                .for_each_row(row, |off, code| f(off, Compact::new(code, false)));
+        } else {
+            let p = self
+                .bp
+                .expect("blocked row in a layer with no blocked slot");
+            self.elided.for_each_row(row - nm, |off, code| {
+                f(off, Compact::new(unelide(code, p), true))
+            });
+        }
+    }
+
+    /// The `g`-code of a row over `slots`, packed low bit first.
+    ///
+    /// `g(.) = 0`, `g(`(`) = g(`)`) = 1` (TR §4.4). Every state in a row shares
+    /// its left subcode, so this is a property of the row; `slots` must all lie
+    /// inside that left half. For a blocked row the code is stored with the
+    /// blocked slot elided, so the read is shifted — and the blocked slot itself
+    /// holds `.` by construction, hence `g = 0`.
+    pub fn row_key(&self, row: usize, slots: &[usize]) -> u32 {
+        let nm = self.main.num_rows();
+        let (l, p) = if row < nm {
+            (self.main.row_left(row), None)
+        } else {
+            (self.elided.row_left(row - nm), self.bp)
+        };
+        let mut key = 0u32;
+        for (b, &j) in slots.iter().enumerate() {
+            let bit = match p {
+                Some(p) if j == p => 0,
+                Some(p) if j > p => u32::from(sym(l, j - 1) != crate::state2::DOT),
+                _ => u32::from(sym(l, j) != crate::state2::DOT),
+            };
+            key |= bit << b;
+        }
+        key
+    }
+
     /// Visits every state in rank order.
     pub fn for_each(&self, mut f: impl FnMut(u64, Compact)) {
         self.main
@@ -346,6 +520,66 @@ mod tests {
                     });
                     assert!(seen.iter().all(|&b| b));
                 }
+            }
+        }
+    }
+
+    /// The property the parallel sweep rests on: rows are contiguous runs of
+    /// ranks that tile the whole count array in row order, and `locate` splits
+    /// `rank` into (row, offset within row).
+    #[test]
+    fn rows_tile_the_rank_space() {
+        for width in 2..=14usize {
+            for h0 in 1..=2usize {
+                let main = HalfTables::new(width, h0);
+                let elided = HalfTables::new(width - 1, h0);
+                for bp in [None, Some(0), Some(width / 2), Some(width - 1)] {
+                    let ix = Indexer::new(&main, &elided, bp);
+                    let mut cursor = 0u64;
+                    for row in 0..ix.num_rows() {
+                        assert_eq!(ix.row_start(row), cursor, "row {row} is not contiguous");
+                        let len = ix.row_len(row);
+                        assert!(len > 0, "empty row {row}");
+                        let mut seen = 0u64;
+                        ix.for_each_row(row, |off, st| {
+                            assert!(off < len);
+                            assert_eq!(ix.rank(st), cursor + off);
+                            assert_eq!(ix.locate(st), (row, off));
+                            seen += 1;
+                        });
+                        assert_eq!(seen, len);
+                        cursor += len;
+                    }
+                    assert_eq!(cursor, ix.size(), "rows do not cover the rank space");
+                }
+            }
+        }
+    }
+
+    /// `row_key` must read the same `g` bits whether a state sits in the main
+    /// block or, one slot narrower, in the blocked block.
+    #[test]
+    fn row_key_reads_through_the_blocked_elision() {
+        for width in 4..=12usize {
+            let main = HalfTables::new(width, 1);
+            let elided = HalfTables::new(width - 1, 1);
+            let m = width / 2;
+            for bp in 0..width {
+                let ix = Indexer::new(&main, &elided, Some(bp));
+                let slots: Vec<usize> = (0..(width - 1) / 2).filter(|&j| j != bp).collect();
+                ix.for_each(|_, st| {
+                    let (row, _) = ix.locate(st);
+                    let mut want = 0u32;
+                    for (b, &j) in slots.iter().enumerate() {
+                        want |= u32::from(sym(st.code, j) != crate::state2::DOT) << b;
+                    }
+                    assert_eq!(
+                        ix.row_key(row, &slots),
+                        want,
+                        "width {width}, bp {bp}, m {m}, state {}",
+                        st.render(width, Some(bp))
+                    );
+                });
             }
         }
     }
