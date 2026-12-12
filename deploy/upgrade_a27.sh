@@ -26,12 +26,15 @@ fi
 # the one on disk by looking for a flag string only the new code has
 # (m2run has no --help; it would parse it as N and panic). `git
 # checkout -- .` first: a hard reset once left zero-length files behind.
-$SSH 'set -eo pipefail; export PATH=$HOME/.cargo/bin:$PATH
+BUILD=$($SSH 'set -eo pipefail; export PATH=$HOME/.cargo/bin:$PATH
   export GIT_SSH_COMMAND="ssh -i ~/.ssh/saw_deploy -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new"
   cd ~/certified-saw-grid && git checkout -q -- . && git pull -q --ff-only && cd engine-rs && cargo build --release --bin m2run --bin m3verify --bin rnscheck 2>&1 | tail -3
   grep -q -a -- "--io-threads" ./target/release/m2run
   sync
-  echo "built $(git -C ~/certified-saw-grid rev-parse --short HEAD)"' | tee /dev/stderr | grep -q "^built " || { echo "$VM: pull/build FAILED, not touching it"; exit 1; }
+  echo "built $(git -C ~/certified-saw-grid rev-parse --short HEAD)"' 2>&1) || true
+echo "$BUILD" | grep -v "NumPy\|please see\|^WARNING: *$\|^$"
+# (captured rather than tee'd to /dev/stderr: under systemd-run there is no stderr device)
+grep -q "^built " <<<"$BUILD" || { echo "$VM: pull/build FAILED, not touching it"; exit 1; }
 $SSH 'tmux kill-session -t campaign 2>/dev/null || true; pkill -x m2run 2>/dev/null || true; sleep 5; ! pgrep -x m2run >/dev/null' || { echo "$VM: driver still running"; exit 1; }
 if [ "$MODE" = --restart ]; then
   $SSH 'rm -rf /mnt/scratch/a27-p*; [ -d ~/a27-artifacts ] && mv ~/a27-artifacts ~/a27-artifacts.aborted-$(date -u +%s); mv ~/campaign.log ~/campaign.log.aborted-$(date -u +%s) 2>/dev/null; sync; true'
