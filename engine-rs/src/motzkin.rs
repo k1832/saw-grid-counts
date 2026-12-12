@@ -94,6 +94,19 @@ mod tests {
                 motzkin(w + 1) - motzkin(w - 1),
                 "total states, width {w}"
             );
+            // `h0 = 0` — the cycle problem's family — has no unmatched `)` at
+            // all, so its codes are exactly the Motzkin paths of that width and
+            // the layer array is about half the `h0 = 1` one.
+            assert_eq!(
+                u128::from(code_count(w, 0)),
+                motzkin(w),
+                "cycle main states, width {w}"
+            );
+            assert_eq!(
+                u128::from(layer_space(w, 0, true)),
+                motzkin(w) + motzkin(w - 1),
+                "cycle total states, width {w}"
+            );
         }
     }
 

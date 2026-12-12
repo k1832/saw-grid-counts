@@ -580,10 +580,13 @@ mod tests {
     use crate::motzkin::{code_count, layer_space};
     use crate::state2::MAX_WIDTH as _MAX;
 
+    /// `h0 = 0` is the cycle problem's family (no terminal-linked fragment, so
+    /// the codes are plain Motzkin paths), `h0 = 1` the path problems',
+    /// `h0 = 2` the faithful epilogue's last row.
     #[test]
     fn rank_is_a_minimal_perfect_hash_to_width_16() {
         for width in 1..=16usize {
-            for h0 in 1..=2usize {
+            for h0 in 0..=2usize {
                 let t = HalfTables::new(width, h0);
                 assert_eq!(t.total(), code_count(width, h0), "width {width}, h0 {h0}");
                 let mut seen = vec![false; t.total() as usize];
@@ -607,7 +610,7 @@ mod tests {
     #[test]
     fn enumeration_equals_brute_force_to_width_10() {
         for width in 1..=10usize {
-            for h0 in 1..=2usize {
+            for h0 in 0..=2usize {
                 let t = HalfTables::new(width, h0);
                 let mut got = std::collections::BTreeSet::new();
                 t.for_each(|_, code| {
@@ -624,7 +627,7 @@ mod tests {
     #[test]
     fn indexer_covers_main_and_blocked_blocks() {
         for width in 2..=16usize {
-            for h0 in 1..=2usize {
+            for h0 in 0..=2usize {
                 let main = HalfTables::new(width, h0);
                 let elided = HalfTables::new(width - 1, h0);
                 for bp in [None, Some(0), Some(width / 2), Some(width - 1)] {
@@ -649,7 +652,7 @@ mod tests {
     #[test]
     fn rows_tile_the_rank_space() {
         for width in 2..=14usize {
-            for h0 in 1..=2usize {
+            for h0 in 0..=2usize {
                 let main = HalfTables::new(width, h0);
                 let elided = HalfTables::new(width - 1, h0);
                 for bp in [None, Some(0), Some(width / 2), Some(width - 1)] {

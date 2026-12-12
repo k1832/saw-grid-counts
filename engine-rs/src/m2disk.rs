@@ -110,11 +110,12 @@ use rayon::prelude::*;
 
 use crate::chunkidx::{ChunkTables, Layout};
 use crate::engine2::{
-    Epilogue, Layer, MAX_SUCC, Op2, Succ2, expand2_into, is_identity_layer, layer_plan,
+    Epilogue, Layer, MAX_SUCC, Op2, Problem, Succ2, deferred_target, expand2_into, initial_state,
+    is_identity_layer, layer_plan,
 };
 use crate::m2proto::{phase_cut, row_spans};
 use crate::manifest::{self, ManifestWriter};
-use crate::state2::{CLOSE, Compact};
+use crate::state2::Compact;
 use crate::weight::{Mp32, Mp61, Packed2, Weight};
 
 /// Bytes staged per positioned read or write.
@@ -1008,6 +1009,9 @@ fn flip_one_slot_bit<W: DiskWeight>(path: &Path, total_slots: u64, from: u64, ct
 pub struct RunConfig {
     /// `N`, the grid side in cells.
     pub n_cells: usize,
+    /// What the sweep counts. Recorded in the manifest, and the only thing that
+    /// changes the state family the files hold.
+    pub problem: Problem,
     /// Split column; `0` picks `n / 2`.
     pub split: usize,
     pub dir: PathBuf,
@@ -1064,6 +1068,7 @@ impl RunConfig {
     pub fn new(n_cells: usize, dir: impl Into<PathBuf>) -> Self {
         RunConfig {
             n_cells,
+            problem: Problem::Saw,
             split: 0,
             dir: dir.into(),
             ram_cap: 8 << 30,
@@ -1139,6 +1144,11 @@ struct Checkpoint {
     /// malformed one is a hard error rather than a silent downgrade.
     version: u32,
     tag: String,
+    /// What the run counts. Deliberately *not* a version bump: a checkpoint
+    /// written before this field existed reads as [`Problem::Saw`], which is
+    /// the only thing the engine could have been doing then, so a fleet run
+    /// interrupted under the older binary still resumes.
+    problem: Problem,
     n_cells: usize,
     split: usize,
     phases_done: usize,
@@ -1161,9 +1171,11 @@ impl Checkpoint {
     /// so the checkpoint survives power loss, not only a `SIGKILL`.
     fn write(&self, path: &Path) {
         let body = format!(
-            "version=2\ntag={}\nn_cells={}\nsplit={}\nphases_done={}\nchain={}\narray={}\n\
-             bytes_read={}\nbytes_written={}\ntransitions={}\nunledgered_writes={}\n",
+            "version=2\ntag={}\nproblem={}\nn_cells={}\nsplit={}\nphases_done={}\nchain={}\n\
+             array={}\nbytes_read={}\nbytes_written={}\ntransitions={}\n\
+             unledgered_writes={}\n",
             self.tag,
+            self.problem.tag(),
             self.n_cells,
             self.split,
             self.phases_done,
@@ -1212,9 +1224,16 @@ impl Checkpoint {
         } else {
             [0u8; 32]
         };
+        // Absent means `saw`; present but unrecognised is a malformed
+        // checkpoint, not a silent fallback.
+        let problem = match get("problem") {
+            None => Problem::Saw,
+            Some(t) => Problem::parse(&t)?,
+        };
         Some(Checkpoint {
             version,
             tag: get("tag")?,
+            problem,
             n_cells: get("n_cells")?.parse().ok()?,
             split: get("split")?.parse().ok()?,
             phases_done: get("phases_done")?.parse().ok()?,
@@ -1227,6 +1246,34 @@ impl Checkpoint {
                 .and_then(|v| v.parse().ok())
                 .unwrap_or(0),
         })
+    }
+}
+
+/// The problem a manifest's header records, for the `--resume` cross-check.
+///
+/// Only the header is read, and only through [`manifest::parse`] — the same
+/// strictness [`ManifestWriter::append_to`] applies a few lines later — so this
+/// adds no new way for a healthy interrupted run to be refused, and it fails
+/// with the same words. A header with no `problem=` predates the variants and
+/// can only have been `saw`.
+fn manifest_problem(path: &Path) -> Problem {
+    fn damaged(why: &str) -> ! {
+        panic!("refusing to resume onto a damaged manifest: {why}")
+    }
+    let text = std::fs::read_to_string(path).unwrap_or_else(|e| damaged(&e.to_string()));
+    let records = manifest::parse(&text).unwrap_or_else(|e| damaged(&e));
+    let head = records
+        .first()
+        .filter(|r| r.kind == "run")
+        .unwrap_or_else(|| damaged("it does not start with a run record"));
+    match head.get("problem") {
+        None => Problem::Saw,
+        Some(tag) => Problem::parse(tag).unwrap_or_else(|| {
+            panic!(
+                "manifest {} names an unknown problem {tag:?}",
+                path.display()
+            )
+        }),
     }
 }
 
@@ -1250,13 +1297,14 @@ fn chain_buckets(buckets: &[blake3::Hasher]) -> [u8; 32] {
 /// [`DiskWeight::tag_bytes`], so no weight type is needed here.
 pub fn array_file_digest(
     path: &Path,
+    problem: Problem,
     n_cells: usize,
     split: usize,
     slot_bytes: usize,
 ) -> Result<[u8; 32], String> {
     let n = n_cells + 1;
     let j = if split == 0 { n / 2 } else { split };
-    let tabs = ChunkTables::new(n, 1);
+    let tabs = ChunkTables::new(n, problem.h0());
     let lay = Layout::new(&tabs, j, None);
     let f = File::open(path).map_err(|e| format!("{}: {e}", path.display()))?;
     let len = f.metadata().map_err(|e| e.to_string())?.len();
@@ -1317,7 +1365,7 @@ pub fn run<W: DiskWeight>(cfg: &RunConfig, ctx: W::Ctx) -> RunOutcome<W> {
     );
     std::fs::create_dir_all(&cfg.dir).expect("run directory");
 
-    let tabs = ChunkTables::new(n, 1);
+    let tabs = ChunkTables::new(n, cfg.problem.h0());
     let layouts: Vec<Layout> = std::iter::once(Layout::new(&tabs, j, None))
         .chain((0..n).map(|p| Layout::new(&tabs, j, Some(p))))
         .collect();
@@ -1387,7 +1435,7 @@ pub fn run<W: DiskWeight>(cfg: &RunConfig, ctx: W::Ctx) -> RunOutcome<W> {
             .expect("io pool")
     });
 
-    let plan = layer_plan(n, Epilogue::Deferred);
+    let plan = layer_plan(n, cfg.problem, Epilogue::Deferred);
     let rows = row_spans(&plan, n);
     let tag = W::mode_tag(ctx);
 
@@ -1400,6 +1448,7 @@ pub fn run<W: DiskWeight>(cfg: &RunConfig, ctx: W::Ctx) -> RunOutcome<W> {
     let mut state = Checkpoint {
         version: 2,
         tag: tag.clone(),
+        problem: cfg.problem,
         n_cells: cfg.n_cells,
         split: j,
         phases_done: 0,
@@ -1419,6 +1468,29 @@ pub fn run<W: DiskWeight>(cfg: &RunConfig, ctx: W::Ctx) -> RunOutcome<W> {
         assert_eq!(got.tag, tag, "checkpoint arithmetic differs");
         assert_eq!(got.n_cells, cfg.n_cells, "checkpoint N differs");
         assert_eq!(got.split, j, "checkpoint split column differs");
+        // The problem decides which state family the two array files hold, so a
+        // resume under a different one would read them through the wrong index
+        // and finish with a confident wrong answer. Both durable records are
+        // checked, and both before a single array byte is read: the checkpoint,
+        // which is only the resume cursor, and the manifest, which is the run's
+        // own description of itself and the thing a verifier later reads.
+        assert_eq!(
+            got.problem,
+            cfg.problem,
+            "{} is a `{}` run; this one asks for --problem {}",
+            ckpt_path.display(),
+            got.problem.tag(),
+            cfg.problem.tag()
+        );
+        let recorded = manifest_problem(&manifest_path);
+        assert_eq!(
+            recorded,
+            cfg.problem,
+            "{} records a `{}` run; this one asks for --problem {}",
+            manifest_path.display(),
+            recorded.tag(),
+            cfg.problem.tag()
+        );
         let (path, lay) = if got.phases_done.is_multiple_of(2) {
             (&path0, lay_none)
         } else {
@@ -1485,11 +1557,10 @@ pub fn run<W: DiskWeight>(cfg: &RunConfig, ctx: W::Ctx) -> RunOutcome<W> {
             ],
         );
     } else {
-        // Seed: `s` at slot 0 as the single unmatched `)`, everything else free.
         let f0 = File::create(&path0).expect("create arr0");
         f0.set_len(lay_none.total * W::BYTES as u64)
             .expect("size arr0");
-        let seed = Compact::new(u64::from(CLOSE), false);
+        let seed = initial_state(cfg.problem);
         let (g, idx) = tabs.locate(seed.code);
         let off = lay_none.chunk_start((g as usize) & pmask_of(j), (g as usize) >> j) + idx;
         let mut one = vec![0u8; W::BYTES];
@@ -1532,6 +1603,7 @@ pub fn run<W: DiskWeight>(cfg: &RunConfig, ctx: W::Ctx) -> RunOutcome<W> {
             &[
                 ("n_cells", cfg.n_cells.to_string()),
                 ("n", n.to_string()),
+                ("problem", cfg.problem.tag().to_string()),
                 ("split", j.to_string()),
                 ("weight", tag.clone()),
                 ("slot_bytes", W::BYTES.to_string()),
@@ -2073,7 +2145,7 @@ pub fn run<W: DiskWeight>(cfg: &RunConfig, ctx: W::Ctx) -> RunOutcome<W> {
     }
 
     let answer = if state.phases_done == total_phases {
-        let target = Compact::new(u64::from(CLOSE) << (2 * (n - 1)), false);
+        let target = deferred_target(cfg.problem, n);
         Some(read_slot::<W>(&path0, lay_none, &tabs, j, target, ctx))
     } else {
         None
@@ -2167,7 +2239,7 @@ pub fn final_population<W: DiskWeight>(
 ) -> std::collections::BTreeMap<Compact, W> {
     let n = cfg.n_cells + 1;
     let j = if cfg.split == 0 { n / 2 } else { cfg.split };
-    let tabs = ChunkTables::new(n, 1);
+    let tabs = ChunkTables::new(n, cfg.problem.h0());
     let lay = Layout::new(&tabs, j, None);
     let f = File::open(cfg.dir.join("arr0.bin")).expect("open arr0");
     let mut out = std::collections::BTreeMap::new();

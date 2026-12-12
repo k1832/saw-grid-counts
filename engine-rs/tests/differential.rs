@@ -14,7 +14,7 @@ use rustc_hash::FxHashMap;
 use engine_rs::state::{D, State};
 use engine_rs::state2::Compact;
 use engine_rs::{
-    Epilogue, Op2, SweepConfig, TSlot, U256, Weight, layer_plan, project, state_space,
+    Epilogue, Op2, Problem, SweepConfig, TSlot, U256, Weight, layer_plan, project, state_space,
     sweep_with_hook, sweep2_with_hook,
 };
 
@@ -47,7 +47,7 @@ fn allowed_d(layer: &engine_rs::Layer, n: usize) -> Vec<usize> {
 
 fn m0a_layers(n_cells: usize) -> (Vec<LayerMap>, Vec<U256>, U256) {
     let n = n_cells + 1;
-    let plan = layer_plan(n, GATE);
+    let plan = layer_plan(n, Problem::Saw, GATE);
     let mut maps = Vec::new();
     let mut accs = Vec::new();
     let res = sweep_with_hook::<U256>(&SweepConfig::corner_to_corner(n_cells), |k, states, acc| {
@@ -86,7 +86,7 @@ fn assert_mid_row_invariant(st: &State, n: usize, layer: &engine_rs::Layer, k: u
 fn engine2_layers(n_cells: usize) -> (Vec<LayerMap>, Vec<U256>, U256) {
     let mut maps = Vec::new();
     let mut accs = Vec::new();
-    let res = sweep2_with_hook::<U256>(n_cells, GATE, |_, ix, weights, acc| {
+    let res = sweep2_with_hook::<U256>(n_cells, Problem::Saw, GATE, |_, ix, weights, acc| {
         let mut map = LayerMap::default();
         ix.for_each(|rank, st| {
             let w = weights[rank as usize];
@@ -102,7 +102,7 @@ fn engine2_layers(n_cells: usize) -> (Vec<LayerMap>, Vec<U256>, U256) {
 
 fn differential(n_cells: usize) {
     let n = n_cells + 1;
-    let plan = layer_plan(n, GATE);
+    let plan = layer_plan(n, Problem::Saw, GATE);
     let (m0, m0_acc, m0_total) = m0a_layers(n_cells);
     let (m1, m1_acc, m1_total) = engine2_layers(n_cells);
 
@@ -181,7 +181,7 @@ fn same_layer(a: &engine_rs::Layer, b: &engine_rs::Layer) -> bool {
 fn maps_up_to(n_cells: usize, mode: Epilogue, upto: usize) -> (Vec<LayerMap>, Vec<U256>) {
     let mut maps = Vec::new();
     let mut accs = Vec::new();
-    sweep2_with_hook::<U256>(n_cells, mode, |k, ix, weights, acc| {
+    sweep2_with_hook::<U256>(n_cells, Problem::Saw, mode, |k, ix, weights, acc| {
         if k > upto {
             return;
         }
@@ -202,8 +202,8 @@ fn maps_up_to(n_cells: usize, mode: Epilogue, upto: usize) -> (Vec<LayerMap>, Ve
 fn epilogues_agree_over_their_shared_layer_prefix() {
     for n_cells in 1..=9usize {
         let n = n_cells + 1;
-        let pf = layer_plan(n, Epilogue::Faithful);
-        let pd = layer_plan(n, Epilogue::Deferred);
+        let pf = layer_plan(n, Problem::Saw, Epilogue::Faithful);
+        let pd = layer_plan(n, Problem::Saw, Epilogue::Deferred);
         let k = (0..pf.len().min(pd.len()))
             .find(|&k| !same_layer(&pf[k], &pd[k]))
             .expect("the plans must diverge once the far terminal appears");
@@ -255,13 +255,13 @@ fn compact_live_states_are_bounded_by_the_closed_form() {
         let m0a = engine_rs::sweep::<U256>(&SweepConfig::corner_to_corner(n_cells))
             .stats
             .peak_states;
-        let compact = engine_rs::sweep2::<U256>(n_cells, Epilogue::Deferred)
+        let compact = engine_rs::sweep2::<U256>(n_cells, Problem::Saw, Epilogue::Deferred)
             .stats
             .peak_states;
         assert!(
-            (compact as u128) <= state_space(n_cells),
+            (compact as u128) <= state_space(Problem::Saw, n_cells),
             "N = {n_cells}: {compact} live states exceeds the closed form {}",
-            state_space(n_cells)
+            state_space(Problem::Saw, n_cells)
         );
         assert!(compact < m0a, "N = {n_cells}: {compact} !< {m0a}");
     }

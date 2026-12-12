@@ -31,6 +31,71 @@ use crate::rank::{HalfTables, Indexer};
 use crate::state2::{CLOSE, Compact, DOT, FarEnd, OPEN, far_end, sym, with_sym};
 use crate::weight::Weight;
 
+/// Which structure the sweep counts.
+///
+/// All three share this module's frontier machinery and differ in two rules of
+/// [`expand2_into`] plus the code family the plan runs in: the Hamiltonian
+/// problems leave no vertex at degree 0, and the cycle problem has no terminals
+/// at all, so its codes start at height 0.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Problem {
+    /// Corner-to-corner self-avoiding paths, OEIS A007764: `s` and `t` have
+    /// degree 1, every other vertex degree 0 or 2.
+    Saw,
+    /// Corner-to-corner Hamiltonian paths: [`Problem::Saw`] with degree 0
+    /// forbidden.
+    ///
+    /// Ground truth is the *even* half of OEIS A121788 (`lit/b121788.txt`,
+    /// indexed by cells per side). A121788 counts corner-to-corner paths of
+    /// **maximum** length, which are Hamiltonian only when the number of
+    /// vertices per side is odd, i.e. at even `N`; at odd `N` a Hamiltonian
+    /// corner-to-corner path cannot exist (both corners take the same colour of
+    /// the bipartition while the grid has an even number of vertices) and this
+    /// problem counts 0 where A121788 lists a larger number.
+    HamPath,
+    /// Hamiltonian cycles on the `n x n` vertex grid, OEIS A003763 at `n = 2k`:
+    /// every vertex has degree 2 and the whole grid is a single cycle. Zero for
+    /// an odd number of vertices per side, again by the bipartition.
+    HamCycle,
+}
+
+impl Problem {
+    /// Unmatched `)` the codes of this problem start with, i.e. the number of
+    /// terminal-linked fragments: one for `s` in the path problems, none in the
+    /// cycle problem, which has no terminals.
+    pub fn h0(self) -> usize {
+        match self {
+            Problem::Saw | Problem::HamPath => 1,
+            Problem::HamCycle => 0,
+        }
+    }
+
+    /// Whether a vertex may be left unvisited. False is what makes a problem
+    /// Hamiltonian, and it is the only thing the hot loop asks.
+    #[inline]
+    fn allows_degree_zero(self) -> bool {
+        matches!(self, Problem::Saw)
+    }
+
+    /// The command-line and manifest spelling.
+    pub fn tag(self) -> &'static str {
+        match self {
+            Problem::Saw => "saw",
+            Problem::HamPath => "hampath",
+            Problem::HamCycle => "hamcycle",
+        }
+    }
+
+    pub fn parse(s: &str) -> Option<Self> {
+        match s {
+            "saw" => Some(Problem::Saw),
+            "hampath" => Some(Problem::HamPath),
+            "hamcycle" => Some(Problem::HamCycle),
+            _ => None,
+        }
+    }
+}
+
 /// How the last row treats the far terminal `t = v(n-1, n-1)`.
 ///
 /// The two modes are genuinely different dynamic programs, not two encodings of
@@ -85,6 +150,7 @@ pub enum Op2 {
 #[derive(Clone, Copy, Debug)]
 pub struct Layer {
     pub op: Op2,
+    pub problem: Problem,
     pub bp_in: Option<usize>,
     pub bp_out: Option<usize>,
     pub h0_in: usize,
@@ -94,11 +160,15 @@ pub struct Layer {
 }
 
 /// The layer schedule for an `n x n` vertex grid (`n = N + 1` cells per side).
-pub fn layer_plan(n: usize, mode: Epilogue) -> Vec<Layer> {
+pub fn layer_plan(n: usize, problem: Problem, mode: Epilogue) -> Vec<Layer> {
     assert!(n >= 2, "grid needs at least 2 vertices per side");
+    assert!(
+        problem == Problem::Saw || mode == Epilogue::Deferred,
+        "{problem:?} is implemented for the deferred epilogue only"
+    );
     let mut plan = Vec::with_capacity(2 * n * n);
     let mut bp: Option<usize> = None;
-    let mut h0 = 1usize;
+    let mut h0 = problem.h0();
     let mut t = TSlot::Absent;
     for r in 0..n {
         let last_row = r + 1 == n;
@@ -113,6 +183,7 @@ pub fn layer_plan(n: usize, mode: Epilogue) -> Vec<Layer> {
                 };
                 plan.push(Layer {
                     op: Op2::Right { i: c },
+                    problem,
                     bp_in: bp,
                     bp_out,
                     h0_in: h0,
@@ -126,6 +197,7 @@ pub fn layer_plan(n: usize, mode: Epilogue) -> Vec<Layer> {
                 if mode == Epilogue::Faithful {
                     plan.push(Layer {
                         op: Op2::Leave { c },
+                        problem,
                         bp_in: bp,
                         bp_out: bp,
                         h0_in: h0,
@@ -135,7 +207,9 @@ pub fn layer_plan(n: usize, mode: Epilogue) -> Vec<Layer> {
                     });
                 }
             } else {
-                let reaches_t = r + 2 == n && c + 1 == n;
+                // The cycle problem has no terminals, so no down edge ever
+                // reaches one and `t` stays `Absent` for the whole sweep.
+                let reaches_t = r + 2 == n && c + 1 == n && problem != Problem::HamCycle;
                 let term = reaches_t && mode == Epilogue::Faithful;
                 let bp_out = if c + 1 < n { bp } else { None };
                 let h0_out = if term { 2 } else { h0 };
@@ -149,6 +223,7 @@ pub fn layer_plan(n: usize, mode: Epilogue) -> Vec<Layer> {
                 };
                 plan.push(Layer {
                     op: Op2::Down { c, term },
+                    problem,
                     bp_in: bp,
                     bp_out,
                     h0_in: h0,
@@ -165,11 +240,14 @@ pub fn layer_plan(n: usize, mode: Epilogue) -> Vec<Layer> {
     plan
 }
 
-/// Rank tables for every family the sweep visits: widths `n` and `n - 1`, start
-/// heights 1 and 2.
+/// Rank tables for every family the sweep visits: widths `n` and `n - 1`, at
+/// the problem's own start height and — under [`Epilogue::Faithful`] — at 2.
 pub struct Tables {
     pub n: usize,
-    one: (HalfTables, HalfTables),
+    /// The start height every layer of a [`Epilogue::Deferred`] plan runs at:
+    /// 1 for the path problems, 0 for the cycle problem.
+    h0: usize,
+    base: (HalfTables, HalfTables),
     two: Option<(HalfTables, HalfTables)>,
 }
 
@@ -177,22 +255,24 @@ impl Tables {
     /// Only [`Epilogue::Faithful`] ever reaches `h0 = 2`, and those tables are
     /// the same size as the `h0 = 1` pair, so building them unconditionally
     /// would double table memory and build time for nothing.
-    pub fn new(n: usize, mode: Epilogue) -> Self {
+    pub fn new(n: usize, problem: Problem, mode: Epilogue) -> Self {
+        let h0 = problem.h0();
         Tables {
             n,
-            one: (HalfTables::new(n, 1), HalfTables::new(n - 1, 1)),
+            h0,
+            base: (HalfTables::new(n, h0), HalfTables::new(n - 1, h0)),
             two: (mode == Epilogue::Faithful)
                 .then(|| (HalfTables::new(n, 2), HalfTables::new(n - 1, 2))),
         }
     }
 
     pub fn indexer(&self, h0: usize, bp: Option<usize>) -> Indexer<'_> {
-        let (main, elided) = match h0 {
-            1 => &self.one,
-            _ => self
-                .two
+        let (main, elided) = if h0 == self.h0 {
+            &self.base
+        } else {
+            self.two
                 .as_ref()
-                .expect("this epilogue never reaches two terminal-linked fragments"),
+                .expect("this epilogue never reaches two terminal-linked fragments")
         };
         Indexer::new(main, elided, bp)
     }
@@ -267,7 +347,23 @@ pub fn expand2_into(layer: &Layer, n: usize, st: Compact, out: &mut [Succ2; MAX_
             debug_assert!(layer.bp_in.is_none() || layer.bp_in == Some(i));
             // Skipping the edge leaves the frontier alone; slot j cannot be
             // interior yet, so the outgoing marker is clear.
-            push(Succ2::To(Compact::new(st.code, false)), &mut k, out);
+            //
+            // Just before its right edge, slot `i` reads: `.` and not blocked =
+            // degree 0, `(` or `)` = degree 1, `.` and blocked = degree 2. A
+            // Hamiltonian problem leaves no vertex at degree 0, and this edge is
+            // slot `i`'s last chance at a second one — the forced down edge
+            // below only fires when the slot holds a fragment end — so there the
+            // skip is dropped and the edge is compulsory.
+            //
+            // Written as a conditional *advance* rather than a conditional
+            // push: `saw` writes this successor either way, so keeping the store
+            // unconditional costs it a `setcc` instead of a branch. Measured at
+            // 0.7% of the in-RAM sweep at N = 18, against a `push` inside an
+            // `if` — small, but this is the single hottest line in the engine.
+            out[k] = Succ2::To(Compact::new(st.code, false));
+            k += usize::from(
+                layer.problem.allows_degree_zero() || st.blocked || sym(st.code, i) != DOT,
+            );
             if st.blocked {
                 return k; // slot i is interior: no third edge
             }
@@ -291,9 +387,28 @@ pub fn expand2_into(layer: &Layer, n: usize, st: Compact, out: &mut [Succ2; MAX_
                 }
             }
             if a == OPEN && b == CLOSE {
-                return k; // adjacent matched pair: would close a cycle
+                // An adjacent matched pair: this edge closes a cycle.
+                if layer.problem != Problem::HamCycle || !closes_the_sweep(layer, n) {
+                    return k;
+                }
+                // The single closure a Hamiltonian cycle makes, and it can only
+                // be here: `v(n-1, n-1)` is a corner, so both of its edges are
+                // in every Hamiltonian cycle, and the horizontal one is the last
+                // edge the plan visits. Allowing an earlier closure would count
+                // every 2-factor, not only the cycles that span the grid.
+                let code = with_sym(with_sym(st.code, i, DOT), j, DOT);
+                // `b` is `)`, so slot `j` is interior from here — though the
+                // closing layer carries no marker for it to be recorded in.
+                let blocked_out = layer.bp_out == Some(j);
+                push(Succ2::To(Compact::new(code, blocked_out)), &mut k, out);
+                return k;
             }
             let (fa, fb) = (far_end(st.code, n, i), far_end(st.code, n, j));
+            debug_assert!(
+                layer.problem != Problem::HamCycle
+                    || (fa != FarEnd::Terminal && fb != FarEnd::Terminal),
+                "the cycle problem has no terminal-linked fragments"
+            );
             let mut code = with_sym(with_sym(st.code, i, DOT), j, DOT);
             let blocked_out = layer.bp_out == Some(j) && b != DOT;
             match (fa, fb) {
@@ -322,6 +437,20 @@ pub fn expand2_into(layer: &Layer, n: usize, st: Compact, out: &mut [Succ2; MAX_
             let carry = layer.bp_out == layer.bp_in && st.blocked;
             match sym(st.code, c) {
                 DOT => {
+                    // The one layer where a Hamiltonian sweep can catch a vertex
+                    // leaving the frontier at degree 0. `bp_in == Some(c)` is a
+                    // row's last column, the only `Down` whose marker still
+                    // names slot `c` (`layer_plan` moves it to `c + 1` at every
+                    // right edge), so there `.` with the marker clear *is*
+                    // degree 0. At every other `Down` a `.` is degree 2: the
+                    // rule above forces the right edge at a degree-0 slot, and a
+                    // forced take always leaves that slot occupied — see
+                    // `tests::a_forced_take_never_leaves_its_slot_empty` — so
+                    // the down edge below it is forced in turn.
+                    if !layer.problem.allows_degree_zero() && !st.blocked && layer.bp_in == Some(c)
+                    {
+                        return k;
+                    }
                     let code = with_sym(st.code, c, if term { CLOSE } else { DOT });
                     push(Succ2::To(Compact::new(code, carry)), &mut k, out);
                 }
@@ -351,6 +480,17 @@ pub fn expand2_into(layer: &Layer, n: usize, st: Compact, out: &mut [Succ2; MAX_
     k
 }
 
+/// The last layer of a [`Epilogue::Deferred`] plan: the horizontal edge between
+/// the last two vertices of the last row.
+///
+/// [`layer_plan`] clears `bp_out` on exactly that layer — slot `n - 1` holds `t`
+/// for the whole of the last row, so the marker never lands there — which is
+/// how the plan names it without carrying an extra flag.
+#[inline]
+fn closes_the_sweep(layer: &Layer, n: usize) -> bool {
+    matches!(layer.op, Op2::Right { i } if i + 2 == n) && layer.bp_out.is_none()
+}
+
 /// True when a layer maps every state to itself, so a sweep may skip it.
 ///
 /// Under [`Epilogue::Deferred`] the forced down edge below slot `c` never
@@ -365,6 +505,12 @@ pub fn expand2_into(layer: &Layer, n: usize, st: Compact, out: &mut [Succ2; MAX_
 /// [`Epilogue::Faithful`]'s `term` down edge closes the far terminal and is not
 /// an identity either; the guard reads `term` rather than the epilogue so the
 /// distinction is made where it lives.
+///
+/// The Hamiltonian degree-0 kill does not disturb this: it fires only where
+/// `bp_in == Some(c)`, which is a row's last column, and there `bp_out` is
+/// `None` — so the layers it prunes are exactly the ones this already rejects.
+/// Checked in `tests::identity_layers_really_are_the_identity`, which runs over
+/// every problem.
 ///
 /// This is checked exhaustively rather than argued: see
 /// `tests::identity_layers_really_are_the_identity`.
@@ -838,25 +984,54 @@ fn run_layer_serial_inplace<W: Weight>(
     }
 }
 
+/// The state the sweep starts from.
+///
+/// The path problems put `s` at slot 0 as a degree-0 terminal, i.e. the single
+/// unmatched `)`; the cycle problem has no terminal, so it starts from the empty
+/// code — which the degree-0 rule immediately forces off the first right edge.
+pub fn initial_state(problem: Problem) -> Compact {
+    match problem {
+        Problem::HamCycle => Compact::new(0, false),
+        _ => Compact::new(u64::from(CLOSE), false),
+    }
+}
+
+/// The state whose weight is the answer under [`Epilogue::Deferred`].
+///
+/// For the path problems: "everything settled, the s-fragment's open end sitting
+/// on `t`". For the cycle problem: everything settled and nothing dangling,
+/// which — because [`expand2_into`] admits the closure on the sweep's last layer
+/// alone — can only be one cycle through every vertex.
+///
+/// Shared with the out-of-core engine so the two cannot drift.
+pub fn deferred_target(problem: Problem, n: usize) -> Compact {
+    match problem {
+        Problem::HamCycle => Compact::new(0, false),
+        _ => Compact::new(u64::from(CLOSE) << (2 * (n - 1)), false),
+    }
+}
+
 /// Runs the compact sweep, calling `hook(layer_index, indexer, weights, acc)`
 /// before every layer and once after the last one.
 pub fn sweep2_with_hook<W: Weight + Send + Sync>(
     n_cells: usize,
+    problem: Problem,
     mode: Epilogue,
     hook: impl FnMut(usize, &Indexer, &[W], &W),
 ) -> Sweep2Result<W> {
-    sweep2_core(n_cells, mode, None, W::Ctx::default(), hook)
+    sweep2_core(n_cells, problem, mode, None, W::Ctx::default(), hook)
 }
 
 /// [`sweep2_with_hook`] with the weight arithmetic's runtime parameters, e.g.
 /// the prime pair of a [`crate::weight::Packed2`] pass.
 pub fn sweep2_with_hook_ctx<W: Weight + Send + Sync>(
     n_cells: usize,
+    problem: Problem,
     mode: Epilogue,
     ctx: W::Ctx,
     hook: impl FnMut(usize, &Indexer, &[W], &W),
 ) -> Sweep2Result<W> {
-    sweep2_core(n_cells, mode, None, ctx, hook)
+    sweep2_core(n_cells, problem, mode, None, ctx, hook)
 }
 
 /// [`sweep2_with_hook`] over rayon, partitioned by the `g`-code of TR §4.4.
@@ -864,45 +1039,49 @@ pub fn sweep2_with_hook_ctx<W: Weight + Send + Sync>(
 /// The result is bit-identical to the serial sweep for every `cfg.threads`.
 pub fn sweep2_par_with_hook<W: Weight + Send + Sync>(
     n_cells: usize,
+    problem: Problem,
     mode: Epilogue,
     cfg: ParConfig,
     hook: impl FnMut(usize, &Indexer, &[W], &W),
 ) -> Sweep2Result<W> {
-    sweep2_core(n_cells, mode, Some(cfg), W::Ctx::default(), hook)
+    sweep2_core(n_cells, problem, mode, Some(cfg), W::Ctx::default(), hook)
 }
 
 /// [`sweep2_par_with_hook`] with the weight arithmetic's runtime parameters.
 pub fn sweep2_par_with_hook_ctx<W: Weight + Send + Sync>(
     n_cells: usize,
+    problem: Problem,
     mode: Epilogue,
     cfg: ParConfig,
     ctx: W::Ctx,
     hook: impl FnMut(usize, &Indexer, &[W], &W),
 ) -> Sweep2Result<W> {
-    sweep2_core(n_cells, mode, Some(cfg), ctx, hook)
+    sweep2_core(n_cells, problem, mode, Some(cfg), ctx, hook)
 }
 
 pub fn sweep2_par<W: Weight + Send + Sync>(
     n_cells: usize,
+    problem: Problem,
     mode: Epilogue,
     cfg: ParConfig,
 ) -> Sweep2Result<W> {
-    sweep2_par_with_hook(n_cells, mode, cfg, |_, _, _: &[W], _| {})
+    sweep2_par_with_hook(n_cells, problem, mode, cfg, |_, _, _: &[W], _| {})
 }
 
 /// [`sweep2_par`] with the weight arithmetic's runtime parameters.
 pub fn sweep2_par_ctx<W: Weight + Send + Sync>(
     n_cells: usize,
+    problem: Problem,
     mode: Epilogue,
     cfg: ParConfig,
     ctx: W::Ctx,
 ) -> Sweep2Result<W> {
-    sweep2_par_with_hook_ctx(n_cells, mode, cfg, ctx, |_, _, _: &[W], _| {})
+    sweep2_par_with_hook_ctx(n_cells, problem, mode, cfg, ctx, |_, _, _: &[W], _| {})
 }
 
 /// OEIS A007764 through the parallel compact engine.
 pub fn count_paths2_par<W: Weight + Send + Sync>(n_cells: usize, cfg: ParConfig) -> W {
-    sweep2_par::<W>(n_cells, Epilogue::Deferred, cfg).acc
+    sweep2_par::<W>(n_cells, Problem::Saw, Epilogue::Deferred, cfg).acc
 }
 
 /// [`count_paths2_par`] with the weight arithmetic's runtime parameters.
@@ -911,11 +1090,12 @@ pub fn count_paths2_par_ctx<W: Weight + Send + Sync>(
     cfg: ParConfig,
     ctx: W::Ctx,
 ) -> W {
-    sweep2_par_ctx::<W>(n_cells, Epilogue::Deferred, cfg, ctx).acc
+    sweep2_par_ctx::<W>(n_cells, Problem::Saw, Epilogue::Deferred, cfg, ctx).acc
 }
 
 fn sweep2_core<W: Weight + Send + Sync>(
     n_cells: usize,
+    problem: Problem,
     mode: Epilogue,
     cfg: Option<ParConfig>,
     ctx: W::Ctx,
@@ -930,8 +1110,8 @@ fn sweep2_core<W: Weight + Send + Sync>(
         };
     }
     let n = n_cells + 1;
-    let tables = Tables::new(n, mode);
-    let plan = layer_plan(n, mode);
+    let tables = Tables::new(n, problem, mode);
+    let plan = layer_plan(n, problem, mode);
 
     // The partition lives in the left half of the rank split, and the blocked
     // sub-space is one slot narrower, so `(n - 1) / 2` is the ceiling on both.
@@ -947,7 +1127,7 @@ fn sweep2_core<W: Weight + Send + Sync>(
     });
 
     let in_place = cfg.is_some_and(|c| c.in_place);
-    let start = tables.indexer(1, None);
+    let start = tables.indexer(problem.h0(), None);
     // In place the one array has to hold every family the plan visits, not just
     // the first: `bp` alternates between the main block and main-plus-blocked,
     // and `Epilogue::Faithful` widens the family again in the last row.
@@ -965,9 +1145,7 @@ fn sweep2_core<W: Weight + Send + Sync>(
         start.size() as usize
     };
     let mut cur: Vec<W> = vec![W::default(); arena];
-    // Initial frontier: `s` at slot 0 as a degree-0 terminal, i.e. the single
-    // unmatched `)`; every other slot free.
-    cur[start.rank(Compact::new(u64::from(CLOSE), false)) as usize] = W::one(ctx);
+    cur[start.rank(initial_state(problem)) as usize] = W::one(ctx);
 
     // One scratch per pool thread, reused across every group of every layer, so
     // the in-place hot path never allocates.
@@ -1074,37 +1252,39 @@ fn sweep2_core<W: Weight + Send + Sync>(
             .sum::<usize>();
 
     if mode == Epilogue::Deferred {
-        // The completed paths are the single state "everything settled, the
-        // s-fragment's open end sitting on t".
-        let target = Compact::new(u64::from(CLOSE) << (2 * (n - 1)), false);
-        acc = cur[ix_end.rank(target) as usize].clone();
+        acc = cur[ix_end.rank(deferred_target(problem, n)) as usize].clone();
     }
 
     Sweep2Result { acc, stats }
 }
 
-pub fn sweep2<W: Weight + Send + Sync>(n_cells: usize, mode: Epilogue) -> Sweep2Result<W> {
-    sweep2_with_hook(n_cells, mode, |_, _, _: &[W], _| {})
+pub fn sweep2<W: Weight + Send + Sync>(
+    n_cells: usize,
+    problem: Problem,
+    mode: Epilogue,
+) -> Sweep2Result<W> {
+    sweep2_with_hook(n_cells, problem, mode, |_, _, _: &[W], _| {})
 }
 
 /// [`sweep2`] with the weight arithmetic's runtime parameters.
 pub fn sweep2_ctx<W: Weight + Send + Sync>(
     n_cells: usize,
+    problem: Problem,
     mode: Epilogue,
     ctx: W::Ctx,
 ) -> Sweep2Result<W> {
-    sweep2_with_hook_ctx(n_cells, mode, ctx, |_, _, _: &[W], _| {})
+    sweep2_with_hook_ctx(n_cells, problem, mode, ctx, |_, _, _: &[W], _| {})
 }
 
 /// OEIS A007764 via the compact engine: corner-to-corner self-avoiding paths on
 /// an `N x N` grid of cells.
 pub fn count_paths2<W: Weight + Send + Sync>(n_cells: usize) -> W {
-    sweep2::<W>(n_cells, Epilogue::Deferred).acc
+    sweep2::<W>(n_cells, Problem::Saw, Epilogue::Deferred).acc
 }
 
 /// [`count_paths2`] with the weight arithmetic's runtime parameters.
 pub fn count_paths2_ctx<W: Weight + Send + Sync>(n_cells: usize, ctx: W::Ctx) -> W {
-    sweep2_ctx::<W>(n_cells, Epilogue::Deferred, ctx).acc
+    sweep2_ctx::<W>(n_cells, Problem::Saw, Epilogue::Deferred, ctx).acc
 }
 
 /// Slots each `g`-code group reads, for every distinct partition shape the plan
@@ -1119,13 +1299,18 @@ pub fn count_paths2_ctx<W: Weight + Send + Sync>(n_cells: usize, ctx: W::Ctx) ->
 ///
 /// The shape is `(h0, bp, key slots)`, of which the plan has only a few dozen,
 /// so this walks the row table once per shape rather than once per layer.
-pub fn group_input_sizes(n_cells: usize, mode: Epilogue, cfg: ParConfig) -> Vec<(usize, Vec<u64>)> {
+pub fn group_input_sizes(
+    n_cells: usize,
+    problem: Problem,
+    mode: Epilogue,
+    cfg: ParConfig,
+) -> Vec<(usize, Vec<u64>)> {
     if n_cells == 0 {
         return Vec::new();
     }
     let n = n_cells + 1;
-    let tables = Tables::new(n, mode);
-    let plan = layer_plan(n, mode);
+    let tables = Tables::new(n, problem, mode);
+    let plan = layer_plan(n, problem, mode);
     let keff = cfg.prefix_bits.min((n - 1) / 2);
 
     let mut seen: Vec<(usize, Option<usize>, Vec<usize>)> = Vec::new();
@@ -1151,59 +1336,182 @@ pub fn group_input_sizes(n_cells: usize, mode: Epilogue, cfg: ParConfig) -> Vec<
     out
 }
 
-/// Closed-form size of the count array for `n_cells`: `M_{n+1} - M_{n-1}` with
-/// `n = n_cells + 1` (TR eq. 4). [`Epilogue::Deferred`] attains it exactly.
-pub fn state_space(n_cells: usize) -> u128 {
+/// Closed-form size of the count array for `n_cells`, with `n = n_cells + 1`.
+/// [`Epilogue::Deferred`] attains it exactly.
+///
+/// The path problems run in the `h0 = 1` family, whose main block is
+/// `M_{n+1} - M_n` and whose blocked block is `M_n - M_{n-1}` (TR eq. 4). The
+/// cycle problem runs in `h0 = 0`, where the two blocks are the plain Motzkin
+/// numbers `M_n` and `M_{n-1}` — about half the size at the same width, which is
+/// why a cycle record reaches one grid row further for the same memory.
+pub fn state_space(problem: Problem, n_cells: usize) -> u128 {
     let n = n_cells + 1;
-    motzkin::motzkin(n + 1) - motzkin::motzkin(n - 1)
+    match problem {
+        Problem::Saw | Problem::HamPath => motzkin::motzkin(n + 1) - motzkin::motzkin(n - 1),
+        Problem::HamCycle => motzkin::motzkin(n) + motzkin::motzkin(n - 1),
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::state2::sym;
+
+    /// The three problems, each with every epilogue it supports.
+    const PLANS: [(Problem, Epilogue); 4] = [
+        (Problem::Saw, Epilogue::Faithful),
+        (Problem::Saw, Epilogue::Deferred),
+        (Problem::HamPath, Epilogue::Deferred),
+        (Problem::HamCycle, Epilogue::Deferred),
+    ];
 
     #[test]
     fn plan_families_chain_up() {
         for n in 2..=8usize {
-            for mode in [Epilogue::Faithful, Epilogue::Deferred] {
-                let plan = layer_plan(n, mode);
+            for (problem, mode) in PLANS {
+                let plan = layer_plan(n, problem, mode);
                 for w in plan.windows(2) {
                     assert_eq!(w[0].bp_out, w[1].bp_in, "bp chain, n = {n}, {mode:?}");
                     assert_eq!(w[0].h0_out, w[1].h0_in, "h0 chain, n = {n}, {mode:?}");
                     assert_eq!(w[0].t_out, w[1].t_in, "t chain, n = {n}, {mode:?}");
                 }
                 assert_eq!(plan[0].bp_in, None);
-                assert_eq!(plan[0].h0_in, 1);
+                assert_eq!(plan[0].h0_in, problem.h0());
                 assert_eq!(plan.last().expect("layers").bp_out, None);
+                assert!(plan.iter().all(|l| l.problem == problem));
             }
             // Faithful: n-1 rights plus one down or leave per column, per row.
-            assert_eq!(layer_plan(n, Epilogue::Faithful).len(), n * (n - 1) + n * n);
-            // Deferred drops the last row's `Leave` layers.
-            assert_eq!(layer_plan(n, Epilogue::Deferred).len(), 2 * n * (n - 1));
             assert_eq!(
-                layer_plan(n, Epilogue::Faithful)
+                layer_plan(n, Problem::Saw, Epilogue::Faithful).len(),
+                n * (n - 1) + n * n
+            );
+            // Deferred drops the last row's `Leave` layers.
+            assert_eq!(
+                layer_plan(n, Problem::Saw, Epilogue::Deferred).len(),
+                2 * n * (n - 1)
+            );
+            assert_eq!(
+                layer_plan(n, Problem::Saw, Epilogue::Faithful)
                     .last()
                     .expect("layers")
                     .h0_out,
                 2
             );
             assert!(
-                layer_plan(n, Epilogue::Deferred)
+                layer_plan(n, Problem::Saw, Epilogue::Deferred)
                     .iter()
                     .all(|l| l.h0_in == 1 && l.h0_out == 1)
             );
         }
     }
 
+    /// The cycle problem has no terminals anywhere in its plan, and exactly one
+    /// layer — the last — may close a cycle.
+    #[test]
+    fn the_cycle_plan_carries_no_terminal() {
+        for n in 2..=9usize {
+            let plan = layer_plan(n, Problem::HamCycle, Epilogue::Deferred);
+            assert_eq!(plan.len(), 2 * n * (n - 1));
+            assert!(plan.iter().all(|l| l.h0_in == 0 && l.h0_out == 0), "n {n}");
+            assert!(
+                plan.iter()
+                    .all(|l| l.t_in == TSlot::Absent && l.t_out == TSlot::Absent),
+                "n {n}"
+            );
+            assert!(
+                !plan
+                    .iter()
+                    .any(|l| matches!(l.op, Op2::Down { term: true, .. })),
+                "n {n}"
+            );
+            assert_eq!(
+                plan.iter().filter(|l| closes_the_sweep(l, n)).count(),
+                1,
+                "n {n}"
+            );
+            assert!(closes_the_sweep(plan.last().expect("layers"), n), "n {n}");
+        }
+    }
+
+    /// The blocked marker names a `Down` layer's own column only at a row's last
+    /// one — which is what makes the Hamiltonian degree-0 kill a single-layer
+    /// rule rather than one the whole plan has to carry.
+    #[test]
+    fn a_down_layer_names_its_own_column_only_at_the_row_end() {
+        for n in 2..=9usize {
+            for (problem, mode) in PLANS {
+                for l in layer_plan(n, problem, mode) {
+                    let Op2::Down { c, .. } = l.op else { continue };
+                    assert_eq!(
+                        l.bp_in == Some(c),
+                        c + 1 == n,
+                        "n {n}, {problem:?}/{mode:?}, Down {c}"
+                    );
+                    if c + 1 == n {
+                        assert_eq!(l.bp_out, None, "n {n}, Down {c} keeps a marker");
+                    }
+                }
+            }
+        }
+    }
+
+    /// The other half of the Hamiltonian degree-0 argument: a forced right edge
+    /// always leaves its own slot occupied, so the forced down edge below fires
+    /// and the vertex reaches degree 2. Without this, a `.` at an ordinary
+    /// `Down` layer could still be a degree-0 vertex and the kill at
+    /// `Down{n-1}` would not be enough.
+    #[test]
+    fn a_forced_take_never_leaves_its_slot_empty() {
+        for n in 3..=8usize {
+            for problem in [Problem::HamPath, Problem::HamCycle] {
+                let tables = Tables::new(n, problem, Epilogue::Deferred);
+                for layer in layer_plan(n, problem, Epilogue::Deferred) {
+                    let Op2::Right { i } = layer.op else { continue };
+                    let ix = tables.indexer(layer.h0_in, layer.bp_in);
+                    let mut buf = Vec::new();
+                    ix.for_each(|_, st| {
+                        if st.blocked || sym(st.code, i) != DOT {
+                            return;
+                        }
+                        expand2(&layer, n, st, &mut buf);
+                        for succ in &buf {
+                            match succ {
+                                Succ2::To(ns) => assert_ne!(
+                                    sym(ns.code, i),
+                                    DOT,
+                                    "n {n}, {problem:?}, {:?} left slot {i} empty",
+                                    layer.op
+                                ),
+                                Succ2::Complete => {
+                                    panic!("n {n}, {problem:?}: a degree-0 slot completed a path")
+                                }
+                            }
+                        }
+                    });
+                }
+            }
+        }
+    }
+
     #[test]
     fn deferred_array_matches_the_closed_form() {
-        for n_cells in 1..=10usize {
-            let res = sweep2::<crate::weight::Mp61>(n_cells, Epilogue::Deferred);
-            assert_eq!(
-                res.stats.peak_slots as u128,
-                state_space(n_cells),
-                "array size at N = {n_cells}"
-            );
+        for problem in [Problem::Saw, Problem::HamPath, Problem::HamCycle] {
+            for n_cells in 1..=10usize {
+                let res = sweep2::<crate::weight::Mp61>(n_cells, problem, Epilogue::Deferred);
+                assert_eq!(
+                    res.stats.peak_slots as u128,
+                    state_space(problem, n_cells),
+                    "{problem:?} array size at N = {n_cells}"
+                );
+                // The Motzkin closed form against the transfer-matrix count of
+                // the same family, which is the check that would catch an `h0`
+                // mix-up between the two problems.
+                assert_eq!(
+                    state_space(problem, n_cells) as u64,
+                    motzkin::layer_space(n_cells + 1, problem.h0(), true),
+                    "{problem:?} closed form at N = {n_cells}"
+                );
+            }
         }
     }
 
@@ -1212,15 +1520,18 @@ mod tests {
     #[test]
     fn faithful_array_exceeds_the_closed_form_from_n8() {
         for n_cells in 8..=10usize {
-            let res = sweep2::<crate::weight::Mp61>(n_cells, Epilogue::Faithful);
+            let res = sweep2::<crate::weight::Mp61>(n_cells, Problem::Saw, Epilogue::Faithful);
             assert!(
-                res.stats.peak_slots as u128 > state_space(n_cells),
+                res.stats.peak_slots as u128 > state_space(Problem::Saw, n_cells),
                 "N = {n_cells}"
             );
         }
         for n_cells in 1..=6usize {
-            let res = sweep2::<crate::weight::Mp61>(n_cells, Epilogue::Faithful);
-            assert_eq!(res.stats.peak_slots as u128, state_space(n_cells));
+            let res = sweep2::<crate::weight::Mp61>(n_cells, Problem::Saw, Epilogue::Faithful);
+            assert_eq!(
+                res.stats.peak_slots as u128,
+                state_space(Problem::Saw, n_cells)
+            );
         }
     }
 
@@ -1231,18 +1542,12 @@ mod tests {
     /// name to a layer that does something, that engine drops work silently.
     #[test]
     fn identity_layers_really_are_the_identity() {
-        use crate::rank::{HalfTables, Indexer};
         for n in 3..=9usize {
-            for mode in [Epilogue::Faithful, Epilogue::Deferred] {
-                let (m1, e1) = (HalfTables::new(n, 1), HalfTables::new(n - 1, 1));
-                let (m2, e2) = (HalfTables::new(n, 2), HalfTables::new(n - 1, 2));
+            for (problem, mode) in PLANS {
+                let tables = Tables::new(n, problem, mode);
                 let mut identities = 0usize;
-                for layer in layer_plan(n, mode) {
-                    let ix = if layer.h0_in == 1 {
-                        Indexer::new(&m1, &e1, layer.bp_in)
-                    } else {
-                        Indexer::new(&m2, &e2, layer.bp_in)
-                    };
+                for layer in layer_plan(n, problem, mode) {
+                    let ix = tables.indexer(layer.h0_in, layer.bp_in);
                     let mut buf = Vec::new();
                     let mut moved = false;
                     ix.for_each(|_, st| {
@@ -1252,19 +1557,23 @@ mod tests {
                         }
                     });
                     if is_identity_layer(&layer) {
-                        assert!(!moved, "n {n}, {mode:?}, {:?} is not an identity", layer.op);
+                        assert!(
+                            !moved,
+                            "n {n}, {problem:?}/{mode:?}, {:?} is not an identity",
+                            layer.op
+                        );
                         identities += 1;
                     } else {
                         assert!(
                             moved,
-                            "n {n}, {mode:?}, {:?} is an unflagged identity",
+                            "n {n}, {problem:?}/{mode:?}, {:?} is an unflagged identity",
                             layer.op
                         );
                     }
                 }
                 if mode == Epilogue::Deferred {
                     // Every row but the last contributes Down(0) .. Down(n-2).
-                    assert_eq!(identities, (n - 1) * (n - 1), "n {n}");
+                    assert_eq!(identities, (n - 1) * (n - 1), "n {n}, {problem:?}");
                 }
             }
         }
@@ -1273,9 +1582,25 @@ mod tests {
     #[test]
     fn both_epilogues_agree() {
         for n_cells in 1..=11usize {
-            let a = sweep2::<crate::weight::Mp61>(n_cells, Epilogue::Faithful).acc;
-            let b = sweep2::<crate::weight::Mp61>(n_cells, Epilogue::Deferred).acc;
+            let a = sweep2::<crate::weight::Mp61>(n_cells, Problem::Saw, Epilogue::Faithful).acc;
+            let b = sweep2::<crate::weight::Mp61>(n_cells, Problem::Saw, Epilogue::Deferred).acc;
             assert_eq!(a, b, "N = {n_cells}");
         }
+    }
+
+    /// The Hamiltonian problems are only implemented for the deferred epilogue,
+    /// and the plan says so rather than quietly building a plan that is wrong.
+    #[test]
+    #[should_panic(expected = "deferred epilogue only")]
+    fn the_faithful_epilogue_refuses_the_hamiltonian_problems() {
+        layer_plan(6, Problem::HamCycle, Epilogue::Faithful);
+    }
+
+    #[test]
+    fn problem_tags_round_trip() {
+        for problem in [Problem::Saw, Problem::HamPath, Problem::HamCycle] {
+            assert_eq!(Problem::parse(problem.tag()), Some(problem));
+        }
+        assert_eq!(Problem::parse("hamiltonian"), None);
     }
 }

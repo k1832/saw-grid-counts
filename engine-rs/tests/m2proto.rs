@@ -25,8 +25,8 @@ use std::collections::BTreeMap;
 use engine_rs::m2proto::{keys, run_split_with_hook, unit_sizes};
 use engine_rs::state2::{CLOSE, Compact, DOT, OPEN, elide, sym, with_sym};
 use engine_rs::{
-    Epilogue, HalfTables, Indexer, Layer, Mp61, Op2, Store, Succ2, U256, Unit, Weight, expand2,
-    layer_plan, phase_cut, prefix_key, row_spans, suffix_key, sweep2_with_hook_ctx,
+    Epilogue, HalfTables, Indexer, Layer, Mp61, Op2, Problem, Store, Succ2, U256, Unit, Weight,
+    expand2, layer_plan, phase_cut, prefix_key, row_spans, suffix_key, sweep2_with_hook_ctx,
 };
 
 /// `a(1)` .. `a(11)`, the range the schedule gate covers.
@@ -68,14 +68,20 @@ fn reference<W: Weight + Send + Sync>(
     ctx: W::Ctx,
 ) -> (Vec<BTreeMap<Compact, W>>, W, u64) {
     let n = n_cells + 1;
-    let plan = layer_plan(n, Epilogue::Deferred);
+    let plan = layer_plan(n, Problem::Saw, Epilogue::Deferred);
     let ends: Vec<usize> = row_spans(&plan, n).iter().map(|r| r.end).collect();
     let mut rows: Vec<BTreeMap<Compact, W>> = Vec::new();
-    let res = sweep2_with_hook_ctx::<W>(n_cells, Epilogue::Deferred, ctx, |k, ix, w, _| {
-        if ends.contains(&k) {
-            rows.push(population(ix, w));
-        }
-    });
+    let res = sweep2_with_hook_ctx::<W>(
+        n_cells,
+        Problem::Saw,
+        Epilogue::Deferred,
+        ctx,
+        |k, ix, w, _| {
+            if ends.contains(&k) {
+                rows.push(population(ix, w));
+            }
+        },
+    );
     assert_eq!(rows.len(), n, "one snapshot per grid row");
     (rows, res.acc, res.stats.transitions)
 }
@@ -186,7 +192,7 @@ fn code_of(s: &str) -> u64 {
 /// A row opens with the marker clear, so at `j = 1` the straddler is the row's
 /// first layer and carries `bp_in = None`.
 fn straddle_layer(n: usize, j: usize) -> Layer {
-    let plan = layer_plan(n, Epilogue::Deferred);
+    let plan = layer_plan(n, Problem::Saw, Epilogue::Deferred);
     let want = Op2::Right { i: j - 1 };
     plan.iter()
         .find(|l| l.op == want && l.bp_in == Some(j - 1))
@@ -338,7 +344,7 @@ fn every_layer_respects_its_phase_closure() {
     for n in 4..=9usize {
         let main = HalfTables::new(n, 1);
         let elided = HalfTables::new(n - 1, 1);
-        let plan = layer_plan(n, Epilogue::Deferred);
+        let plan = layer_plan(n, Problem::Saw, Epilogue::Deferred);
         let rows = row_spans(&plan, n);
         for j in 1..n {
             for (r, span) in rows.iter().enumerate() {

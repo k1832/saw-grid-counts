@@ -37,6 +37,7 @@
 //! make two arithmetically equivalent runs disagree. Timings are
 //! nondeterministic for the obvious reason.
 
+use crate::engine2::Problem;
 use std::fmt::Write as _;
 use std::fs::{File, OpenOptions};
 use std::io::Write as _;
@@ -365,6 +366,10 @@ pub fn parse(text: &str) -> Result<Vec<Record>, String> {
 #[derive(Clone, Debug)]
 pub struct Summary {
     pub n_cells: usize,
+    /// What the run counted. Manifests written before the problem variants
+    /// existed carry no `problem=` line and are read as [`Problem::Saw`], which
+    /// is the only thing the engine could have been doing then.
+    pub problem: Problem,
     pub split: usize,
     pub weight: String,
     pub slot_bytes: usize,
@@ -424,8 +429,15 @@ pub fn verify(records: &[Record]) -> Result<Summary, String> {
         .filter(|r| r.kind == "run")
         .ok_or("manifest does not start with a run record")?;
 
+    let problem = match head.get("problem") {
+        None => Problem::Saw,
+        Some(tag) => {
+            Problem::parse(tag).ok_or_else(|| format!("run record: unknown problem {tag:?}"))?
+        }
+    };
     let mut sum = Summary {
         n_cells: head.num("n_cells")? as usize,
+        problem,
         split: head.num("split")? as usize,
         weight: head.need("weight")?.to_string(),
         slot_bytes: head.num("slot_bytes")? as usize,

@@ -2384,3 +2384,47 @@ bandwidth ceiling, not further from it.
   20-thread ceiling is L3 capacity, memory-controller queueing or something
   else — and section A's claim that the misses are mostly hits is exactly the
   kind of statement that deserves a counter.
+
+# Problem variants: Hamiltonian paths and cycles
+
+`bench2` and `m2run` take `--problem saw|hampath|hamcycle` (default `saw`),
+selecting the transition rule the sweep enforces rather than a new engine:
+
+- **`saw`** — OEIS A007764, unchanged: `N` cells per side, corners `s`/`t` at
+  degree 1, everything else degree 0 or 2.
+- **`hampath`** — the same corner-to-corner walk with degree 0 forbidden.
+  Ground truth is `lit/b121788.txt`, but only at *even* `N`: A121788 counts
+  corner-to-corner paths of maximum length, which are Hamiltonian only when
+  the vertex count per side is odd, i.e. `N` even. The two corners share a
+  bipartition colour at every `N` — what parity changes is the vertex count:
+  odd `N` gives an even one, so a path through all of them would have to end
+  on the *other* colour, and the longest corner-to-corner path therefore
+  misses a vertex. `hampath` correctly returns 0 there, where A121788 lists a
+  larger, non-Hamiltonian count. `A001184(n) = A121788(2n)` is the
+  Hamiltonian subsequence directly.
+- **`hamcycle`** — Hamiltonian cycles on the `n x n` vertex grid, OEIS
+  A003763, ground truth `lit/b003763.txt`. A003763's entry `k` is a `2k x 2k`
+  vertex grid, i.e. `N = 2k - 1` cells; zero at even `N`, where the side is
+  odd and so is the vertex count, leaving the two colour classes unequal and
+  no cycle able to alternate all the way round.
+
+Both Hamiltonian variants require `Epilogue::Deferred` (`layer_plan` asserts
+it); `Faithful` remains `saw`-only.
+
+State-space closed forms (`state_space`, Motzkin numbers `M`, `n = N + 1`
+vertices per side): paths (`saw`/`hampath`) use `M_{n+1} - M_{n-1}` as before;
+cycles use `M_n + M_{n-1}` — the `h0 = 0` family plus the blocked block,
+since a cycle has no terminal-linked fragments.
+
+The cycle closure (`( )` -> done) is admitted only on the sweep's last layer:
+`v(n-1, n-1)` is a corner, so both its edges belong to every Hamiltonian
+cycle, and its horizontal edge is the last one the plan visits. Allowing an
+earlier closure would count every 2-factor, not only the spanning cycles.
+
+The manifest carries a `problem=` line, and so does the checkpoint; both
+absent are read as `Problem::Saw`, so old artifacts still verify and a run
+interrupted under the older binary still resumes. A `--resume` whose
+`--problem` disagrees with either record aborts before an array byte is read.
+The `saw` path itself is untouched: `regate --long` reproduces the
+pre-existing shakedown run hash and residues exactly, at a cost within the 3%
+budget (measured -2 to -3% depending on mode).

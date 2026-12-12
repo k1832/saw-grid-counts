@@ -1,0 +1,31 @@
+run directory    /mnt/scratch/a26-p0
+N                25 cells (OEIS a(26))
+split column     10
+arithmetic       packed2:2147483647:2147483629
+code             engine-rs-0.1.0 git=05899e8e71f17edf304cb1d759d7cce8a5c2ca62
+audits           rate 0.015625, seed 6840123409045651507, 406 of 26624 units recomputed
+resumes          1
+manifest mac     78c881cfa1f9010e6dc0e26a155a171c79c8484fc1be2cc608c69b4ee6c1006d
+
+--------------------------------------------------------------------------
+[ok] manifest mac chain           55 records, every line's mac verified
+[ok] run hash chain               52 phases chain to 94043cf44b9086d26c1eb2eadaba4f7d5ae6fdbb08c4b87a1d36ed6b5924ab9f
+[??] code version                 the binary changed mid-run: 2 distinct code= values (engine-rs-0.1.0 git=05899e8e71f17edf304cb1d759d7cce8a5c2ca62 -> engine-rs-0.1.0 git=67583073da7eafd63b83db68c805305ac39c7216)
+[ok] run finished                 52 of 52 phases, final record present
+[ok] no fault injected            the run declares no deliberate corruption
+[ok] read-back digests            each phase re-derived the digest of the array it read
+[ok] audit coverage               406 of 26624 units recomputed and compared (1.52% at rate 0.015625)
+[ok] audit sample                 every one of 52 phase records matches the sample redrawn from (seed 6840123409045651507, phase, units)
+[ok] array geometry               47337954326 + 63964370301 slots recomputed from (N = 25, split 10)
+[ok] ledger total                 23150883522416 B written; closed form 26 * (47337954326 + 63964370301) * 8 = 23150883522416 B
+[ok] ledger per phase             every phase wrote its family exactly once (511714962408 B on A, 378703634608 B on B)
+[ok] final array digest           skipped: the run did not keep its arrays (--keep)
+[ok] residues (RNS)               skipped: 2 residue(s) in /mnt/scratch/a26-p0/residues.txt — a redundant check needs at least 3, i.e. every pass of this N concatenated (--residues)
+[ok] residue binding              2 lane(s) of packed2:2147483647:2147483629: the residue file agrees with the residue= the manifest's final record commits to
+--------------------------------------------------------------------------
+14 checks, 0 failed, 1 warned, 0.30 s
+VERDICT: consistent, BUT NOT FULLY COVERED. The record matches the artifacts
+         on disk, and a mechanism that should have covered it did not run:
+           - code version: the binary changed mid-run: 2 distinct code= values (engine-rs-0.1.0 git=05899e8e71f17edf304cb1d759d7cce8a5c2ca62 -> engine-rs-0.1.0 git=67583073da7eafd63b83db68c805305ac39c7216)
+         This is a hardware-fault integrity check, not a certificate: it
+         binds arrays, not correctness, and a prover who wanted to lie could.

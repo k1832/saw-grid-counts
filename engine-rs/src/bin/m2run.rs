@@ -13,6 +13,10 @@
 //!                      snapshots on top, so budget `2.5 x` this for an
 //!                      audited run, `2 x` with `--no-overlap`.
 //!   `--threads T`      rayon workers; `0` means one per core
+//!   `--problem P`      `saw` (default, OEIS A007764), `hampath`
+//!                      (corner-to-corner Hamiltonian paths, OEIS A121788 at
+//!                      even `N`) or `hamcycle` (Hamiltonian cycles on the
+//!                      `(N+1)x(N+1)` vertex grid, OEIS A003763 at odd `N`)
 //!   `--weight MODE`    `mp32` (default, 4 B/slot), `packed2` or `mp61`
 //!   `--prime-index I`  `mp32`: entry `I` of `weight::prime_schedule`
 //!   `--pass I`         `packed2`: lane primes `2I` and `2I + 1`
@@ -44,8 +48,8 @@
 //! `setsid nohup cargo run --release --bin m2run -- ... > log 2>&1 &`.
 
 use engine_rs::{
-    DiskWeight, Fault, Mp32, Mp61, Packed2, Prime32, PrimePair, RunConfig, RunOutcome, m2disk,
-    state_space,
+    DiskWeight, Fault, Mp32, Mp61, Packed2, Prime32, PrimePair, Problem, RunConfig, RunOutcome,
+    m2disk, state_space,
 };
 
 /// Peak resident set size in KiB, from `/proc/self/status`.
@@ -82,11 +86,12 @@ fn hms(secs: f64) -> String {
 
 fn report<W: DiskWeight>(cfg: &RunConfig, out: &RunOutcome<W>, answer: String, chain: String) {
     let n = cfg.n_cells + 1;
-    let slots = state_space(cfg.n_cells);
+    let slots = state_space(cfg.problem, cfg.n_cells);
     // Row-by-row, a phase reads one family and writes the other, so the round
     // trip costs both families twice per row. The brief's estimate counted the
     // main array only; the gap is the blocked block.
     let brief = 2.0 * n as f64 * slots as f64 * W::BYTES as f64;
+    println!("problem          {}", cfg.problem.tag());
     println!("N                {}", cfg.n_cells);
     println!("split column     {}", out.split);
     println!(
@@ -184,14 +189,49 @@ fn report<W: DiskWeight>(cfg: &RunConfig, out: &RunOutcome<W>, answer: String, c
             .map(|b| format!("{b:02x}"))
             .collect::<String>()
     );
-    // OEIS A007764 is indexed by VERTICES per side, the engine by CELLS, so the
-    // term this run produces is a(N + 1). Printing the engine's own `N` here
-    // would invert the index on the one line a record claim gets quoted from.
-    println!(
-        "OEIS a({})       {answer}   [N = {} cells, mod the run's prime(s)]",
-        cfg.n_cells + 1,
-        cfg.n_cells
-    );
+    // Each sequence carries its own indexing trap, and this is the one line a
+    // record claim gets quoted from, so each gets its own statement rather than
+    // one shared format string.
+    match cfg.problem {
+        // A007764 is indexed by VERTICES per side, the engine by CELLS, so the
+        // term this run produces is a(N + 1).
+        Problem::Saw => println!(
+            "OEIS a({})       {answer}   [N = {} cells, mod the run's prime(s)]",
+            cfg.n_cells + 1,
+            cfg.n_cells
+        ),
+        // A121788 is indexed by cells, and counts *longest* corner-to-corner
+        // paths: those are Hamiltonian only when the vertex count per side is
+        // odd, so this run reproduces it at even N and is 0 at odd N.
+        Problem::HamPath => println!(
+            "A121788({})      {answer}   [N = {} cells, corner-to-corner Hamiltonian \
+             paths on {n}x{n} vertices{}, mod the run's prime(s)]",
+            cfg.n_cells,
+            cfg.n_cells,
+            if cfg.n_cells.is_multiple_of(2) {
+                ""
+            } else {
+                "; 0 by parity, and A121788 lists a longer non-Hamiltonian path count here"
+            }
+        ),
+        // A003763 is indexed by half the vertices per side, so it has a term
+        // only at odd N; at even N the grid has an odd side and the count is 0.
+        Problem::HamCycle => println!(
+            "A003763({})      {answer}   [N = {} cells, Hamiltonian cycles on \
+             {n}x{n} vertices{}, mod the run's prime(s)]",
+            if cfg.n_cells.is_multiple_of(2) {
+                "-".to_string()
+            } else {
+                cfg.n_cells.div_ceil(2).to_string()
+            },
+            cfg.n_cells,
+            if cfg.n_cells.is_multiple_of(2) {
+                "; 0 by parity"
+            } else {
+                ""
+            }
+        ),
+    }
 }
 
 /// Writes the pass's residues where `rnscheck` and `m3verify` can find them.
@@ -202,15 +242,28 @@ fn report<W: DiskWeight>(cfg: &RunConfig, out: &RunOutcome<W>, answer: String, c
 /// step keeps in a `u64`, and it is a development mode, not a production lane.
 fn write_residues(cfg: &RunConfig, lines: &[(u32, String)]) {
     let path = cfg.dir.join("residues.txt");
-    let mut body = format!(
-        "# OEIS a({}) = N {} cells, engine-rs m2run\n",
-        cfg.n_cells + 1,
-        cfg.n_cells
-    );
+    let (header, label) = match cfg.problem {
+        Problem::Saw => (
+            format!("# OEIS a({}) = N {} cells", cfg.n_cells + 1, cfg.n_cells),
+            format!("a{}", cfg.n_cells + 1),
+        ),
+        Problem::HamPath => (
+            format!("# A121788({}) = N {0} cells", cfg.n_cells),
+            format!("hampath{}", cfg.n_cells),
+        ),
+        Problem::HamCycle => (
+            format!(
+                "# Hamiltonian cycles on {0}x{0} vertices = N {1} cells",
+                cfg.n_cells + 1,
+                cfg.n_cells
+            ),
+            format!("hamcycle{}", cfg.n_cells),
+        ),
+    };
+    let mut body = format!("{header}, engine-rs m2run\n");
     for (p, v) in lines {
         body.push_str(&format!(
-            "{p} {v} a{}-{}\n",
-            cfg.n_cells + 1,
+            "{p} {v} {label}-{}\n",
             cfg.dir
                 .file_name()
                 .map_or("run", |s| s.to_str().unwrap_or("run"))
@@ -242,6 +295,11 @@ fn main() {
             "--ram-cap" => cfg.ram_cap = parse_size(&value("--ram-cap")),
             "--threads" => cfg.threads = value("--threads").parse().expect("--threads"),
             "--weight" => mode = value("--weight"),
+            "--problem" => {
+                let tag = value("--problem");
+                cfg.problem = Problem::parse(&tag)
+                    .unwrap_or_else(|| panic!("--problem takes saw, hampath or hamcycle"));
+            }
             "--pass" | "--prime-index" => pass = value("--pass").parse().expect("--pass"),
             "--stop-after" => {
                 cfg.stop_after = Some(value("--stop-after").parse().expect("--stop-after"))

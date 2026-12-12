@@ -437,16 +437,18 @@ fn the_final_array_digest_matches_the_manifest_and_notices_a_flip() {
     let sum = summary(&dir);
     let path = dir.0.join("arr0.bin");
 
-    let got = engine_rs::array_file_digest(&path, sum.n_cells, sum.split, sum.slot_bytes)
-        .expect("digest");
+    let got =
+        engine_rs::array_file_digest(&path, sum.problem, sum.n_cells, sum.split, sum.slot_bytes)
+            .expect("digest");
     assert_eq!(&got, sum.phase_digests.last().expect("phases"));
 
     let mut bytes = std::fs::read(&path).expect("read");
     let at = bytes.len() / 2;
     bytes[at] ^= 1;
     std::fs::write(&path, &bytes).expect("write");
-    let after = engine_rs::array_file_digest(&path, sum.n_cells, sum.split, sum.slot_bytes)
-        .expect("digest");
+    let after =
+        engine_rs::array_file_digest(&path, sum.problem, sum.n_cells, sum.split, sum.slot_bytes)
+            .expect("digest");
     assert_ne!(after, got, "one flipped bit left the digest unchanged");
 }
 

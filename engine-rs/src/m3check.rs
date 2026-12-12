@@ -42,6 +42,7 @@
 
 use std::path::Path;
 
+use crate::engine2::Problem;
 use crate::manifest::{self, Summary, hex32};
 use crate::rns::{self, RnsSet, Verdict};
 use crate::{ChunkTables, DiskWeight, Layout, Mp32, array_file_digest};
@@ -194,10 +195,8 @@ pub fn verify(dir: &Path, residues: Option<&Path>, check_array: bool, rep: &mut 
         }
     };
 
-    rep.head(
-        "N",
-        format!("{} cells (OEIS a({}))", sum.n_cells, sum.n_cells + 1),
-    );
+    rep.head("problem", problem_line(&sum));
+    rep.head("N", format!("{} cells", sum.n_cells));
     rep.head("split column", sum.split.to_string());
     rep.head("arithmetic", sum.weight.clone());
     rep.head("code", sum.code.replace('+', " "));
@@ -269,7 +268,7 @@ pub fn verify(dir: &Path, residues: Option<&Path>, check_array: bool, rep: &mut 
         );
         return 1;
     }
-    let tabs = ChunkTables::new(n, 1);
+    let tabs = ChunkTables::new(n, sum.problem.h0());
     let lay_none = Layout::new(&tabs, j, None);
     let lay_bpj = Layout::new(&tabs, j, Some(j));
     rep.check(
@@ -313,7 +312,7 @@ pub fn verify(dir: &Path, residues: Option<&Path>, check_array: bool, rep: &mut 
     if check_array && arr0.exists() {
         match (
             sum.phase_digests.last(),
-            array_file_digest(&arr0, sum.n_cells, j, slot_bytes),
+            array_file_digest(&arr0, sum.problem, sum.n_cells, j, slot_bytes),
         ) {
             (Some(want), Ok(got)) => rep.check(
                 "final array digest",
@@ -338,6 +337,38 @@ pub fn verify(dir: &Path, residues: Option<&Path>, check_array: bool, rep: &mut 
     residue_checks(&sum, dir, residues, rep);
 
     i32::from(rep.failed() != 0)
+}
+
+/// The sequence and index this run's `N` names.
+///
+/// The indexing traps are per problem and each has cost time before: A007764 is
+/// indexed by vertices per side (`N + 1`), A121788 by cells (`N`), and A003763
+/// by half the vertices per side, so it exists only at odd `N`.
+fn problem_line(sum: &Summary) -> String {
+    let n_cells = sum.n_cells;
+    match sum.problem {
+        Problem::Saw => format!(
+            "saw, corner-to-corner self-avoiding paths (OEIS a({}))",
+            n_cells + 1
+        ),
+        Problem::HamPath => format!(
+            "hampath, corner-to-corner Hamiltonian paths ({})",
+            if n_cells.is_multiple_of(2) {
+                format!("OEIS A121788({n_cells})")
+            } else {
+                format!("0 by parity; A121788({n_cells}) counts longer non-Hamiltonian paths")
+            }
+        ),
+        Problem::HamCycle => format!(
+            "hamcycle, Hamiltonian cycles on {0}x{0} vertices ({1})",
+            n_cells + 1,
+            if n_cells.is_multiple_of(2) {
+                "0 by parity".to_string()
+            } else {
+                format!("OEIS A003763({})", n_cells.div_ceil(2))
+            }
+        ),
+    }
 }
 
 /// Did the run's audit sample cover anything at all?

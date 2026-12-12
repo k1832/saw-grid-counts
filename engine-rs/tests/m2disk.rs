@@ -9,8 +9,8 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use engine_rs::{
-    Compact, Epilogue, Indexer, Mp32, Mp61, Packed2, Prime32, PrimePair, RunConfig, Weight, m2disk,
-    sweep2_ctx,
+    Compact, Epilogue, Indexer, Mp32, Mp61, Packed2, Prime32, PrimePair, Problem, RunConfig,
+    Weight, m2disk, sweep2_ctx,
 };
 
 /// A run directory that removes itself, so a failing test leaves no gigabytes
@@ -39,6 +39,7 @@ fn reference<W: Weight + Send + Sync>(n_cells: usize, ctx: W::Ctx) -> (W, BTreeM
     let plan_len = 2 * (n_cells + 1) * n_cells;
     let res = engine_rs::sweep2_with_hook_ctx::<W>(
         n_cells,
+        Problem::Saw,
         Epilogue::Deferred,
         ctx,
         |k, ix: &Indexer, w: &[W], _| {
@@ -137,7 +138,7 @@ fn every_weight_width_round_trips() {
         let got = m2disk::run::<Packed2>(&cfg, primes)
             .answer
             .expect("finished run");
-        let want = sweep2_ctx::<Packed2>(n_cells, Epilogue::Deferred, primes);
+        let want = sweep2_ctx::<Packed2>(n_cells, Problem::Saw, Epilogue::Deferred, primes);
         assert_eq!(got, want.acc, "packed2 pass {pass}");
     }
     let ctx = Prime32::from_schedule(3);

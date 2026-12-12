@@ -1,0 +1,29 @@
+run directory    /mnt/scratch/a26-p6
+N                25 cells (OEIS a(26))
+split column     10
+arithmetic       packed2:2147483353:2147483323
+code             engine-rs-0.1.0 git=61bac818a797eae5323e0f0d4b33b31071e506f2
+audits           rate 0.015625, seed 6840123409045651507, 406 of 26624 units recomputed
+resumes          0
+manifest mac     287e40c849173acf129490589fb32f2d6be9bcf03dc0e4c9c97cf9ab986815a2
+
+--------------------------------------------------------------------------
+[ok] manifest mac chain           54 records, every line's mac verified
+[ok] run hash chain               52 phases chain to 9afb4cf0d2e4c28d1954f00d01de416cea5a2be85bd39fe86357d0f97fb56118
+[ok] run finished                 52 of 52 phases, final record present
+[ok] no fault injected            the run declares no deliberate corruption
+[ok] read-back digests            each phase re-derived the digest of the array it read
+[ok] audit coverage               406 of 26624 units recomputed and compared (1.52% at rate 0.015625)
+[ok] audit sample                 every one of 52 phase records matches the sample redrawn from (seed 6840123409045651507, phase, units)
+[ok] array geometry               47337954326 + 63964370301 slots recomputed from (N = 25, split 10)
+[ok] ledger total                 23150883522416 B written; closed form 26 * (47337954326 + 63964370301) * 8 = 23150883522416 B
+[ok] ledger per phase             every phase wrote its family exactly once (511714962408 B on A, 378703634608 B on B)
+[ok] final array digest           skipped: the run did not keep its arrays (--keep)
+[ok] residues (RNS)               skipped: 2 residue(s) in /mnt/scratch/a26-p6/residues.txt — a redundant check needs at least 3, i.e. every pass of this N concatenated (--residues)
+[ok] residue binding              2 lane(s) of packed2:2147483353:2147483323: the residue file agrees with the residue= the manifest's final record commits to
+--------------------------------------------------------------------------
+13 checks, 0 failed, 0 warned, 0.29 s
+VERDICT: the run's record is internally consistent and matches the artifacts
+         on disk.
+         This is a hardware-fault integrity check, not a certificate: it
+         binds arrays, not correctness, and a prover who wanted to lie could.

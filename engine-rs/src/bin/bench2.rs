@@ -11,6 +11,9 @@
 //!   `--min-slots S`    layers smaller than this stay serial
 //!   `--inplace`        one array instead of two, at the cost of per-thread
 //!                      scratch; see `--group-stats` for what that costs
+//!   `--problem P`      `saw` (default, OEIS A007764), `hampath`
+//!                      (corner-to-corner Hamiltonian paths) or `hamcycle`
+//!                      (Hamiltonian cycles on the `(N+1)x(N+1)` vertex grid)
 //!   `--weight MODE`    `mp61` (default), `packed2` or `mp32`
 //!   `--pass I`         `packed2`: schedule pass `I`, i.e. lane primes
 //!                      `2I` and `2I+1` of `weight::prime_schedule`
@@ -21,7 +24,7 @@
 use std::time::Instant;
 
 use engine_rs::{
-    Epilogue, Mp32, Mp61, Packed2, ParConfig, Prime32, PrimePair, Sweep2Result, Weight,
+    Epilogue, Mp32, Mp61, Packed2, ParConfig, Prime32, PrimePair, Problem, Sweep2Result, Weight,
     group_input_sizes, state_space, sweep2_ctx, sweep2_par_ctx,
 };
 
@@ -36,15 +39,16 @@ fn peak_rss_kib() -> Option<u64> {
 
 fn run<W: Weight + Send + Sync>(
     n: usize,
+    problem: Problem,
     serial: bool,
     cfg: ParConfig,
     ctx: W::Ctx,
 ) -> (Sweep2Result<W>, f64) {
     let t0 = Instant::now();
     let res = if serial {
-        sweep2_ctx(n, Epilogue::Deferred, ctx)
+        sweep2_ctx(n, problem, Epilogue::Deferred, ctx)
     } else {
-        sweep2_par_ctx(n, Epilogue::Deferred, cfg, ctx)
+        sweep2_par_ctx(n, problem, Epilogue::Deferred, cfg, ctx)
     };
     (res, t0.elapsed().as_secs_f64())
 }
@@ -58,13 +62,13 @@ fn run<W: Weight + Send + Sync>(
 /// groups of one layer together) is the counterfactual for per-layer freeing,
 /// NOT the real bound — the measured N=23 run held 40.7% of the array in
 /// scratch, matching threads x max-group, against this tool's 17.8% headline.
-fn group_stats(n: usize, cfg: ParConfig, bytes_per_slot: usize) {
+fn group_stats(n: usize, problem: Problem, cfg: ParConfig, bytes_per_slot: usize) {
     let threads = if cfg.threads == 0 {
         std::thread::available_parallelism().map_or(1, |t| t.get())
     } else {
         cfg.threads
     };
-    let total = state_space(n);
+    let total = state_space(problem, n);
     println!(
         "N = {n}, {total} array slots, prefix bits {} (capped at {}), {threads} threads",
         cfg.prefix_bits,
@@ -77,7 +81,7 @@ fn group_stats(n: usize, cfg: ParConfig, bytes_per_slot: usize) {
     let mut worst = 0f64;
     let mut worst_bytes = 0f64;
     let mut max_group = 0u64;
-    for (layer, mut sizes) in group_input_sizes(n, Epilogue::Deferred, cfg) {
+    for (layer, mut sizes) in group_input_sizes(n, problem, Epilogue::Deferred, cfg) {
         let groups = sizes.len();
         sizes.sort_unstable_by(|a, b| b.cmp(a));
         max_group = max_group.max(sizes[0]);
@@ -118,6 +122,7 @@ fn main() {
     let mut serial = false;
     let mut stats_only = false;
     let mut mode = String::from("mp61");
+    let mut problem = Problem::Saw;
     let mut pass = 0usize;
     let mut targets: Vec<usize> = Vec::new();
     let mut args = std::env::args().skip(1);
@@ -134,6 +139,11 @@ fn main() {
             "--min-slots" => cfg.min_slots = value("--min-slots"),
             "--pass" | "--prime-index" => pass = value("--pass"),
             "--weight" => mode = args.next().expect("--weight needs a mode"),
+            "--problem" => {
+                let tag = args.next().expect("--problem needs a name");
+                problem = Problem::parse(&tag)
+                    .unwrap_or_else(|| panic!("--problem takes saw, hampath or hamcycle"));
+            }
             "--serial" => serial = true,
             "--inplace" => cfg.in_place = true,
             "--group-stats" => stats_only = true,
@@ -151,7 +161,7 @@ fn main() {
             other => panic!("unknown --weight {other}"),
         };
         for n in targets {
-            group_stats(n, cfg, bytes);
+            group_stats(n, problem, cfg, bytes);
         }
         return;
     }
@@ -187,6 +197,7 @@ fn main() {
         ),
         other => panic!("unknown --weight {other}"),
     };
+    println!("problem {}", problem.tag());
     println!("weight {mode} ({modulus})");
     println!(
         "{:>3}  {:>14}  {:>14}  {:>16}  {:>10}  {:>14}  {:>11}  {:>11}  {:>22}",
@@ -203,16 +214,17 @@ fn main() {
     for n in targets {
         let (stats, secs, answer, slot_bytes) = match mode.as_str() {
             "mp61" => {
-                let (r, s) = run::<Mp61>(n, serial, cfg, ());
+                let (r, s) = run::<Mp61>(n, problem, serial, cfg, ());
                 (r.stats, s, r.acc.to_string(), size_of::<Mp61>())
             }
             "packed2" => {
-                let (r, s) = run::<Packed2>(n, serial, cfg, PrimePair::from_schedule(pass));
+                let (r, s) =
+                    run::<Packed2>(n, problem, serial, cfg, PrimePair::from_schedule(pass));
                 let (lo, hi) = r.acc.lanes();
                 (r.stats, s, format!("{lo} {hi}"), size_of::<Packed2>())
             }
             "mp32" => {
-                let (r, s) = run::<Mp32>(n, serial, cfg, Prime32::from_schedule(pass));
+                let (r, s) = run::<Mp32>(n, problem, serial, cfg, Prime32::from_schedule(pass));
                 (r.stats, s, r.acc.to_string(), size_of::<Mp32>())
             }
             other => panic!("unknown --weight {other}"),
@@ -235,20 +247,24 @@ fn main() {
         );
         assert_eq!(
             stats.peak_slots as u128,
-            state_space(n),
+            state_space(problem, n),
             "array size must equal the Motzkin closed form"
         );
-        // From N = 4 up every slot is reachable, so the live count normally
-        // meets the same closed form — but "live" skips residues that are 0
-        // mod the run's prime, so at record scale a true count divisible by a
-        // 31-bit prime would legitimately fall one short. Warn, don't assert:
-        // peak_slots above is the prime-independent invariant.
-        if stats.peak_states as u128 != state_space(n) {
+        // For `saw` from N = 4 up every slot is reachable, so the live count
+        // normally meets the same closed form — but "live" skips residues that
+        // are 0 mod the run's prime, so at record scale a true count divisible
+        // by a 31-bit prime would legitimately fall one short. Warn, don't
+        // assert: peak_slots above is the prime-independent invariant.
+        //
+        // The Hamiltonian problems reach only a fraction of their array (3-40%,
+        // `notes/hamiltonian-side-quests.md` §2), so a gap there is the norm and
+        // saying so every row would be noise.
+        if problem == Problem::Saw && stats.peak_states as u128 != state_space(problem, n) {
             eprintln!(
                 "note: peak live states {} != closed form {} — expected only \
                  when some true count is divisible by the modulus",
                 stats.peak_states,
-                state_space(n)
+                state_space(problem, n)
             );
         }
     }

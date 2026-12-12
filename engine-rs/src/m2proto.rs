@@ -36,7 +36,7 @@
 use std::collections::BTreeMap;
 use std::ops::Range;
 
-use crate::engine2::{Epilogue, Layer, Op2, Succ2, expand2, layer_plan};
+use crate::engine2::{Epilogue, Layer, Op2, Problem, Succ2, expand2, layer_plan};
 use crate::rank::HalfTables;
 use crate::state2::{CLOSE, Compact, DOT, sym};
 use crate::weight::Weight;
@@ -511,7 +511,7 @@ fn run_split_core<W: Weight>(
         };
     }
     let n = n_cells + 1;
-    let plan = layer_plan(n, Epilogue::Deferred);
+    let plan = layer_plan(n, Problem::Saw, Epilogue::Deferred);
     let rows = row_spans(&plan, n);
 
     let mut store = Store::new(n, j, ctx);
@@ -651,7 +651,7 @@ mod tests {
     #[test]
     fn phase_cut_matches_the_spec() {
         for n in 4..=10usize {
-            let plan = layer_plan(n, Epilogue::Deferred);
+            let plan = layer_plan(n, Problem::Saw, Epilogue::Deferred);
             let rows = row_spans(&plan, n);
             for j in 1..n {
                 for (r, span) in rows.iter().enumerate() {

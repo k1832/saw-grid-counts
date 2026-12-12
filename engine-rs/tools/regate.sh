@@ -12,6 +12,8 @@ cargo test --release -- --ignored modp_a14_through_a16_match_bfile compact_modp_
 if [ "${1:-}" = "--long" ]; then
   echo "== b-file residues a(21), a(22) (long)"
   cargo test --release -- --ignored parallel_modp_a21_a22_match_bfile 2>&1 | grep -E "^test result|FAILED"
+  echo "== b-file residue A003763(10) = hamcycle N=19 (long)"
+  cargo test --release -- --ignored ham_cycles_match_b003763_at_n19_mod_p61 2>&1 | grep -E "^test result|FAILED"
 fi
 echo "== N=20 out-of-core shakedown hash"
 D=$(mktemp -d /tmp/regate.XXXXXX)

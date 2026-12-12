@@ -6,8 +6,8 @@
 //! tests are what keeps it honest.
 
 use engine_rs::{
-    Epilogue, Mp32, Mp61, Packed2, ParConfig, Prime32, PrimePair, Stats2, U256, count_paths2_par,
-    count_paths2_par_ctx, sweep2_par_with_hook, sweep2_par_with_hook_ctx,
+    Epilogue, Mp32, Mp61, Packed2, ParConfig, Prime32, PrimePair, Problem, Stats2, U256,
+    count_paths2_par, count_paths2_par_ctx, sweep2_par_with_hook, sweep2_par_with_hook_ctx,
 };
 
 /// Forces the parallel path even at the small `N` the tests can afford: the
@@ -32,7 +32,7 @@ fn cfg_inplace(threads: usize) -> ParConfig {
 /// Every layer's full array, in rank order, plus the sweep's own totals.
 fn layers_with(n_cells: usize, mode: Epilogue, cfg: ParConfig) -> (Vec<Vec<u64>>, Mp61, Stats2) {
     let mut out = Vec::new();
-    let res = sweep2_par_with_hook::<Mp61>(n_cells, mode, cfg, |_, _, w, _| {
+    let res = sweep2_par_with_hook::<Mp61>(n_cells, Problem::Saw, mode, cfg, |_, _, w, _| {
         out.push(w.iter().map(|x| x.value()).collect());
     });
     (out, res.acc, res.stats)
@@ -69,9 +69,16 @@ fn packed_layers_with(
     primes: PrimePair,
 ) -> (Vec<Vec<u64>>, Packed2, Stats2) {
     let mut out = Vec::new();
-    let res = sweep2_par_with_hook_ctx::<Packed2>(n_cells, mode, cfg, primes, |_, _, w, _| {
-        out.push(w.iter().map(|x| x.raw()).collect());
-    });
+    let res = sweep2_par_with_hook_ctx::<Packed2>(
+        n_cells,
+        Problem::Saw,
+        mode,
+        cfg,
+        primes,
+        |_, _, w, _| {
+            out.push(w.iter().map(|x| x.raw()).collect());
+        },
+    );
     (out, res.acc, res.stats)
 }
 
@@ -122,9 +129,10 @@ fn parallel_layers_match_the_serial_engine() {
     for n_cells in 1..=10usize {
         for mode in [Epilogue::Deferred, Epilogue::Faithful] {
             let mut want = Vec::new();
-            let serial = engine_rs::sweep2_with_hook::<Mp61>(n_cells, mode, |_, _, w, _| {
-                want.push(w.iter().map(|x| x.value()).collect::<Vec<_>>());
-            });
+            let serial =
+                engine_rs::sweep2_with_hook::<Mp61>(n_cells, Problem::Saw, mode, |_, _, w, _| {
+                    want.push(w.iter().map(|x| x.value()).collect::<Vec<_>>());
+                });
             let (got, acc, stats) = layers(n_cells, mode, 20);
             assert_eq!(got, want, "N = {n_cells}, {mode:?}");
             assert_eq!(acc, serial.acc, "N = {n_cells}, {mode:?}");

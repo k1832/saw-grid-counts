@@ -7,8 +7,8 @@
 //! here.
 
 use engine_rs::{
-    Epilogue, Mp32, Mp61, P61, Packed2, Prime32, PrimePair, U256, count_paths, count_paths2,
-    count_paths2_ctx, state_space, sweep2,
+    Epilogue, Mp32, Mp61, P61, Packed2, Prime32, PrimePair, Problem, U256, count_paths,
+    count_paths2, count_paths2_ctx, state_space, sweep2,
 };
 
 /// `a(1)` .. `a(13)`.
@@ -97,7 +97,7 @@ fn compact_exact_a1_through_a13() {
 fn compact_faithful_epilogue_exact_a1_through_a13() {
     for (i, expected) in EXPECTED.iter().enumerate() {
         let n = i + 1;
-        let got: U256 = sweep2(n, Epilogue::Faithful).acc;
+        let got: U256 = sweep2(n, Problem::Saw, Epilogue::Faithful).acc;
         assert_eq!(got.to_string(), *expected, "engine2 (faithful) a({n})");
     }
 }
@@ -108,7 +108,12 @@ fn compact_faithful_epilogue_exact_a1_through_a13() {
 fn both_engines_return_zero_at_n0() {
     assert_eq!(count_paths::<U256>(0).to_string(), "0");
     assert_eq!(count_paths2::<U256>(0).to_string(), "0");
-    assert_eq!(sweep2::<U256>(0, Epilogue::Faithful).acc.to_string(), "0");
+    assert_eq!(
+        sweep2::<U256>(0, Problem::Saw, Epilogue::Faithful)
+            .acc
+            .to_string(),
+        "0"
+    );
 }
 
 #[test]
@@ -130,10 +135,10 @@ fn compact_modp_agrees_with_exact() {
 #[test]
 fn compact_array_size_matches_the_closed_form() {
     for n in 1..=13usize {
-        let res = sweep2::<Mp61>(n, Epilogue::Deferred);
+        let res = sweep2::<Mp61>(n, Problem::Saw, Epilogue::Deferred);
         assert_eq!(
             res.stats.peak_slots as u128,
-            state_space(n),
+            state_space(Problem::Saw, n),
             "count array at N = {n}"
         );
     }
@@ -145,9 +150,9 @@ fn compact_array_size_matches_the_closed_form() {
 fn compact_peak_live_states() {
     let expected = [(4, 42), (5, 106), (6, 272), (7, 708), (8, 1865), (9, 4963)];
     for (n, peak) in expected {
-        let res = sweep2::<Mp61>(n, Epilogue::Deferred);
+        let res = sweep2::<Mp61>(n, Problem::Saw, Epilogue::Deferred);
         assert_eq!(res.stats.peak_states, peak, "peak live states at N = {n}");
-        assert_eq!(res.stats.peak_states as u128, state_space(n));
+        assert_eq!(res.stats.peak_states as u128, state_space(Problem::Saw, n));
     }
 }
 
