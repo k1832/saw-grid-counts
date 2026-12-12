@@ -1,0 +1,1 @@
+# hamcycle N=23 cells (24x24 vertices), bench2 --inplace mp32, code=f32ea29+dirty

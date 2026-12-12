@@ -1,0 +1,5 @@
+threads 0 (0 = one per core), prefix bits 8, min slots 2097152, in place (one array)
+problem hampath
+weight packed2 (packed2 pass 2: lane 0 = 2147483563, lane 1 = 2147483549)
+  N     peak states     array slots       transitions        secs       trans/sec  peak RSS MiB  scratch MiB            a(N) residue
+ 18        16223187        44315637       10493137471       21.69       483712334          828        482.7     883528534 625513270

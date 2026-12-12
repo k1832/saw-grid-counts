@@ -1,0 +1,6 @@
+residues        12 (assuming 2 of them are redundant, per CLAUDE.md §5)
+range R         94 digits (310 bits), the product of the 10 smallest primes
+verdict         CONSISTENT
+value           10615607494189598975814902088991220329901669217260652974855193818
+digits          65
+value bits      213 against R's 310 bits

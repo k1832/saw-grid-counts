@@ -1,0 +1,10 @@
+residues        10 (assuming 2 of them are redundant, per CLAUDE.md §5)
+range R         75 digits (248 bits), the product of the 8 smallest primes
+verdict         CONSISTENT
+value           13404209505893761748339786653564937498745897123531041248680272448954956
+digits          71
+value bits      233 against R's 248 bits
+CAVEAT          only 15 bits of headroom below R (less than one 31-bit lane).
+                Every verdict above assumes the value is below R; add primes
+                before trusting one at this margin.
+expected        matches --value

@@ -1,0 +1,5 @@
+threads 0 (0 = one per core), prefix bits 8, min slots 2097152, in place (one array)
+problem hamcycle
+weight packed2 (packed2 pass 0: lane 0 = 2147483647, lane 1 = 2147483629)
+  N     peak states     array slots       transitions        secs       trans/sec  peak RSS MiB  scratch MiB            a(N) residue
+ 21       184037880       543310782      164427499964      395.19       416068992        10152       5992.1    1574370896 643965156

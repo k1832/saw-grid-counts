@@ -1,0 +1,5 @@
+threads 0 (0 = one per core), prefix bits 8, min slots 2097152, in place (one array)
+problem hampath
+weight mp32 (mp32 schedule entry 7 = 2147483497)
+  N     peak states     array slots       transitions        secs       trans/sec  peak RSS MiB  scratch MiB            a(N) residue
+ 22       938109450      2791964574      916101824246     1254.97       729976660        26170      15493.8              1680305165
