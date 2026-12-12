@@ -21,12 +21,24 @@ if [ "$MODE" = --restart ]; then
 fi
 # The VM pulls with the read-only deploy key setup.sh installed; fail loudly
 # if the pull or the build does not happen, before anything is wiped or reset.
-$SSH 'set -e; tmux kill-session -t campaign 2>/dev/null || true; pkill -x m2run 2>/dev/null || true; sleep 3; ! pgrep -x m2run >/dev/null
+# Build BEFORE stopping the driver (a failed build then costs nothing), with
+# pipefail so cargo's exit status is not masked, and prove the new binary is
+# the one on disk by looking for a flag string only the new code has
+# (m2run has no --help; it would parse it as N and panic). `git
+# checkout -- .` first: a hard reset once left zero-length files behind.
+$SSH 'set -eo pipefail; export PATH=$HOME/.cargo/bin:$PATH
   export GIT_SSH_COMMAND="ssh -i ~/.ssh/saw_deploy -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new"
-  cd ~/certified-saw-grid && git pull -q --ff-only && cd engine-rs && cargo build --release --bin m2run --bin m3verify --bin rnscheck 2>&1 | tail -1
+  cd ~/certified-saw-grid && git checkout -q -- . && git pull -q --ff-only && cd engine-rs && cargo build --release --bin m2run --bin m3verify --bin rnscheck 2>&1 | tail -3
+  grep -q -a -- "--io-threads" ./target/release/m2run
+  sync
   echo "built $(git -C ~/certified-saw-grid rev-parse --short HEAD)"' | tee /dev/stderr | grep -q "^built " || { echo "$VM: pull/build FAILED, not touching it"; exit 1; }
+$SSH 'tmux kill-session -t campaign 2>/dev/null || true; pkill -x m2run 2>/dev/null || true; sleep 5; ! pgrep -x m2run >/dev/null' || { echo "$VM: driver still running"; exit 1; }
 if [ "$MODE" = --restart ]; then
-  $SSH 'rm -rf /mnt/scratch/a27-p*; [ -d ~/a27-artifacts ] && mv ~/a27-artifacts ~/a27-artifacts.aborted-$(date -u +%s); mv ~/campaign.log ~/campaign.log.aborted-$(date -u +%s) 2>/dev/null; true'
+  $SSH 'rm -rf /mnt/scratch/a27-p*; [ -d ~/a27-artifacts ] && mv ~/a27-artifacts ~/a27-artifacts.aborted-$(date -u +%s); mv ~/campaign.log ~/campaign.log.aborted-$(date -u +%s) 2>/dev/null; sync; true'
 fi
-gcloud compute instances reset "$VM" --zone $ZONE --quiet
-echo "$VM: reset; startup script relaunches the driver (split=${SPLIT:-unchanged})"
+# Relaunch the driver exactly as the startup script would, without a reboot:
+# a hard reset here once threw away the files the build had just written.
+$SSH 'M=http://metadata.google.internal/computeMetadata/v1/instance/attributes; H="Metadata-Flavor: Google"
+  RANGE=$(curl -sf -H "$H" $M/pass-range); DRIVER=$(curl -sf -H "$H" $M/driver); SPLIT=$(curl -sf -H "$H" $M/split || true)
+  tmux new-session -d -s campaign "${SPLIT:+SPLIT=$SPLIT }bash ~/certified-saw-grid/deploy/$DRIVER $RANGE 2>&1 | tee -a ~/campaign.log"
+  sleep 3; tmux has-session -t campaign && echo "relaunched driver=$DRIVER range=$RANGE split=${SPLIT:-default}"' || { echo "$VM: relaunch FAILED"; exit 1; }

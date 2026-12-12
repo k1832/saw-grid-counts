@@ -17,15 +17,20 @@ B3763=../lit/b003763.txt
 # The box has 64 GB and the in-place sweep holds threads x max-group of
 # scratch on top of the array: hamcycle N=23 at 8 B reached 57 GB and was
 # OOM-killed twice (2026-09-06), taking the terminal session with it. So
-# that job runs mp32 (4 B, one lane per run, 12 runs), and every run is
-# capped so an overshoot aborts bench2 instead of the whole desktop.
-ulimit -v 50000000
+# that job runs mp32 (4 B, one lane per run, 12 runs), and the whole script
+# should be run under a cgroup memory cap so an overshoot kills bench2 and
+# not the desktop session (ulimit -v is useless here: rayon and the rank
+# tables reserve far more virtual space than they touch, and a 50 GB -v cap
+# aborted an 8 GB run):
+#   systemd-run --user --scope -p MemoryMax=45G -p MemorySwapMax=0 bash tools/ham_records.sh
+# (hampath N=22 at 8 B reached 51 GB RSS: in-place scratch is threads x the
+# largest group, so anything past ~2e9 slots runs mp32 here.)
 # problem N weight runs [known value]   (packed2: 2 lanes per run; mp32: 1)
 JOBS=(
   "hampath 18 packed2 5"
   "hamcycle 21 packed2 5 $(awk '$1 == 11 {print $2}' $B3763)"
   "hampath 20 packed2 6"
-  "hampath 22 packed2 7"
+  "hampath 22 mp32 12"
   "hamcycle 23 mp32 12 $(awk '$1 == 12 {print $2}' $B3763)"
 )
 
