@@ -60,6 +60,15 @@
 //! spreading the spans over threads never splits a bucket's byte stream or
 //! reorders it.
 //!
+//! Inside the writer, those same spans are snapped to page boundaries. A span
+//! is 8-byte aligned and nothing more, and a partial page on a file whose
+//! blocks already exist — every phase after the first — costs the kernel a
+//! synchronous read before it will take the bytes. So the writer holds each
+//! prefix bucket's last partial page back until that bucket's next span
+//! completes it ([`SpanWriter`]). Which bytes go where is unchanged; the only
+//! thing that moves is *when* some of them leave, and never past the end of the
+//! phase that wrote them.
+//!
 //! Nothing a verifier sees moves, and each of the three checks keeps its
 //! ordering premise by construction rather than by luck: the read-back digest
 //! is taken in the reader over the bytes that actually came off the disk in
@@ -130,6 +139,15 @@ use crate::weight::{Mp32, Mp61, Packed2, Weight};
 
 /// Bytes staged per positioned write, and per whole-file digest pass.
 const SLAB_BYTES: usize = 32 << 20;
+
+/// File-offset granularity every array write is snapped to ([`SpanWriter`]).
+///
+/// 4 KiB is the page-cache unit and the campaign volumes' ext4 block size. A
+/// write that starts or ends inside a block the file already holds costs a
+/// synchronous read of that block before the kernel will take the bytes, which
+/// is what made the `a(27)` HDD tier's second and later phases ~20x slower than
+/// their first.
+const WRITE_ALIGN: u64 = 4096;
 
 /// Bytes staged per positioned read, *per reader thread*.
 ///
@@ -714,33 +732,235 @@ fn read_span<W: DiskWeight>(
     (dst.len() * bw) as u64
 }
 
-fn write_span<W: DiskWeight>(
-    f: &File,
-    file_off: u64,
-    src: &[W],
-    stage: &mut [u8],
-    hasher: &mut blake3::Hasher,
-) -> u64 {
-    let bw = W::BYTES;
-    let per = stage.len() / bw;
-    let mut done = 0usize;
-    while done < src.len() {
-        let cnt = per.min(src.len() - done);
-        let bytes = &mut stage[..cnt * bw];
-        bytes
-            .par_chunks_mut((1 << 14) * bw)
-            .zip(src[done..done + cnt].par_chunks(1 << 14))
-            .for_each(|(b, s)| {
-                for (bb, ss) in b.chunks_exact_mut(bw).zip(s.iter()) {
-                    ss.write_le(bb);
-                }
-            });
-        hasher.update_rayon(bytes);
-        f.write_all_at(bytes, file_off + (done * bw) as u64)
-            .expect("array write");
-        done += cnt;
+/// One prefix bucket's page tail: bytes the writer has staged but held back,
+/// because putting them on the disk now would land on a partial page.
+///
+/// `buf` is always shorter than [`WRITE_ALIGN`] and always sits at `off`, the
+/// file offset immediately after the bucket's last written byte — which is
+/// where the bucket's next span begins (see [`SpanWriter`]).
+#[derive(Default)]
+struct Carry {
+    off: u64,
+    buf: Vec<u8>,
+    /// Whether this bucket has written anything in this phase. Its first write
+    /// is the only one allowed to start off a page boundary, which is what the
+    /// debug assert in [`SpanWriter::put`] checks.
+    wrote: bool,
+}
+
+/// The writer stage: one page carry per prefix bucket, plus the byte ledger
+/// those carries have to keep honest.
+///
+/// # Why the writes can be aligned at all
+///
+/// A phase writes **every** prefix bucket in full, in ascending file order
+/// within the bucket, whichever shape its units have:
+///
+/// - phase A units are ascending suffix windows over every prefix key, so
+///   bucket `p` is written once per unit, and window `w` ends exactly where
+///   window `w + 1` starts: `chunk_start(p, s) + span_len(p, s, s')` is
+///   `chunk_start(p, s')` for every layout family, because [`Layout::span_len`]
+///   and [`Layout::chunk_start`] are the same prefix sum over the same `cum`
+///   row with the same blocked-block multiplier ([`crate::chunkidx`]);
+/// - phase B units are ranges of prefix keys over every suffix key, so bucket
+///   `p` is written by exactly one unit, in one span covering the whole bucket.
+///
+/// Either way the bucket's bytes arrive as one ascending contiguous run
+/// `[bucket_start(p), bucket_start(p + 1))`, so the writer can hold back the
+/// last partial page and let the next span complete it. Two buckets can share
+/// the page at their boundary, but never a byte, so the order the two halves go
+/// down in does not matter.
+///
+/// # Why it is worth doing
+///
+/// A span is 8-byte aligned and nothing more. Writing it at its own offsets
+/// leaves a partial page at each end, and on a file whose blocks already exist
+/// — every phase after the first, since the two array files ping-pong — ext4
+/// must **read** each of those blocks off the disk before it can take the
+/// bytes. The `a(27)` fleet measured the result on the HDD tier: ~80 random
+/// 4 KiB reads/s against ~100 writes/s, a writer running at ~5 MB/s, and a
+/// phase heading for ~47 h instead of ~2.5 h. The boundary pages are not in the
+/// page cache when the next unit gets to them because the streaming input has
+/// evicted them in between.
+///
+/// With the carry a bucket pays at most two partial-page writes **per phase**
+/// — its head page, and whatever [`SpanWriter::flush`] is left holding — rather
+/// than two per span.
+///
+/// # What it does not change
+///
+/// The bytes on the disk, and where they are. Each is written exactly once,
+/// at the offset it always had: [`SpanWriter::flush`] asserts that the bytes
+/// handed to `pwrite` sum to the bytes the spans staged. The commitment hashes
+/// see the span bytes *before* any of this, in span order, so every digest,
+/// manifest line and residue is what the unaligned writer produced.
+struct SpanWriter {
+    /// Indexed by prefix key; `np = 1 << j` of them, each holding under a
+    /// page, so at most 32 MiB at the `a(27)` split of 13.
+    carry: Vec<Carry>,
+    /// Bytes staged by [`SpanWriter::write_span`], which is what the phase
+    /// ledger counts.
+    staged: u64,
+    /// Bytes handed to `pwrite`. Equal to `staged` once the carries are
+    /// flushed, and that is the invariant that says nothing was dropped or
+    /// written twice.
+    written: u64,
+    /// Positioned writes issued, and how many of them started off a page
+    /// boundary. Diagnostics for the unit tests below; nothing reads them at
+    /// run time.
+    writes: u64,
+    unaligned: u64,
+}
+
+impl SpanWriter {
+    fn new(np: usize) -> Self {
+        SpanWriter {
+            carry: (0..np).map(|_| Carry::default()).collect(),
+            staged: 0,
+            written: 0,
+            writes: 0,
+            unaligned: 0,
+        }
     }
-    (src.len() * bw) as u64
+
+    /// One positioned write, plus the alignment bookkeeping.
+    fn put(&mut self, f: &File, p: usize, off: u64, bytes: &[u8]) {
+        if bytes.is_empty() {
+            return;
+        }
+        debug_assert!(
+            off.is_multiple_of(WRITE_ALIGN) || !self.carry[p].wrote,
+            "prefix bucket {p} wrote {} B at {off}, off a page boundary and not its head page",
+            bytes.len()
+        );
+        self.carry[p].wrote = true;
+        f.write_all_at(bytes, off).expect("array write");
+        self.written += bytes.len() as u64;
+        self.writes += 1;
+        if !off.is_multiple_of(WRITE_ALIGN) {
+            self.unaligned += 1;
+        }
+    }
+
+    /// Stages one span of prefix bucket `p`, hashes it, and writes as much of
+    /// the bucket's byte stream as ends on a page boundary.
+    ///
+    /// `stage`'s first [`WRITE_ALIGN`] bytes are head room: the carry is copied
+    /// in there so that it and the slab that continues it go out as **one**
+    /// write. The rest of the slab is the encode buffer, so a span longer than
+    /// it still goes out in several ascending passes exactly as before.
+    ///
+    /// The hasher is fed the span's own bytes, in file order, before any of
+    /// the alignment — [`array_hash`] chains a bucket in slab-sized pieces and
+    /// this in whole spans, and BLAKE3 is a streaming hash, so the two agree.
+    fn write_span<W: DiskWeight>(
+        &mut self,
+        f: &File,
+        p: usize,
+        file_off: u64,
+        src: &[W],
+        stage: &mut [u8],
+        hasher: &mut blake3::Hasher,
+    ) -> u64 {
+        let bw = W::BYTES;
+        let room = WRITE_ALIGN as usize;
+        let per = stage.len().saturating_sub(room) / bw;
+        assert!(per > 0, "the staging slab must hold a page and a slot");
+
+        // Pending bytes live in `stage[room - pend .. room]` and belong at the
+        // `pend` file offsets below the next byte to be staged.
+        let mut pend = self.carry[p].buf.len();
+        let mut at = file_off;
+        if pend > 0 {
+            assert_eq!(
+                self.carry[p].off + pend as u64,
+                file_off,
+                "prefix bucket {p} carries {pend} B at {} that do not abut its next span at \
+                 {file_off}: the bucket's spans are not the contiguous ascending run the \
+                 carry assumes",
+                self.carry[p].off
+            );
+            stage[room - pend..room].copy_from_slice(&self.carry[p].buf);
+        }
+
+        let mut done = 0usize;
+        while done < src.len() {
+            let cnt = per.min(src.len() - done);
+            let n = cnt * bw;
+            {
+                let bytes = &mut stage[room..room + n];
+                bytes
+                    .par_chunks_mut((1 << 14) * bw)
+                    .zip(src[done..done + cnt].par_chunks(1 << 14))
+                    .for_each(|(b, s)| {
+                        for (bb, ss) in b.chunks_exact_mut(bw).zip(s.iter()) {
+                            ss.write_le(bb);
+                        }
+                    });
+                hasher.update_rayon(bytes);
+            }
+            let (lo, hi) = (room - pend, room + n);
+            let start = at - pend as u64;
+            let end = at + n as u64;
+            // The last page boundary the staged bytes reach. Everything below
+            // it goes now; the remainder waits for the bucket's next span.
+            let cut = end - end % WRITE_ALIGN;
+            let wlen = if cut > start {
+                (cut - start) as usize
+            } else {
+                0
+            };
+            self.put(f, p, start, &stage[lo..lo + wlen]);
+            let tail = hi - (lo + wlen);
+            debug_assert!(tail < room, "a page tail of {tail} B is not a page tail");
+            stage.copy_within(lo + wlen..hi, room - tail);
+            pend = tail;
+            at = end;
+            done += cnt;
+        }
+
+        let c = &mut self.carry[p];
+        c.off = at - pend as u64;
+        c.buf.clear();
+        c.buf.extend_from_slice(&stage[room - pend..room]);
+        let bytes = (src.len() * bw) as u64;
+        self.staged += bytes;
+        bytes
+    }
+
+    /// Writes every carry out and empties the writer for the next phase.
+    ///
+    /// These are the partial-page writes the carry cannot avoid — one per
+    /// non-empty prefix bucket, against one per span without it. It must run
+    /// before the phase `fsync`s its output, and hence before any digest,
+    /// manifest line or checkpoint commits to that phase.
+    ///
+    /// A run that dies before this leaves the output file short of up to
+    /// `np x 4 KiB`. That is safe for the same reason a torn output always
+    /// was: `--resume` re-hashes the *checkpointed* array, which is the
+    /// interrupted phase's **input**, and redoes the phase from it, rewriting
+    /// every byte of the output. Nothing ever reads the output of a phase that
+    /// did not commit.
+    fn flush(&mut self, f: &File) {
+        for p in 0..self.carry.len() {
+            // Moved out and put back rather than borrowed, so that `put` can
+            // take the writer; the allocation is reused, not freed.
+            let (off, buf) = {
+                let c = &mut self.carry[p];
+                (c.off, std::mem::take(&mut c.buf))
+            };
+            self.put(f, p, off, &buf);
+            let c = &mut self.carry[p];
+            c.buf = buf;
+            c.buf.clear();
+            c.wrote = false;
+        }
+        assert_eq!(
+            self.written, self.staged,
+            "the writer put {} B on the disk for {} B of spans",
+            self.written, self.staged
+        );
+    }
 }
 
 /// One prefix bucket's whole share of a unit: where it lives in the file, the
@@ -911,41 +1131,59 @@ impl SpanReader {
     }
 }
 
-/// Writes one unit's output spans out of `buf`, one positioned span per prefix
-/// bucket, ascending, hashing each into that bucket's commitment.
-///
-/// `off` is recomputed from `lay` rather than inherited from the phase, which
-/// is what lets the write run on its own thread: [`run_unit`] leaves the very
-/// same offsets behind (its last layer's output family *is* `lay`), so the two
-/// derivations agree by construction.
-#[allow(clippy::too_many_arguments)]
-fn write_unit<W: DiskWeight>(
-    tabs: &ChunkTables,
-    lay: &Layout,
-    unit: Unit,
-    f: &File,
-    buf: &[W],
-    off: &mut Vec<u64>,
-    stage: &mut [u8],
-    hashers: &mut [blake3::Hasher],
-) -> u64 {
-    local_offsets(tabs, lay, unit, off);
-    let mut bytes = 0u64;
-    for p in unit.p0..unit.p1 {
-        let lo = off[unit.lc_of(p, unit.s0)] as usize;
-        let len = lay.span_len(p, unit.s0, unit.s1) as usize;
-        if len == 0 {
-            continue;
-        }
-        bytes += write_span(
-            f,
-            lay.chunk_start(p, unit.s0) * W::BYTES as u64,
-            &buf[lo..lo + len],
-            stage,
-            &mut hashers[p],
+impl SpanWriter {
+    /// Writes one unit's output spans out of `buf`, one positioned span per
+    /// prefix bucket, ascending, hashing each into that bucket's commitment.
+    ///
+    /// `off` is recomputed from `lay` rather than inherited from the phase,
+    /// which is what lets the write run on its own thread: [`run_unit`] leaves
+    /// the very same offsets behind (its last layer's output family *is*
+    /// `lay`), so the two derivations agree by construction.
+    ///
+    /// Returns the bytes the spans hold, which is the figure the phase ledger
+    /// and the manifest carry — not the bytes this call happened to hand the
+    /// kernel, which differ by whatever the page carries are holding at the
+    /// moment. The two agree at [`SpanWriter::flush`], which asserts it.
+    ///
+    /// An empty span moves nothing: `chunk_start(p, s1) == chunk_start(p, s0)`
+    /// when `span_len` is zero, so skipping it leaves the bucket's stream
+    /// contiguous.
+    #[allow(clippy::too_many_arguments)]
+    fn write_unit<W: DiskWeight>(
+        &mut self,
+        tabs: &ChunkTables,
+        lay: &Layout,
+        unit: Unit,
+        f: &File,
+        buf: &[W],
+        off: &mut Vec<u64>,
+        stage: &mut [u8],
+        hashers: &mut [blake3::Hasher],
+    ) -> u64 {
+        assert!(
+            unit.p1 <= self.carry.len(),
+            "unit {unit:?} reaches past the writer's {} page carries",
+            self.carry.len()
         );
+        local_offsets(tabs, lay, unit, off);
+        let mut bytes = 0u64;
+        for p in unit.p0..unit.p1 {
+            let lo = off[unit.lc_of(p, unit.s0)] as usize;
+            let len = lay.span_len(p, unit.s0, unit.s1) as usize;
+            if len == 0 {
+                continue;
+            }
+            bytes += self.write_span(
+                f,
+                p,
+                lay.chunk_start(p, unit.s0) * W::BYTES as u64,
+                &buf[lo..lo + len],
+                stage,
+                &mut hashers[p],
+            );
+        }
+        bytes
     }
-    bytes
 }
 
 // ---------------------------------------------------------------------------
@@ -1606,6 +1844,11 @@ pub fn run<W: DiskWeight>(cfg: &RunConfig, ctx: W::Ctx) -> RunOutcome<W> {
     // rather than by the core count: its threads block on `pread` instead of
     // running (see [`SpanReader`]).
     let mut span_reader = SpanReader::new(cfg.io_threads);
+    // The write side carries one partial page per prefix bucket, so that a
+    // span's ragged ends do not cost the kernel a read-modify-write on a file
+    // whose blocks already exist (see [`SpanWriter`]). `np` is `1 << j` in
+    // every layer family, so one sizing covers the whole run.
+    let mut span_writer = SpanWriter::new(lay_none.np);
 
     let plan = layer_plan(n, cfg.problem, Epilogue::Deferred);
     let rows = row_spans(&plan, n);
@@ -2051,6 +2294,7 @@ pub fn run<W: DiskWeight>(cfg: &RunConfig, ctx: W::Ctx) -> RunOutcome<W> {
                     let in_h = &mut in_hashers;
                     let out_h = &mut hashers;
                     let read_io = &mut span_reader;
+                    let write_io = &mut span_writer;
                     let stage_w = &mut stage;
                     let (fin_r, fout_r, tabs_r, units_r) = (&fin, &fout, &tabs, &units);
 
@@ -2096,7 +2340,7 @@ pub fn run<W: DiskWeight>(cfg: &RunConfig, ctx: W::Ctx) -> RunOutcome<W> {
                         while let Ok((unit, buf)) = done_rx.recv() {
                             let t = Instant::now();
                             bytes += iop.install(|| {
-                                write_unit(
+                                write_io.write_unit(
                                     tabs_r,
                                     lay_last,
                                     unit,
@@ -2188,7 +2432,7 @@ pub fn run<W: DiskWeight>(cfg: &RunConfig, ctx: W::Ctx) -> RunOutcome<W> {
                     bufs.1 = alt;
 
                     let t_write = Instant::now();
-                    phase_written += write_unit(
+                    phase_written += span_writer.write_unit(
                         &tabs,
                         lay_last,
                         unit,
@@ -2210,6 +2454,16 @@ pub fn run<W: DiskWeight>(cfg: &RunConfig, ctx: W::Ctx) -> RunOutcome<W> {
             "phase {ph} took {units_done} of its {} units through the pipeline",
             units.len()
         );
+
+        // The page carries go out here, on this thread, with the writer joined
+        // and nothing else touching the file. It has to be before the `fsync`
+        // and the commitment below, and it is also before the read-back check,
+        // which changes nothing: the unaligned writer had already put these
+        // bytes in the page cache by this point too, and a phase is committed
+        // by its checkpoint, not by its output file.
+        let t_flush = Instant::now();
+        span_writer.flush(&fout);
+        write_secs += t_flush.elapsed().as_secs_f64();
 
         // The input the phase actually consumed must be the array the phase
         // that wrote it committed to. This is the only check that sees bit rot
@@ -2493,6 +2747,185 @@ mod tests {
             );
         }
         let _ = std::fs::remove_file(&path);
+    }
+
+    /// Feeds one phase's worth of spans to a [`SpanWriter`] and returns the
+    /// file it produced, the per-bucket digests and the writer itself.
+    ///
+    /// `starts` is a synthetic layout — `starts[p] .. starts[p + 1]` is prefix
+    /// bucket `p` — and `spans[p]` its span lengths in slots, which must tile
+    /// the bucket exactly, as [`Layout::span_len`] guarantees they do. `by_unit`
+    /// delivers them the way a phase-A unit loop does (span `k` of every bucket,
+    /// then span `k + 1` of every bucket) rather than bucket by bucket, which is
+    /// phase B's order.
+    fn drive_writer(
+        spans: &[Vec<usize>],
+        starts: &[u64],
+        stage_slots: usize,
+        by_unit: bool,
+    ) -> (Vec<u8>, Vec<[u8; 32]>, SpanWriter) {
+        let bw = Mp32::BYTES;
+        let np = spans.len();
+        let total = starts[np];
+        // A per-call name: the tests below run concurrently and more than one
+        // of them drives the same shape.
+        static NEXT: AtomicU64 = AtomicU64::new(0);
+        let path = std::env::temp_dir().join(format!(
+            "m2disk-carry-{}-{}",
+            std::process::id(),
+            NEXT.fetch_add(1, Ordering::Relaxed)
+        ));
+        let f = OpenOptions::new()
+            .read(true)
+            .write(true)
+            .create(true)
+            .truncate(true)
+            .open(&path)
+            .expect("scratch array");
+        f.set_len(total).expect("size scratch array");
+
+        let value = |p: usize, k: usize, i: usize| {
+            let v = (p as u64 * 1_000_003 + k as u64 * 7919 + i as u64) % 4_294_967_291;
+            Mp32::from_reduced((v % 65_521) as u32)
+        };
+        let mut stage = vec![0u8; WRITE_ALIGN as usize + stage_slots * bw];
+        let mut w = SpanWriter::new(np);
+        let mut hashers: Vec<blake3::Hasher> = (0..np).map(|_| blake3::Hasher::new()).collect();
+        let depth = spans.iter().map(Vec::len).max().unwrap_or(0);
+        let order: Vec<(usize, usize)> = if by_unit {
+            (0..depth)
+                .flat_map(|k| (0..np).map(move |p| (p, k)))
+                .collect()
+        } else {
+            (0..np)
+                .flat_map(|p| (0..depth).map(move |k| (p, k)))
+                .collect()
+        };
+        for (p, k) in order {
+            let Some(&len) = spans[p].get(k) else {
+                continue;
+            };
+            if len == 0 {
+                continue;
+            }
+            let off = starts[p] + (spans[p][..k].iter().sum::<usize>() * bw) as u64;
+            let payload: Vec<Mp32> = (0..len).map(|i| value(p, k, i)).collect();
+            w.write_span(&f, p, off, &payload, &mut stage, &mut hashers[p]);
+        }
+        w.flush(&f);
+
+        let got = std::fs::read(&path).expect("read back");
+        let _ = std::fs::remove_file(&path);
+        let digests = hashers
+            .iter()
+            .map(|h| *h.finalize().as_bytes())
+            .collect::<Vec<_>>();
+        (got, digests, w)
+    }
+
+    /// A synthetic phase that hits every shape a span can have: shorter than a
+    /// page, ending exactly on a page boundary, empty, spanning many staging
+    /// slabs, in a bucket that starts mid-page, and a bucket with nothing in it
+    /// at all.
+    ///
+    /// Slot counts in slots of 4 bytes, so a page is 1024 of them.
+    fn edge_case_phase() -> (Vec<Vec<usize>>, Vec<u64>) {
+        let spans = vec![
+            // Three spans well under a page, the third landing the bucket
+            // exactly on the 4096 B boundary, then one of several pages.
+            vec![100, 1, 923, 4096],
+            // An empty span between two live ones.
+            vec![7, 0, 1000, 13],
+            // A bucket that starts mid-page.
+            vec![2000, 5],
+            // A bucket with no bytes at all.
+            vec![0, 0],
+        ];
+        let bw = Mp32::BYTES as u64;
+        let mut starts = vec![0u64];
+        for s in &spans {
+            let last = *starts.last().expect("seeded");
+            starts.push(last + s.iter().sum::<usize>() as u64 * bw);
+        }
+        (spans, starts)
+    }
+
+    /// The carry must not move a byte: the file, and every bucket digest, are
+    /// what a span-at-a-time writer produced, whichever order the units deliver
+    /// the spans in and however small the staging slab is.
+    #[test]
+    fn the_page_carry_writes_the_file_a_span_at_a_time_writer_would() {
+        let (spans, starts) = edge_case_phase();
+        let (want, want_digests, _) = drive_writer(&spans, &starts, 1 << 16, true);
+        assert_eq!(want.len() as u64, *starts.last().expect("sentinel"));
+        // One slot at a time is the multi-slab path at its most extreme: every
+        // span is staged in as many passes as it has slots.
+        for stage_slots in [1usize, 7, 1024, 1 << 16] {
+            for by_unit in [true, false] {
+                let (got, digests, w) = drive_writer(&spans, &starts, stage_slots, by_unit);
+                let at = got.iter().zip(&want).position(|(a, b)| a != b);
+                assert_eq!(
+                    (at, got.len()),
+                    (None, want.len()),
+                    "slab {stage_slots} slots, by_unit {by_unit}: first differing byte"
+                );
+                assert_eq!(
+                    digests, want_digests,
+                    "slab {stage_slots} slots, by_unit {by_unit}: bucket digests"
+                );
+                assert_eq!(w.staged, w.written, "slab {stage_slots}: byte ledger");
+                assert!(
+                    w.carry.iter().all(|c| c.buf.is_empty()),
+                    "slab {stage_slots}: a carry survived the flush"
+                );
+            }
+        }
+    }
+
+    /// The point of the exercise: a bucket pays at most two partial-page writes
+    /// per phase (its head page and whatever the flush is left holding),
+    /// against two per *span* before, and a bucket with no bytes pays none.
+    #[test]
+    fn a_bucket_writes_off_a_page_boundary_at_most_twice_a_phase() {
+        let (spans, starts) = edge_case_phase();
+        let (_, _, w) = drive_writer(&spans, &starts, 1 << 16, true);
+        // Buckets 0 and 1 start on a page boundary, bucket 2 does not, bucket 3
+        // is empty: one head write off a boundary, and three flushes.
+        assert_eq!(w.unaligned, 1, "writes starting off a page boundary");
+        let spanned: u64 = spans
+            .iter()
+            .map(|s| s.iter().filter(|&&l| l > 0).count() as u64)
+            .sum();
+        assert!(
+            w.writes < spanned,
+            "{} writes for {spanned} spans: the carry saved nothing",
+            w.writes
+        );
+    }
+
+    /// The carry is only sound because a bucket's spans are one ascending
+    /// contiguous run. A schedule that broke that has to stop the run rather
+    /// than write the carry to the wrong place.
+    #[test]
+    #[should_panic(expected = "do not abut its next span")]
+    fn a_gap_between_two_spans_of_one_bucket_is_fatal() {
+        let path = std::env::temp_dir().join(format!("m2disk-gap-{}", std::process::id()));
+        let f = OpenOptions::new()
+            .read(true)
+            .write(true)
+            .create(true)
+            .truncate(true)
+            .open(&path)
+            .expect("scratch array");
+        f.set_len(1 << 12).expect("size scratch array");
+        let mut stage = vec![0u8; WRITE_ALIGN as usize + (1 << 12)];
+        let mut w = SpanWriter::new(1);
+        let mut h = blake3::Hasher::new();
+        let payload = vec![Mp32::default(); 100];
+        w.write_span(&f, 0, 0, &payload, &mut stage, &mut h);
+        // 400 B are carried; a next span that starts a slot past them is a
+        // schedule bug, not something to write around.
+        w.write_span(&f, 0, 404, &payload, &mut stage, &mut h);
     }
 
     /// One reader thread builds no pool and one slab; more build both.

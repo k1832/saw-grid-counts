@@ -2232,6 +2232,98 @@ i.e. ~117 µs a request with one outstanding, and `pd-standard`'s ~30 MB/s is
 ceiling binds, which is where the read side should have been all along. That
 prediction is *not* measured here; the fleet will say.
 
+## H. Page-aligned array writes
+
+The `a(27)` fleet then found the *writer's* shape to be the next problem, and a
+much larger one. `write_unit` issued one `pwrite` per prefix-bucket span at the
+span's own offset — spans are 8-byte aligned and nothing more, e.g. 0xcd90 bytes
+at 0x381c3f9688. On a fresh file that is free: the pages do not exist yet, so
+ext4 takes the bytes and zero-fills the rest of the block. On a file whose
+blocks already exist — **every phase after the first**, since the two array
+files ping-pong — a partial page at either end of a span makes ext4 read that
+block off the disk first (`ext4_da_write_begin` -> `ext4_block_write_begin`,
+the writer thread in `D` state). The HDD tier measured the result on phase 2:
+~80 random 4 KiB reads/s against ~100 writes/s, a writer moving ~5 MB/s, and a
+phase heading for ~47 h where phase 0 had taken ~2.5 h. The boundary pages are
+not still in the page cache when the next unit reaches them, because the
+streaming input has evicted them in between.
+
+The fix is a **per-bucket page carry**. The writer keeps, for each prefix
+bucket, the bytes of its last partial page and the file offset they belong at;
+the bucket's next span is prepended with them, so the write starts on a page
+boundary, and only whole pages go down. At the end of the phase — before the
+`fsync`, the digest, the manifest line and the checkpoint — `SpanWriter::flush`
+writes what is left. A bucket therefore pays at most two partial-page writes per
+phase (its head page and its flush) instead of two per span. The state is
+`np` x 4 KiB, i.e. 32 MiB at the `a(27)` geometry's `np = 2^13 = 8192` buckets.
+
+**Why a bucket's spans can be carried.** A phase writes every prefix bucket in
+full, ascending, whatever shape its units have. Phase A units are ascending
+suffix windows over every prefix key, and `chunk_start(p, s) + span_len(p, s,
+s') == chunk_start(p, s')` for every layer family — both are the same prefix sum
+over the same `cum` row with the same blocked-block multiplier
+(`src/chunkidx.rs`) — so window `w` ends exactly where window `w + 1` starts, and
+an empty span moves neither. Phase B units are ranges of prefix keys over every
+suffix key, so a bucket is written by one unit in one span covering the whole
+bucket. Either way the bucket's bytes are one contiguous ascending run
+`[bucket_start(p), bucket_start(p + 1))`. Two buckets can share the page at
+their boundary but never a byte, so the order their two halves go down in does
+not matter. A carry that does not abut the next span of its bucket is a
+schedule bug and stops the run.
+
+**Why nothing a verifier sees moves.** The commitment hashes are fed the span
+bytes before any of this, in span order, exactly as before; `pwrite` is
+byte-addressed, so every byte lands at the offset it always had; and each is
+written exactly once, which `flush` asserts by comparing the bytes handed to the
+kernel with the bytes the spans staged. The `written=` ledger counts span bytes
+and is unchanged. **Resume is unaffected**: the carries never outlive a phase,
+and a phase killed before its flush leaves the output file short of up to
+`np` x 4 KiB — which is the same situation a torn output always was, because
+`--resume` re-hashes the *checkpointed* array (the interrupted phase's **input**)
+and redoes the phase from it, rewriting every byte of the output. No phase's
+output is ever read before its checkpoint goes down.
+
+The gate is `tests/aligned_writes.rs` — `saw`, `hampath` and `hamcycle` against
+the in-RAM sweep with the pipeline on and off, comparing the whole manifest, the
+run hash, the byte ledger, the residue and the final array; the `N = 14` array
+files pinned byte for byte (BLAKE3 of `arr0.bin` and `arr1.bin`) against what
+the pre-change writer produced; and a stopped-and-resumed campaign. In
+`src/m2disk.rs` the writer's own tests drive the span shapes: under a page,
+ending exactly on a page boundary, empty, longer than the staging slab, in a
+bucket that starts mid-page, in a bucket with no bytes at all, delivered in both
+phase A's and phase B's order, over staging slabs from one slot to 64K slots.
+Debug builds assert that a bucket writes off a page boundary at most once.
+
+### Measured
+
+`N = 18`, `--split 9 --ram-cap 64M --weight packed2 --pass 0 --audit-rate
+0.0625`, idle desktop, `strace -f -e trace=pwrite64` over the whole run (which
+is why the wall clocks are not the ones to read):
+
+| | `pwrite` calls | starting on a page boundary | ending on one | page boundaries touched |
+| --- | --- | --- | --- | --- |
+| before | 632,321 | 1,463 (0.23%) | 1,425 (0.23%) | 1,261,754 |
+| after | **545,966** | 526,547 (**96.44%**) | 526,509 (**96.44%**) | **38,876** |
+
+The last column is the one that costs a read on a file whose blocks exist:
+`2 x calls - aligned starts - aligned ends`. It falls **32x**, and the syscall
+count falls 14% on top because spans shorter than a page now merge into one
+write. The ~19.4k writes that still start off a boundary are the bucket head
+pages, one per bucket per phase (38 phases x 512 buckets); the ~19.5k that end
+off one are the flushes.
+
+Both runs put the same 11,699,192,552 B through `pwrite` — the ledger's
+11,699,192,544 plus the 8-byte seed write — which is the same statement
+`flush`'s assert makes: every byte is written exactly once. Both produced run
+hash `b4868126e32a7cf7c8ca11fa05fd3dbb99910ac0e7f7fbccb681f376b896cb7e` and
+byte-identical manifests, and two runs of the aligned writer produced identical
+syscall counts.
+
+The desktop's own wall clock barely moves — the `N = 18` array pair is ~1 GB
+against 62 GB of RAM, so the read-modify-writes are served from the page cache
+and cost no seek. The volume that made this visible is the fleet's HDD tier,
+where they cost one.
+
 ---
 
 # Memory-level parallelism: what was tried, and what actually paid
