@@ -146,6 +146,34 @@ fn ham_cycles_match_b003763_at_n19_mod_p61() {
     ham_cycle_residue_matches_b003763(10);
 }
 
+/// One 61-bit residue against `lit/b121788.txt`, mirroring
+/// `ham_cycle_residue_matches_b003763` above: only even `N` is Hamiltonian
+/// (see the module doc), so both new tests use even `N`.
+fn ham_path_residue_matches_b121788(n_cells: usize) {
+    let cfg = ParConfig {
+        in_place: true,
+        ..ParConfig::default()
+    };
+    let got = sweep2_par::<Mp61>(n_cells, Problem::HamPath, Epilogue::Deferred, cfg).acc;
+    let want = U256::from_dec_str(&bfile_value("b121788.txt", n_cells))
+        .expect("decimal b-file entry")
+        .rem_small(P61);
+    assert_eq!(got.value(), want, "A121788({n_cells}) mod 2^61-1");
+}
+
+/// `N = 14`: a 15x15 vertex grid, ~1 s.
+#[test]
+fn ham_paths_match_b121788_at_n14_mod_p61() {
+    ham_path_residue_matches_b121788(14);
+}
+
+/// `N = 16`: a 17x17 vertex grid, ~6 s: under the ignore threshold, so kept
+/// in the default suite.
+#[test]
+fn ham_paths_match_b121788_at_n16_mod_p61() {
+    ham_path_residue_matches_b121788(16);
+}
+
 /// Parity with `tools/ham_reference.py`, an independent plug DP that tracks
 /// vertex degrees explicitly rather than through mate codes — the second
 /// implementation `CLAUDE.md` §8 asks for before a value is trusted.
