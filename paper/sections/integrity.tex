@@ -326,8 +326,8 @@ range that sixteen moduli give.  For a new term of \seq{A007764} it would come
 from the fitted growth law.
 
 Choosing the number of moduli after seeing the reconstruction would be
-circular.  So each server campaign's number of passes, and with it the number
-of moduli, is fixed in its driver script, which entered the repository before
+circular.  So for each campaign on rented machines the number of passes, and
+with it the number of moduli, is fixed in its driver script, which entered the repository before
 the campaign started.  Of the desktop runs, only \seq{A001184}(11) changed its number of moduli:
 its script first planned fourteen moduli, and we cut them to twelve for memory
 after the 8-byte run reached 51\,GB, a change committed after the passes began
@@ -341,7 +341,7 @@ On every verdict the reconstruction tool prints the bit lengths of
 $\rnsrange$ and of the reconstruction, and it warns when the \emph{margin},
 the bit length of $\rnsrange$ less that of the value, here taken from the
 reconstruction, is under one modulus.  Because an estimate can be off, the provisioning rule also asks of a
-new term a margin of at least one modulus below its estimate.  The
+new term a margin of at least one modulus, computed from its estimate.  The
 reconstructed value of every new term in this paper has such a margin
 (Section~\ref{sec:results}).
 

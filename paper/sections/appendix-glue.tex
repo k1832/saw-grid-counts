@@ -702,8 +702,8 @@ $a$ & $b$ & Slots $i$, $i+1$ after taking & Note \\
 \end{table}
 
 The sweep starts from the state with \texttt{)} at slot $0$ and \texttt{.}
-elsewhere: the start corner is the corner-linked end of a partial path with no
-edge yet.  In every row but the last, the decision on the horizontal edge
+elsewhere: the \texttt{)} is the start corner, treated as a corner-linked end
+before it has an edge.  In every row but the last, the decision on the horizontal edge
 between slots $c$ and $c+1$ is followed by the decision on the vertical edge
 below slot $c$, and the row ends with the vertical edge below slot
 $\nverts-1$.  Each vertical decision is forced: a loose end continues

@@ -358,9 +358,9 @@ independently of us.  For the path rule and the cycle rule,
 Table~\ref{tab:variant-checks} shows that this covers every published count of
 Hamiltonian paths between opposite corners, and every published cycle count but
 those at 16 and 26 vertices per side, sizes we never ran.  The new cycle term
-came from the on-disk engine, whose cycle path we compared only with the
-in-memory engine, and only at 10 and 12 vertices per side.  The two engines
-share the code that applies the transition rule, so the published values check
+came from the engine on disk, which for cycles we compared with the engine in
+memory only at 10 and 12 vertices per side.  Both share the code that applies
+the transition rule, so the published values check
 that rule, but the parts of the disk schedule specific to cycles were checked
 only at those two small sizes.
 
@@ -452,8 +452,8 @@ $\sawcount{28}$, whose plan fits 64\,GB only with spot-check re-execution off
 
 Under the provisioning rule of Section~\ref{sec:integrity}, a campaign for
 $\sawcount{28}$ needs 22 moduli, 20 for the value and 2 redundant
-(Table~\ref{tab:notation}).  With 21, the margin below the estimate would be
-only 4 bits, under the one modulus the rule asks of a new term.  At two moduli
+(Table~\ref{tab:notation}).  With 21, the margin computed from the estimate
+would be only 4 bits, under the one modulus the rule asks of a new term.  At two moduli
 a pass, 22 moduli are eleven passes of 203\,TB each (Table~\ref{tab:budget}),
 about 2.2\,PB written in all.
 %% 22 = 20 + 2 (ext review A8, adjud-integrity.md): log2(10^176.039) = 584.79

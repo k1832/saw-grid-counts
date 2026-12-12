@@ -411,8 +411,8 @@ count array.
 \paragraph{Terms that rest on the engine alone.}
 Like \seq{A003763}(14), the new term \seq{A001184}(11) rests on the engine
 alone.  It was computed in memory on the
-desktop, whose memory has no error correction, by a build with uncommitted
-changes (Section~\ref{sec:repro}).  The only check on it is that
+desktop, whose memory has no error correction, by an engine version with
+uncommitted changes (Section~\ref{sec:repro}).  The only check on it is that
 its twelve residues are mutually consistent, which rules out a fault confined
 to one pass but not a fault that the machine repeats.  For both terms, what we
 checked does not cover a logic error in the rule changes of
@@ -696,7 +696,7 @@ and another the in-memory rows of Table~\ref{tab:results-ham}.
 In the logs of that script, the passes for \seq{A001184}(9), (10) and (11) and
 \seq{A003763}(11) and (12) peaked at no more than 0.81, 6.4, 25.8, 9.9 and
 39.8\,GiB of resident memory, and the 40 passes that gave the residues took
-12.3 hours in all.  The residue files name the build of each in-memory row of
+12.3 hours in all.  The residue files name the engine version of each in-memory row of
 Table~\ref{tab:results-ham}:
 revision \texttt{c27f73b} for \seq{A001184}(9) and (10) and
 \seq{A003763}(11), and revision \texttt{f32ea29} with uncommitted changes for
@@ -704,9 +704,9 @@ revision \texttt{c27f73b} for \seq{A001184}(9) and (10) and
 run script of that revision already holds the settings of the
 \seq{A003763}(12) run, and those of the \seq{A001184}(11) run appear first in
 the next revision, \texttt{3bde3cd}.  The files that hold the transition rule
-are identical in these three revisions and in the build that computed
+are identical in these three revisions and in the engine version that computed
 \seq{A003763}(14).
-One pass of each, rerun from a clean build of \texttt{3bde3cd}, gave the same
+One pass of each, rerun from revision \texttt{3bde3cd} with no uncommitted changes, gave the same
 residue modulo $2^{31}-1$ as the original pass.
 %% Spot check 2026-12-12: artifacts/ham/rerun-3bde3cd/ (both residues match).
 %% A2/B1: residue-file headers "code=c27f73b" and "code=f32ea29+dirty";

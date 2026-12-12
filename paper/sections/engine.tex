@@ -407,7 +407,9 @@ time per row is what makes extrapolation to larger grids credible.
 \begin{table}[t]
 \caption{Cost of one pass carrying two residues.  The first three rows are
 measured: $\sawcount{25}$ on the desktop, the other two from the ten passes of
-Table~\ref{tab:a26-passes} and of Table~\ref{tab:a27-passes}.  The last row, $\sawcount{28}$, the next term, is the
+Table~\ref{tab:a26-passes} and of Table~\ref{tab:a27-passes}, except that
+``Written'' is the engine's own byte count, which equals the write formula
+because each phase writes one whole set of states (Section~\ref{sec:cost-term}).  The last row, $\sawcount{28}$, the next term, is the
 write formula, equation~\eqref{eq:iobudget}, which gives no wall clock.
 ``Files'' is peak disk use, both array files at once.  The $\sawcount{26}$ wall clock is a range because
 some of those machines are interruptible (the provider may reclaim them), and
@@ -528,8 +530,8 @@ Our first attempt at $\sawcount{27}$ ran on six cloud machines
 (Table~\ref{tab:hardware}) and was abandoned when our cloud credits ran out.
 It found four separate causes of slow input and output.  The machines used two classes of network volume, the slower backed by
 hard disk drives (HDD) and the faster by solid-state drives (SSD).  We report
-the four together.  Table~\ref{tab:ioclass} gives the rates and phase times before and after each
-change.
+the four together.  Table~\ref{tab:ioclass} gives the rates and phase times before and after the
+changes for causes 2 to 4.
 
 \paragraph{Cause 1: one request at a time.}
 A unit of the first phase reads one span per bucket, and the first version of
@@ -630,10 +632,9 @@ write, and a short span often costs no request at all.  What does reach the
 drive returns in tens of microseconds, at a request rate a network volume does
 not offer.
 
-So a schedule validated on local storage can run on a network volume about
-five times slower, and by one projection more than ten times slower, than the same
-kind of phase on the same volume after the fixes, with no defect in the
-schedule.  On the slower class, a second phase took 13.7 hours before the
+So on a network volume, a schedule that works well on local storage can run
+about five times slower than it needs to, and by one projection more than ten
+times slower, for reasons outside the schedule.  On the slower class, a second phase took 13.7 hours before the
 first two fixes, at split column 13, and 2.7 hours after them, at split
 column 12.  A first phase was on course for 47 hours before the third fix,
 where later first phases of the same pass took 4.3 to 4.5 hours after all
@@ -668,7 +669,7 @@ threads.
 
 \begin{table}[!tp]
 \caption{Read and write rates on the two classes of rented volume, before and
-after each change of Section~\ref{sec:ioclass}, at 27 vertices per side, in
+after the changes for causes 2 to 4 of Section~\ref{sec:ioclass}, at 27 vertices per side, in
 megabytes per second except in rows that say hours or kilobytes.  The
 sequential-read rows are a plain read of one array file, and every other row is
 a phase of a pass.  A write row that names a read ran in the same phase.  In
@@ -676,8 +677,8 @@ the last group of rows the two reader settings were measured in different
 phases, and rates count the bytes a phase used rather than the bytes the volume
 moved.  HDD-backed and SSD-backed volumes are network volumes on hard disk
 drives and on solid-state drives.  In the first two groups the phase is a
-second phase, which reads whole buckets in file order, at split column 13
-before the fixes and 12 after.  After the fixes each of its units is one
+second phase, which reads whole buckets in file order: before the fixes at
+split column 13, with one request at a time, and after them at split column 12.  After the fixes each of its units is one
 bucket, read as one span by one thread, so of the reader changes only the wider
 read-ahead can act on it.  In the last two it is a first phase, which
 reads one 64\,KB span per bucket, so its reads are slower at the same reader
@@ -696,12 +697,12 @@ settings.  A dash marks a measurement not taken.}
 Measurement & \begin{tabular}[b]{@{}r@{}}HDD-backed\\volume\end{tabular}
   & \begin{tabular}[b]{@{}r@{}}SSD-backed\\volume\end{tabular} \\
 \midrule
-\multicolumn{3}{@{}l}{\emph{Causes 1 and 2, before: one request at a time, 128\,KB read-ahead}} \\
-Second-phase read, one request outstanding & 30 & 280 \\
+\multicolumn{3}{@{}l}{\emph{Cause 2, before: 128\,KB read-ahead, split column 13}} \\
+Second-phase read & 30 & 280 \\
 Phase write, beside that read & --- & 46 \\
 Sequential read, 128\,KB read-ahead size & 24 & --- \\
 Time for that phase, in hours & 13.7 & 1.6 \\
-\multicolumn{3}{@{}l}{\emph{Causes 1 and 2, after: 16\,MB read-ahead, split column 12}} \\
+\multicolumn{3}{@{}l}{\emph{Cause 2, after: 16\,MB read-ahead, split column 12}} \\
 Sequential read, 16\,MB read-ahead size & 249 & --- \\
 Second-phase read, whole buckets, one span per unit & 193 & 574 \\
 Phase write, beside that read, into a file not yet fully written & 152 & 903 \\

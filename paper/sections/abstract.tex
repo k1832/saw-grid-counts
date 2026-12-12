@@ -25,7 +25,7 @@ and 27 vertices per side, the smaller on rented 64\,GB machines and the larger
 on a 128\,GB server.  Each, computed modulo twenty primes, matches the
 published value.  Our first technique, an out-of-core sweep built on an
 invariant of earlier in-memory programs, keeps its count array on disk,
-reading and writing it contiguously in two phases per grid row.  The second is
+with contiguous reads and writes in two phases per row.  The second is
 an integrity layer with a stated fault model and a measured detection cost.
 It chains hashes of each phase's output, rechecks them on read-back,
 re-executes randomly sampled work units at 1 to 2\% of wall clock, and uses
@@ -37,4 +37,4 @@ After small changes, the sweep also gives four Hamiltonian terms new to our
 knowledge: three of corner-to-corner paths, in memory on a 64\,GB desktop with
 no hash chains or re-execution, and one of cycles, on disk on a second
 server.  A separately written Hamiltonian program confirms two path terms
-modulo two primes, and two rest on the engine alone.
+modulo two primes.  The other two terms rest on the engine alone.

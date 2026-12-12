@@ -48,7 +48,7 @@ position.  A path visits every vertex exactly when no vertex is left at degree z
 %% (checked 2026-12-12): Op2::Right drops the skip when slot i is `.` and not
 %% blocked; Op2::Down drops a state whose slot c is `.` and not blocked when
 %% bp_in == Some(c), which holds only at a row's last column.
-Two changes to the transition rule of Table~\ref{tab:rule} enforce this.  At
+Two changes to the transition rule of Appendix~\ref{app:rule} enforce this.  At
 a horizontal edge whose left vertex has degree zero, the edge may not be
 skipped, because otherwise that vertex could get at most the edge below it,
 which is present only below a loose end.  At the vertical edge below the last
