@@ -1,0 +1,1 @@
+~/a26-artifacts/residues-a26.txt: a redundant set needs at least 3 residues (2 redundant primes plus one carrying the value); got 2

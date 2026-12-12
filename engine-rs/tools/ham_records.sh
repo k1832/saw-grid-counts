@@ -14,34 +14,47 @@ BIN=./target/release
 COMMIT=$(git rev-parse --short HEAD)$(git diff --quiet || echo +dirty)
 B3763=../lit/b003763.txt
 
-# problem N passes [known value]
+# The box has 64 GB and the in-place sweep holds threads x max-group of
+# scratch on top of the array: hamcycle N=23 at 8 B reached 57 GB and was
+# OOM-killed twice (2026-09-06), taking the terminal session with it. So
+# that job runs mp32 (4 B, one lane per run, 12 runs), and every run is
+# capped so an overshoot aborts bench2 instead of the whole desktop.
+ulimit -v 50000000
+# problem N weight runs [known value]   (packed2: 2 lanes per run; mp32: 1)
 JOBS=(
-  "hampath 18 5"
-  "hamcycle 21 5 $(awk '$1 == 11 {print $2}' $B3763)"
-  "hampath 20 6"
-  "hamcycle 23 6 $(awk '$1 == 12 {print $2}' $B3763)"
-  "hampath 22 7"
+  "hampath 18 packed2 5"
+  "hamcycle 21 packed2 5 $(awk '$1 == 11 {print $2}' $B3763)"
+  "hampath 20 packed2 6"
+  "hampath 22 packed2 7"
+  "hamcycle 23 mp32 12 $(awk '$1 == 12 {print $2}' $B3763)"
 )
 
 for job in "${JOBS[@]}"; do
   set -- $job
-  P=$1; N=$2; PASSES=$3; KNOWN=${4:-}
+  P=$1; N=$2; W=$3; PASSES=$4; KNOWN=${5:-}
   D="$OUT/$P-N$N"
   mkdir -p "$D"
   RES="$D/residues.txt"
-  [ -f "$RES" ] || echo "# $P N=$N cells ($((N+1))x$((N+1)) vertices), bench2 --inplace packed2, code=$COMMIT" > "$RES"
+  [ -f "$RES" ] || echo "# $P N=$N cells ($((N+1))x$((N+1)) vertices), bench2 --inplace $W, code=$COMMIT" > "$RES"
   for I in $(seq 0 $((PASSES-1))); do
     LOG="$D/pass$I.log"
     if [ -f "$LOG" ] && grep -q "^ *$N " "$LOG"; then
       echo "== $P N=$N pass $I already done"; continue
     fi
     echo "== $P N=$N pass $I ($(date -u))"
-    $BIN/bench2 --problem "$P" --inplace --weight packed2 --pass "$I" "$N" 2>&1 | tee "$LOG"
-    # header: "... pass I: lane 0 = P0, lane 1 = P1"; row: N ... lo hi
-    P0=$(grep -o 'lane 0 = [0-9]*' "$LOG" | grep -o '[0-9]*$')
-    P1=$(grep -o 'lane 1 = [0-9]*' "$LOG" | grep -o '[0-9]*$')
-    read -r LO HI < <(awk -v n="$N" '$1 == n {print $(NF-1), $NF}' "$LOG")
-    printf '%s %s %s-N%s-p%s\n%s %s %s-N%s-p%s\n' "$P0" "$LO" "$P" "$N" "$I" "$P1" "$HI" "$P" "$N" "$I" >> "$RES"
+    $BIN/bench2 --problem "$P" --inplace --weight "$W" --pass "$I" "$N" 2>&1 | tee "$LOG"
+    if [ "$W" = packed2 ]; then
+      # header: "... pass I: lane 0 = P0, lane 1 = P1"; row: N ... lo hi
+      P0=$(grep -o 'lane 0 = [0-9]*' "$LOG" | grep -o '[0-9]*$')
+      P1=$(grep -o 'lane 1 = [0-9]*' "$LOG" | grep -o '[0-9]*$')
+      read -r LO HI < <(awk -v n="$N" '$1 == n {print $(NF-1), $NF}' "$LOG")
+      printf '%s %s %s-N%s-p%s\n%s %s %s-N%s-p%s\n' "$P0" "$LO" "$P" "$N" "$I" "$P1" "$HI" "$P" "$N" "$I" >> "$RES"
+    else
+      # header: "mp32 schedule entry I = P"; row: N ... residue
+      P0=$(grep -o 'entry [0-9]* = [0-9]*' "$LOG" | grep -o '[0-9]*$')
+      R=$(awk -v n="$N" '$1 == n {print $NF}' "$LOG")
+      printf '%s %s %s-N%s-p%s\n' "$P0" "$R" "$P" "$N" "$I" >> "$RES"
+    fi
   done
   if [ -n "$KNOWN" ]; then
     $BIN/rnscheck "$RES" --value "$KNOWN" 2>&1 | tee "$D/crt.txt" || true
