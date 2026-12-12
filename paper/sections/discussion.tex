@@ -136,13 +136,37 @@ therefore cost rather than feasibility.
 Both of our implementations were written by the same authors from the same
 understanding of the transition rule, so an error in that understanding would
 appear in both.  The mitigation is external: every size we can reach at all is
-checked against an independently computed published value, and the two new
-sequences of Section~\ref{sec:variants} were checked at every size for which a
-published value exists.  A second mitigation is the closed form of
-equation~\eqref{eq:statespace}: the number of reachable states is predicted
-before the run and checked after it, which catches a wide class of rule errors.
+checked against an independently computed published value.
+Table~\ref{tab:variant-checks} says how far that reaches for the two
+Hamiltonian rule changes.  It covers every published corner-to-corner path
+count and leaves three published cycle counts unchecked.  A second mitigation
+is the closed form of equation~\eqref{eq:statespace}: the number of reachable
+states is predicted before the run and checked after it, which catches a wide class of rule errors.
 The mistake reported in Section~\ref{sec:variants} was caught this way and not
 by inspection.
+
+\begin{table}[t]
+\caption{How far the Hamiltonian rule changes of Section~\ref{sec:variants} are
+checked against published values.  Sizes are vertices per side, and they step by
+two because Hamiltonian cycles exist only at an even number of vertices per side
+and corner-to-corner Hamiltonian paths only at an odd one.  ``Exact value''
+compares the whole integer, ``one residue'' compares the count modulo a single
+61-bit prime against the published value reduced the same way, and ``all
+residues'' compares a value reconstructed from ten residues.  The three
+unchecked cycle sizes are published values our runs have not reached, and the
+one at 24 vertices per side is running.}
+\label{tab:variant-checks}
+\small
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}L{96pt}L{50pt}L{48pt}L{56pt}L{52pt}@{}}
+\toprule
+Sequence & Exact value & One residue & All residues & Published, not checked \\
+\midrule
+\seq{A003763}, Hamiltonian cycles & 2 to 14 & 18, 20 & 22 & 16, 24, 26 \\
+\seq{A001184}, corner-to-corner paths & 3 to 13 & 15, 17 & --- & none \\
+\bottomrule
+\end{tabular}
+\end{table}
 
 \paragraph{External.}
 Every performance number in this paper comes from one desktop and two classes of

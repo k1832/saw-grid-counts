@@ -284,11 +284,53 @@ mistaken resume and a pass run with one mechanism switched off.}
 \end{table}
 
 \subsection{Faults observed during the campaigns}
-%% OUTLINE, and potentially the highest-value table in the paper.  Report every
-%% real fault the campaigns detected: the mechanism that caught it, the machine
-%% class, the point in the pass, and whether the pass was resumed or restarted.
-%% If the count is zero, SAY SO and give the exposure that produced the zero
-%% (bytes written, machine hours, whether the memory had error correction),
-%% because a zero with a stated exposure is also a measurement.
-\todo{fill in from the campaign records: detected faults, or a zero with the
-exposure that produced it.}
+%% A zero, reported with the exposure that produced it, which is what makes it
+%% a measurement rather than a silence.  Keep both halves: the numbers, and
+%% the two readings the zero admits.  A fault detected by a later campaign
+%% belongs here with the mechanism that caught it, the machine and the point in
+%% the pass.
+Nothing fired.  Across the ten passes that reconstruct $\sawcount{26}$, no
+check failed, and Table~\ref{tab:exposure} is the exposure that produced that
+zero.  One pass drew a warning rather than a failure.  It was resumed onto a
+rebuilt program, so its record names two versions of the code, and the verifier
+reports that pass as consistent with its artifacts but not fully covered.  The
+warning is in the table for the same reason the zero is: a run that hides its
+own irregularities is worth less than one that does not.
+
+A zero means something only with its exposure beside it, and even then it
+admits two readings.  Either no fault occurred in these passes, or one occurred
+below what the layer detects.  The second reading is not a remote one.  The
+sampled re-execution repeats one unit in 64, the read-back digests cover bytes
+on the drive rather than bytes in memory, and no mechanism here sees a fault
+that repeats.  The rented machines are also the favourable case for the fault
+model of this section, because the provider builds them with error-correcting
+memory. \todo{cite the provider's documentation for the error-correcting
+memory}  The desktop's memory has no error correction, and no campaign on it
+has yet written or run for anything close to the totals in the table, so the
+class of fault this section is most concerned with is the one our exposure
+covers least.
+
+\begin{table}[t]
+\caption{The exposure that produced a zero.  Every figure is the total over the
+ten passes that reconstruct $\sawcount{26}$, one pass per rented machine, and
+the counts of checks are what the ten verifier reports list.  The one warning
+is the pass resumed onto a rebuilt program.  The rented machines carry
+error-correcting memory, which is a property of the platform rather than a
+measurement of ours, so this exposure says least about the fault class the
+desktop is most open to.}
+\label{tab:exposure}
+\small
+\begin{tabular}{@{}lr@{}}
+\toprule
+Measure & Total over the ten passes \\
+\midrule
+Passes, one per machine & 10 \\
+Machine hours, eight cores each & 468.6 \\
+Written to network SSD & 231.5\,TB \\
+Units recomputed and compared & 4\,060 of 266\,240 \\
+Phases whose input was checked against its digest & 520 of 520 \\
+Checks that failed & 0 \\
+Checks that warned & 1 \\
+\bottomrule
+\end{tabular}
+\end{table}

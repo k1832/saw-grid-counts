@@ -34,7 +34,10 @@ recomputing.  Wall clock is not comparable across rows, because the problems
 differ; it is given so the reader can see the scale of each undertaking.  Cells
 marked TBD come from sources we have read only in part.  The last row before
 ours is thousands of volunteer machines rather than one, so its core count is
-written as ``many''.}
+written as ``many''.  Our row is ten rented machines, one pass on each, with
+eight physical cores, 64\,GB of memory and 1.2\,TB of network SSD scratch
+apiece, so its wall clock is per pass.  The ten passes wrote 231.5\,TB
+in total.}
 \label{tab:comparison}
 \footnotesize
 \setlength{\tabcolsep}{3pt}
@@ -72,13 +75,18 @@ Distributed primality search
   & the certificate \\
 \midrule
 This work
-  & \tbd & 64\,GB & 20 & \tbd
-  & disjoint sets of moduli on different machines, against published terms and
-    the fitted growth law
-  & the record of each pass, its digests, its re-executions, its residues \\
+  & $\sawcount{26}$, reproduction & 64\,GB & 8 & 45.2 to 50.3\,h per pass
+  & twenty moduli, two of them redundant, a different pair per machine,
+    digests re-derived on read-back, and 1.5\% of the units re-executed
+  & the record of each pass, its digests, its re-executions, its residues, and
+    an attestation over them \\
 \bottomrule
 \end{tabular}
 \end{table}
+
+\todo{add a row for $\sawcount{27}$ and one for $\sawcount{28}$ when those
+campaigns finish.  Until then this table claims the reproduction and nothing
+more.}
 
 Two observations follow from the table, and both are narrower than they may
 look.  First, the two rows closest to our problem carry the least inspectable
