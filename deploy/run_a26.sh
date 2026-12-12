@@ -13,6 +13,10 @@ START=${1:-0}
 
 for P in $(seq "$START" 9); do
   DIR=/mnt/scratch/a26-p$P
+  if [ -f "$ART/pass$P.attestation" ] && grep -q "0 failed" "$ART/pass$P.attestation"; then
+    echo "=== pass $P already attested, skipping ==="
+    continue
+  fi
   echo "=== pass $P -> $DIR ($(date -u)) ==="
   if [ -f "$DIR/checkpoint.txt" ]; then
     RESUME=--resume
