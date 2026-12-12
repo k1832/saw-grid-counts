@@ -26,7 +26,7 @@ for P in $(seq "$START" "$END"); do
     RESUME=""
     mkdir -p "$DIR"
   fi
-  $BIN/m2run --dir "$DIR" --weight packed2 --pass "$P" --split ${SPLIT:-11} \
+  $BIN/m2run --dir "$DIR" --weight packed2 --pass "$P" --split ${SPLIT:-13} \
     --ram-cap ${RAM_CAP:-20G} --audit-rate 0.015625 $RESUME 26 2>&1 | tee -a "$ART/pass$P.log"
   $BIN/m3verify --dir "$DIR" 2>&1 | tee "$ART/pass$P.attestation"
   grep -q "0 failed" "$ART/pass$P.attestation" || { echo "ATTESTATION FAILED, pass $P — stopping"; exit 1; }
