@@ -87,22 +87,81 @@ the input and output for it~\citep{korf2004frontier}.
 
 \begin{figure}[t]
 \centering
-\figplaceholder{60mm}{FIGURE 3 (to draw).  The array drawn as a rectangle, the
-left-hand bucket key on the vertical axis and the right-hand key on the
-horizontal, with the file's linear order shown as a snake through it.
-(a) First phase: a unit is a full-height vertical strip covering a whole number
-of key pairs; shade it and draw its spans as one short segment per bucket, with
-a callout giving the span length at two settings, about 720\,KB and about
-32\,KB.  (b) Second phase: a unit is a horizontal band of whole buckets, whose
-spans are adjacent, hence one long sequential run.  (c) The two array files,
-with arrows showing that a phase reads one and writes the other, and the
-checkpoint naming the one that is intact.  Inset on (a): why a pair of buckets,
-and not a single bucket, is closed under the layer that straddles the split.}
-\caption{The disk schedule.  The first phase of a row traverses pairs of
-right-hand buckets and the second traverses left-hand buckets, so no transition
-ever leaves the block of the array that is in memory.  Each phase reads one of
-the two array files and writes the other, which is why a crash can damage only
-the file the checkpoint does not name.}
+\begin{tikzpicture}[
+  x=4.0mm, y=4.0mm,
+  cell/.style={draw=black!35, line width=0.3pt, fill=white,
+               minimum size=4.0mm, inner sep=0pt},
+  hot/.style={draw=black!70, line width=0.5pt, fill=figblue!22,
+              minimum size=4.0mm, inner sep=0pt},
+  order/.style={black!55, line width=0.4pt, -{Straight Barb[length=1.2mm]}},
+  lbl/.style={font=\scriptsize},
+  tny/.style={font=\tiny},
+  arrowto/.style={-{Straight Barb[length=1.4mm]}, line width=0.5pt},
+  filebox/.style={draw=black!60, rounded corners=1pt, line width=0.5pt,
+                  minimum width=20mm, minimum height=5.5mm, font=\scriptsize}]
+
+%% ---------------- panel (a): the first phase of a row -------------------
+\begin{scope}
+  \foreach \r in {0,...,5} \foreach \c in {0,...,7} \node[cell] at (\c,-\r) {};
+  \foreach \r in {0,...,5} \foreach \c in {4,5} \node[hot] at (\c,-\r) {};
+  \draw[black!70, line width=0.5pt] (3.5,0.75) -- (5.5,0.75);
+  \node[tny, anchor=south, inner sep=1pt] at (4.5,0.8) {one unit};
+  \draw[order] (-1.1,0.5) -- (-1.1,-5.5);
+  \node[tny, rotate=90, anchor=south] at (-1.35,-2.5) {prefix bucket};
+  \draw[order] (-0.5,-6.1) -- (7.5,-6.1);
+  \node[tny, anchor=north] at (3.5,-6.4) {suffix key};
+  \draw[arrowto, figorange] (8.5,-3.6) -- (5.6,-3.0);
+  \node[tny, figorange, anchor=west, align=left, text width=16mm]
+    at (8.5,-3.9) {one span: this bucket's share of the unit};
+  \node[lbl, anchor=north, align=center] at (3.5,-7.5)
+    {(a) first phase, the layers\\ left of the split column};
+\end{scope}
+
+%% ---------------- panel (b): the second phase ---------------------------
+\begin{scope}[shift={(16.2,0)}]
+  \foreach \r in {0,...,5} \foreach \c in {0,...,7} \node[cell] at (\c,-\r) {};
+  \foreach \c in {0,...,7} \node[hot] at (\c,-3) {};
+  \draw[order] (-1.1,0.5) -- (-1.1,-5.5);
+  \node[tny, rotate=90, anchor=south] at (-1.35,-2.5) {prefix bucket};
+  \draw[order] (-0.5,-6.1) -- (7.5,-6.1);
+  \node[tny, anchor=north] at (3.5,-6.4) {suffix key};
+  \draw[arrowto, figorange] (8.9,-1.9) -- (7.6,-2.8);
+  \node[tny, figorange, anchor=west, align=left, text width=17mm]
+    at (8.6,-1.4) {one unit, one span};
+  \node[lbl, anchor=north, align=center] at (3.5,-7.5)
+    {(b) second phase, the layers\\ from the split column on};
+\end{scope}
+
+%% ---------------- panel (c): the two array files ------------------------
+\begin{scope}[shift={(0.5,-12.6)}]
+  \node[filebox] (fone) at (2.6,0) {array file 1};
+  \node[filebox] (ftwo) at (12.4,0) {array file 2};
+  \draw[arrowto] (fone.north east) to[out=32,in=148] node[tny, above, pos=0.5]
+    {a phase reads one file and writes the other} (ftwo.north west);
+  \draw[arrowto] (ftwo.south west) to[out=-148,in=-32] node[tny, below, pos=0.5]
+    {the next phase swaps their roles} (fone.south east);
+  \node[tny, anchor=west, align=left, text width=40mm] at (17.4,0)
+    {a crash can tear only the file being written, and the checkpoint names
+     the other one};
+  \node[lbl, anchor=north] at (7.5,-2.5) {(c) the two array files};
+\end{scope}
+\end{tikzpicture}
+\caption{The disk schedule for one grid row.  The rectangle is the count array
+as it lies on the drive: one row of cells is a prefix bucket, meaning all the
+states that agree on the grouping bits left of the split column, and position
+within a row is the suffix key, the bits from the split column on.  The file
+runs along a row and then down to the next, in the direction of the grey
+arrows.  Every layer in the first phase leaves the suffix key alone, so a unit
+(a) is a window of suffix keys taken across every prefix bucket, and it reaches
+the drive as one span per bucket.  The window is a whole number of key pairs
+because the single layer that straddles the split column moves a state between
+the two keys of a pair and nowhere else.  Every layer in the second phase
+leaves the prefix key alone, so a unit (b) is one whole prefix bucket, whose
+span is a contiguous run of the file.  The campaign measured spans of about
+720\,KB at 25 cells per side with 512 units in a phase, and about 32\,KB at 26
+cells with 4096 units, which is the difference behind the input rates of
+Table~\ref{tab:ioclass}.  No phase writes outside the block it holds in memory,
+and the schedule contains no reshuffling pass.}
 \label{fig:schedule}
 \end{figure}
 

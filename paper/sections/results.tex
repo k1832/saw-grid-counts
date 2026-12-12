@@ -193,19 +193,80 @@ Sequence & Object & Vertices per side & Digits & Moduli & Margin & Method & Stat
 
 \begin{figure}[t]
 \centering
-\figplaceholder{52mm}{FIGURE 5 (to draw).  A timeline, one horizontal band per
-machine, calendar time along the $x$ axis.  Each band shows the passes that
-machine executed as blocks, with interruptions marked where a rented machine
-was reclaimed and the pass resumed.  Above the bands, a cumulative line of
-money spent; below them, a cumulative line of bytes written, with the drive
-endurance budget of the desktop drawn as a horizontal rule so the reader can
-see how close a campaign comes to it.  Annotate the point at which each set of
-residues was reconstructed, and mark the one pass that was rerun after a
-detected fault, if there is one.}
-\caption{The campaign as it actually ran.  Each band is one machine, each block
-one pass, and the gaps are interruptions on rented machines rather than idle
-time.  The two cumulative lines are the two budgets that bind: money and bytes
-written.}
+\begin{tikzpicture}[
+  x=5.9mm, y=1mm,
+  meas/.style={draw=figblue!85, line width=0.45pt, fill=figblue!30},
+  proj/.style={draw=black!55, line width=0.45pt,
+               pattern=north east lines, pattern color=black!35},
+  tny/.style={font=\tiny},
+  ax/.style={black!70, line width=0.45pt}]
+
+%% ---- bands, one per campaign -------------------------------------------
+\filldraw[meas] (0.14,44) rectangle (1.62,48);
+\node[tny, anchor=south west] at (0.1,48.8)
+  {milestones M0 to M3 on the desktop: the sweep, the disk schedule,
+   the integrity layer};
+
+\filldraw[meas] (2.0,33) rectangle (7.08,37);
+\node[tny, anchor=south west] at (2.0,37.8)
+  {\sawcount{26}: ten passes, one per rented machine};
+\draw[figblue!85, line width=0.45pt] (7.08,32) -- (7.08,38.4);
+\node[tny, anchor=west] at (7.25,35) {all ten attested, 7 Sept};
+
+\filldraw[meas] (5.08,22) rectangle (7.49,26);
+\filldraw[proj] (7.49,22) rectangle (20.0,26);
+\node[tny, anchor=south west] at (5.08,26.8)
+  {\sawcount{27}: four machines on the slower volume class, passes 0 to 5};
+\node[tny, fill=white, inner sep=1pt] at (13.7,24) {projected to finish 20 Sept};
+\draw[ax] (6.0,21.3) -- (6.0,26.7);
+
+\filldraw[meas] (6.0,11) rectangle (7.49,15);
+\filldraw[proj] (7.49,11) rectangle (17.0,15);
+\node[tny, anchor=south west] at (6.0,15.8)
+  {\sawcount{27}: two machines on the faster volume class, passes 6 to 9};
+\node[tny, fill=white, inner sep=1pt] at (12.2,13) {projected to finish 17 Sept};
+\draw[ax] (7.0,10.3) -- (7.0,15.7);
+
+\filldraw[meas] (6.26,0) rectangle (7.4,4);
+\node[tny, anchor=west] at (7.6,2)
+  {Hamiltonian paths and cycles, in the memory of the desktop};
+
+%% ---- the two input fixes ------------------------------------------------
+\draw[figorange, line width=0.5pt, densely dotted] (6.95,9.5) -- (6.95,27.5);
+\node[tny, figorange, anchor=east, align=right] at (6.8,7.5)
+  {both input fixes\\ deployed, 6--7 Sept};
+
+%% ---- time axis ----------------------------------------------------------
+\draw[ax] (0,-3) -- (21.2,-3);
+\foreach \d/\lab in {0/{31 Aug}, 3/{3 Sept}, 6/{6 Sept}, 9/{9 Sept},
+                     12/{12 Sept}, 15/{15 Sept}, 18/{18 Sept}, 21/{21 Sept}} {
+  \draw[ax] (\d,-3) -- (\d,-4.4);
+  \node[tny, anchor=north] at (\d,-5.0) {\lab};}
+\draw[black!60, densely dashed, line width=0.45pt] (7.49,-3.4) -- (7.49,26.6);
+\node[tny, anchor=north, align=center, text width=44mm] at (7.49,-9.6)
+  {measured up to here; the hatched bars are projections};
+
+%% ---- key ---------------------------------------------------------------
+\filldraw[meas] (18.3,2.6) rectangle (19.2,5.6);
+\node[tny, anchor=west] at (19.4,4.1) {measured};
+\filldraw[proj] (18.3,-1.4) rectangle (19.2,1.6);
+\node[tny, anchor=west] at (19.4,0.1) {projected};
+\end{tikzpicture}
+\caption{The campaigns in calendar time, in coordinated universal time.  Each
+bar is one group of machines working on one term.  The engine, the disk
+schedule and the integrity layer were finished on the desktop on 31 August and
+1 September.  The ten passes that reconstruct $\sawcount{26}$ ran on ten rented
+machines from 2 September, and the last of them attested early on 7 September.
+The $\sawcount{27}$ campaign is still running: four machines on the slower
+class of rented volume carry passes 0 to 5 and two on the faster class carry
+passes 6 to 9, the first pair starting on 5 September and the last machine on 7
+September, at the ticks inside those two bars.  The Hamiltonian terms were computed on the desktop, in memory, on 6
+and 7 September.  The hatched parts of the two $\sawcount{27}$ bars are not
+measurements: they extend each group at the rate its phases were running once
+both input fixes of Section~\ref{sec:ioclass} were deployed, which is five days
+a pass on the faster volume class and six on the slower.  Money is not shown
+here, because the campaign accounts are not yet reconciled; cost per machine is
+reported in Table~\ref{tab:hardware} when it is known.}
 \label{fig:timeline}
 \end{figure}
 

@@ -30,20 +30,122 @@ pair, or the single position whose next horizontal edge is blocked.
 
 \begin{figure}[t]
 \centering
-\figplaceholder{54mm}{FIGURE 1 (to draw).  Three panels, left to right.
-(a) A grid of $5 \times 5$ vertices with the sweep frozen part-way through a
-row: decided edges solid, undecided edges faint, the frontier vertices ringed,
-the partial paths in two colours.  (b) The same frontier written as a string of
-four symbols, with arcs drawn above it joining the paired ends, so that the
-reader sees why no partner indices are stored.  (c) One layer applied to that
-state: the two columns it touches, the successor that takes the edge and the
-successor that skips it, and the far-end change that keeps the grouping bits of
-Section~4 unchanged.  Label the blocked position explicitly in (b) and (c).}
-\caption{A frontier state, and one edge decision applied to it.  The frontier
-is the ringed row of vertices in panel (a).  Panel (b) is its summary as a
-string of four symbols, whose nesting removes the need to store which loose end
-is joined to which.  Panel (c) shows the two successors that an edge decision
-produces.}
+\begin{tikzpicture}[
+  x=6.6mm, y=6.6mm,
+  decided/.style={black!45, line width=0.45pt},
+  undecided/.style={black!28, line width=0.5pt, densely dotted},
+  walk/.style={figblue, line width=1.4pt, line cap=round, line join=round},
+  ring/.style={circle, draw=black, fill=white, inner sep=0pt,
+               minimum size=2.7mm, line width=0.5pt},
+  vdot/.style={circle, fill=black!45, inner sep=0pt, minimum size=0.85mm},
+  cut/.style={black, densely dashed, line width=0.6pt},
+  order/.style={black!45, line width=0.45pt, -{Straight Barb[length=1.1mm]}},
+  lbl/.style={font=\scriptsize},
+  tny/.style={font=\tiny},
+  code/.style={font=\ttfamily\small},
+  arrowto/.style={-{Straight Barb[length=1.3mm]}, line width=0.5pt}]
+
+%% ---------------- panel (a): one partial drawing ------------------------
+\begin{scope}
+  \foreach \a/\b/\c/\d in {0/0/1/0, 1/0/2/0, 2/0/3/0,
+                           0/1/1/1, 1/1/2/1, 2/1/3/1, 0/2/1/2, 1/2/2/2,
+                           0/0/0/1, 1/0/1/1, 2/0/2/1, 3/0/3/1,
+                           0/1/0/2, 1/1/1/2, 2/1/2/2, 3/1/3/2,
+                           0/2/0/3, 1/2/1/3}
+    \draw[decided] (\a,\b) -- (\c,\d);
+  \foreach \a/\b/\c/\d in {2/2/3/2, 0/3/1/3, 1/3/2/3, 2/3/3/3,
+                           2/2/2/3, 3/2/3/3}
+    \draw[undecided] (\a,\b) -- (\c,\d);
+  \foreach \x in {0,1,2,3} \foreach \y in {0,1,2,3} \node[vdot] at (\x,\y) {};
+  \foreach \y in {0,1} \draw[order] (-0.35,\y-0.30) -- (3.35,\y-0.30);
+  \draw[order] (-0.35,1.70) -- (1.30,1.70);
+  \draw[walk] (0,0) -- (0,3);
+  \draw[walk] (1,3) -- (1,1) -- (3,1) -- (3,2);
+  \draw[cut] (-0.55,3.13) -- (1.5,3.13) -- (1.5,2.13) -- (3.55,2.13);
+  \foreach \x/\y/\s in {0/3/0, 1/3/1, 2/2/2, 3/2/3} {
+    \node[ring] at (\x,\y) {};
+    \node[tny] at (\x+0.32,\y+0.36) {\s};}
+  \node[tny, anchor=east] at (-0.25,0) {start};
+  \node[tny, anchor=west] at (3.2,3) {end};
+  \node[lbl, anchor=north] at (1.5,-0.95) {(a) one partial drawing};
+\end{scope}
+
+%% ---------------- panel (b): another with the same summary --------------
+\begin{scope}[shift={(5.0,0)}]
+  \foreach \a/\b/\c/\d in {0/0/1/0, 1/0/2/0, 2/0/3/0,
+                           0/1/1/1, 1/1/2/1, 2/1/3/1, 0/2/1/2, 1/2/2/2,
+                           0/0/0/1, 1/0/1/1, 2/0/2/1, 3/0/3/1,
+                           0/1/0/2, 1/1/1/2, 2/1/2/2, 3/1/3/2,
+                           0/2/0/3, 1/2/1/3}
+    \draw[decided] (\a,\b) -- (\c,\d);
+  \foreach \a/\b/\c/\d in {2/2/3/2, 0/3/1/3, 1/3/2/3, 2/3/3/3,
+                           2/2/2/3, 3/2/3/3}
+    \draw[undecided] (\a,\b) -- (\c,\d);
+  \foreach \x in {0,1,2,3} \foreach \y in {0,1,2,3} \node[vdot] at (\x,\y) {};
+  \draw[walk] (0,0) -- (0,3);
+  \draw[walk] (1,3) -- (1,1) -- (2,1) -- (2,0) -- (3,0) -- (3,2);
+  \draw[cut] (-0.55,3.13) -- (1.5,3.13) -- (1.5,2.13) -- (3.55,2.13);
+  \foreach \x/\y/\s in {0/3/0, 1/3/1, 2/2/2, 3/2/3} {
+    \node[ring] at (\x,\y) {};
+    \node[tny] at (\x+0.32,\y+0.36) {\s};}
+  \node[lbl, anchor=north] at (1.5,-0.95) {(b) another one, same summary};
+\end{scope}
+
+%% ---------------- panel (c): that state, drawn twice --------------------
+\begin{scope}[shift={(13.2,1.05)}]
+  \node[tny, anchor=south] at (2,1.65) {one partial path, both ends here};
+  \draw[walk] (1,0.25) .. controls (1,1.45) and (3,1.45) .. (3,0.25);
+  \draw[walk] (0,0.25) .. controls (0,1.1) and (-1.0,1.0) .. (-1.15,0.3);
+  \node[tny, anchor=north, align=center, text width=17mm] at (-1.15,0.16)
+    {back to the\\ start corner};
+  \foreach \x in {0,1,2,3} \node[ring] at (\x,0) {};
+  \foreach \x in {0,1,2,3} \draw[black!28, densely dotted] (\x,-0.3) -- (\x,-0.7);
+  \foreach \x/\s in {0/{)}, 1/{(}, 2/{.}, 3/{)}}
+    \node[code] at (\x,-1.0) {\s};
+  \draw[figorange, line width=0.7pt]
+    (1,-1.35) .. controls (1,-2.0) and (3,-2.0) .. (3,-1.35);
+  \node[tny, figorange, anchor=north] at (2,-2.05) {nesting gives the pairing};
+  \foreach \x in {0,1,2,3} \node[tny, black!55] at (\x,-2.75) {\x};
+  \node[tny, black!55, anchor=east] at (-0.45,-2.75) {slot};
+  \node[tny, anchor=east] at (-0.35,-1.0) {unmatched};
+  \node[lbl, anchor=north] at (1.5,-3.15) {(c) the same state, twice};
+\end{scope}
+
+%% ---------------- panel (d): one layer applied --------------------------
+\begin{scope}[shift={(0,-4.8)}]
+  \node[lbl, anchor=west] at (-0.6,0.95)
+    {(d) one layer: the edge between slots 2 and 3};
+  \node[code, anchor=west] at (0.1,-0.3) {)(.)};
+  \draw[arrowto] (1.9,-0.15) -- (3.1,0.25);
+  \draw[arrowto] (1.9,-0.45) -- (3.1,-0.85);
+  \node[tny, anchor=south] at (2.5,0.02) {skip it};
+  \node[tny, anchor=north] at (2.5,-0.62) {take it};
+  \node[code, anchor=west] at (3.2,0.3) {)(.)};
+  \node[code, anchor=west] at (3.2,-0.9) {)()*};
+  \node[tny, anchor=west, text width=46mm] at (5.3,0.3)
+    {the state does not change};
+  \node[tny, anchor=west, text width=46mm] at (5.3,-0.9)
+    {the right end moves to slot 2, and slot 3 is now inside the path, which
+     \texttt{*} records};
+\end{scope}
+\end{tikzpicture}
+\caption{A frontier state, and one layer applied to it, on a grid of
+$4 \times 4$ vertices.  Panels (a) and (b) freeze the sweep at the same point:
+the solid edges have been decided, the dotted ones have not, the four ringed
+vertices under the dashed line are the frontier, and the grey arrows are the
+order in which the sweep visits the rows, left to right within a row, the last
+of them stopping where the sweep has reached.  The two drawings differ, but they leave the same slots occupied and joined the same
+way, so both are summarised by the same frontier state and their counts are
+added.  Four partial drawings share this state at this point.  Panel (c) draws
+the state twice: as its loose ends, and as the string the program stores, in
+which \texttt{.} is a free slot, \texttt{(} a left end and \texttt{)} a right
+end.  Nesting says which end goes with which, so no partner index is stored,
+and the partial path that runs back to the start corner keeps an unmatched
+right end.  Panel (d) applies the next layer, whose two successors are the two
+ways to decide one edge; \texttt{*} marks the one slot that is inside a partial
+path and can therefore take no edge to its right.  Every state, string and
+count here was computed with the reference implementation of the sweep and
+checked against a separate enumeration of all partial drawings at this point.}
 \label{fig:frontier}
 \end{figure}
 
@@ -74,20 +176,96 @@ states.
 
 \begin{figure}[t]
 \centering
-\figplaceholder{56mm}{FIGURE 2 (to draw).  Semi-logarithmic plot against
-$\Ncells = 4 \ldots 27$ cells per side.  Three series: the closed form of
-equation~(1) as a line; our measured peak number of live states as filled
-circles, which lie on the line at every size measured up to $\Ncells = 23$; and
-the peak for the encoding that stores partner indices as open squares, a
-constant factor 1.27 above, measured to $\Ncells = 17$.  Right-hand axis in
-bytes at four bytes an entry, with horizontal rules at 64\,GB and 2\,TB so the
-reader can see which sizes fit in desktop memory and which fit on one desktop
-drive.  Mark the three campaign sizes.  Inset: the ratio between consecutive
-sizes, drifting from 2.52 to about 2.83.}
-\caption{How the number of frontier states grows.  The line is the closed form
-of equation~\eqref{eq:statespace} and the filled circles are measured peaks,
-which lie on it.  Each step of one in the grid size costs a factor of about 2.8
-in both memory and time, which is why the sequence advances slowly.}
+\begin{tikzpicture}
+\begin{axis}[
+  name=main,
+  width=0.86\linewidth, height=66mm,
+  scale only axis,
+  ymode=log,
+  xmin=4.3, xmax=29.7, ymin=20, ymax=2e13,
+  xlabel={$\nverts$, vertices per side (the grid has $\nverts-1$ cells per side)},
+  ylabel={frontier states $\statespace{\nverts}$ in one layer},
+  xtick={5,8,11,14,17,20,23,26,29},
+  ytick={1e2,1e4,1e6,1e8,1e10,1e12},
+  yminorticks=false,
+  tick label style={font=\footnotesize},
+  label style={font=\footnotesize},
+  legend style={font=\footnotesize, at={(0.5,-0.19)}, anchor=north,
+                draw=black!30, fill=white, legend columns=2, column sep=7pt,
+                row sep=1pt, inner sep=3pt},
+  axis line style={black!60},
+  tick style={black!60},
+  clip=false]
+
+  %% campaign sizes
+  \draw[black!45, densely dashed] (axis cs:26,1e8) -- (axis cs:26,2e13);
+  \node[font=\scriptsize, rotate=90, anchor=west, inner sep=1.5pt]
+    at (axis cs:26,1.7e13) {\sawcount{26}};
+  \draw[black!45, densely dashed] (axis cs:27,1e8) -- (axis cs:27,2e13);
+  \node[font=\scriptsize, rotate=90, anchor=west, inner sep=1.5pt]
+    at (axis cs:27,1.7e13) {\sawcount{27}};
+  \draw[black!45, densely dashed] (axis cs:28,1e8) -- (axis cs:28,2e13);
+  \node[font=\scriptsize, rotate=90, anchor=west, inner sep=1.5pt]
+    at (axis cs:28,1.7e13) {\sawcount{28}};
+
+  %% what fits where, at four bytes an entry
+  \draw[black!55, dashdotted] (axis cs:4.3,1.6e10) -- (axis cs:29.7,1.6e10);
+  \node[font=\scriptsize, anchor=south west, inner sep=1.5pt]
+    at (axis cs:5.0,1.75e10) {64\,GB of memory at 4 bytes an entry};
+  \draw[black!55, dashdotted] (axis cs:4.3,5e11) -- (axis cs:29.7,5e11);
+  \node[font=\scriptsize, anchor=south west, inner sep=1.5pt]
+    at (axis cs:5.0,5.5e11) {2\,TB drive at 4 bytes an entry};
+
+  \addplot[figblue, line width=0.9pt] table[x=n,y=states]
+    {figures/statecounts-closed.dat};
+  \addlegendentry{closed form, eq.~\eqref{eq:statespace}}
+  \addplot[only marks, mark=*, mark size=1.25pt, figblue] table[x=n,y=states]
+    {figures/statecounts-compact.dat};
+  \addlegendentry{measured peak, two bits per slot}
+  \addplot[only marks, mark=square, mark size=1.6pt, figorange, line width=0.6pt]
+    table[x=n,y=states] {figures/statecounts-partner.dat};
+  \addlegendentry{measured peak, partner index per slot}
+
+  \node[figorange, font=\scriptsize, anchor=west, align=left]
+    at (axis cs:11.6,300) {partner index per slot: 1.286 times\\
+                           the closed form at $\nverts=5$, 1.264 at $\nverts=18$};
+  \draw[figorange, line width=0.5pt, -{Straight Barb[length=1.2mm]}]
+    (axis cs:11.4,420) -- (axis cs:9.6,7000);
+  \node[font=\scriptsize, anchor=east, inner sep=3pt]
+    at (axis cs:25.8,1.6e12) {$\statespace{28} = 5.207 \times 10^{11}$};
+\end{axis}
+
+\begin{axis}[
+  at={($(main.south east)+(-2mm,3mm)$)}, anchor=south east,
+  width=36mm, height=19mm, scale only axis,
+  xmin=4.3, xmax=29.7, ymin=2.4, ymax=2.95,
+  xtick={5,17,29}, ytick={2.5,2.8},
+  tick label style={font=\tiny}, label style={font=\tiny},
+  title style={font=\tiny, yshift=-4pt},
+  title={growth per step, $\statespace{\nverts}/\statespace{\nverts-1}$},
+  axis background/.style={fill=white}, axis line style={black!60},
+  tick style={black!60}, yminorticks=false]
+  \addplot[figblue, line width=0.7pt] table[x=n,y=ratio]
+    {figures/statecounts-step.dat};
+\end{axis}
+\end{tikzpicture}
+\caption{How the number of frontier states grows with the grid.  The line is
+the closed form of equation~\eqref{eq:statespace}, computed here for every size
+from $\nverts = 5$ to $\nverts = 29$ vertices per side.  The filled circles are
+the peak number of live states our program reported at the sizes it was
+benchmarked, from 5 to 24 vertices per side, and they land on the line at every
+one of them, which is the check that the program allocates and fills exactly
+the state set the closed form describes.  The open squares
+are the same peaks for an encoding that stores a partner index in every slot
+rather than two bits, measured up to $\nverts = 18$; that encoding is a
+constant factor larger, and the factor eases as the grid grows.  The two
+dash-dotted rules are where an array of four-byte entries stops fitting in the
+memory and then on the drive of the desktop machine.  The dashed verticals are
+the three campaign sizes, and the closed form at the largest of them is
+$5.207 \times 10^{11}$ states.  The inset is the same closed form divided by
+its value one size smaller: one more vertex per side costs a factor that rises
+from 2.47 at the left of the plot to 2.86 at the right, in storage and in
+running time alike.}
 \label{fig:growth}
 \end{figure}
 

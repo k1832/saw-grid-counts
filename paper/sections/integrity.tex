@@ -44,22 +44,90 @@ saying exactly why is part of what this section contributes.
 
 \begin{figure}[t]
 \centering
-\figplaceholder{58mm}{FIGURE 4 (to draw).  Data flow, left to right.  Left: the
-two array files, with one phase reading one and writing the other.  Centre:
-three arrows leaving that phase.  (i) A digest per bucket entering the chained
-record, drawn as a chain whose every link carries the previous link's value.
-(ii) A sampled unit forking into a second execution taken from a copy of its
-input made before the first, with a comparison of the two results.  (iii) The
-read side re-deriving the digest of what it reads and comparing it against what
-the writing phase committed to.  Right: this pass's residue joining the others
-in the reconstruction, with the two redundant moduli drawn differently and a
-box listing the three possible verdicts.  Bottom: the verifier, taking the
-record and the residues and producing thirteen checks and one verdict.  Label
-each arrow with the fault class it catches, and label the chain arrow as the
-one that catches nothing about the arithmetic.}
-\caption{How the four mechanisms fit together.  The chained record binds what
-was written, not that it was computed correctly.  Closing that gap is the job
-of the two arrows in the middle and of the redundant moduli on the right.}
+\begin{tikzpicture}[
+  x=1mm, y=1mm,
+  bx/.style={draw=black!60, rounded corners=1pt, line width=0.45pt,
+             font=\tiny, align=center, inner sep=2.5pt},
+  file/.style={bx, fill=black!4, minimum width=26mm, minimum height=6mm},
+  work/.style={bx, fill=figblue!12, minimum width=30mm},
+  ins/.style={bx, text width=48mm},
+  link/.style={bx, fill=black!5, minimum width=14mm, minimum height=5mm},
+  arrowto/.style={-{Straight Barb[length=1.3mm]}, line width=0.45pt, black!75},
+  cat/.style={font=\tiny, black!65, align=center}]
+
+%% ---- the phase and the two array files ---------------------------------
+\node[file] (fa) at (17,60) {array file 1};
+\node[file] (fb) at (17,42) {array file 2};
+\node[work] (ph) at (48,51) {one phase of a row:\\ read a unit, compute\\ it, write it};
+\draw[arrowto] (fa.east) -- node[font=\tiny, anchor=south west, pos=0.5,
+  inner sep=1pt] {reads} (ph.north west);
+\draw[arrowto] (ph.south west) -- node[font=\tiny, anchor=north west, pos=0.5,
+  inner sep=1pt] {writes} (fb.east);
+
+%% ---- the chained record ------------------------------------------------
+\node[link] (l1) at (76,62) {phase $r$};
+\node[link] (l2) at (94,62) {phase $r{+}1$};
+\node[link] (l3) at (112,62) {phase $r{+}2$};
+\draw[arrowto] (l1) -- (l2);
+\draw[arrowto] (l2) -- (l3);
+\draw[arrowto] (ph.north east) -- (l1.west);
+\node[cat, anchor=north, text width=62mm] at (94,58)
+  {one record per phase, each carrying the hash of the one before and a digest
+   of every bucket the phase wrote: this binds what was written, not that it
+   was computed correctly};
+
+%% ---- digests re-derived on read-back ------------------------------------
+\node[ins] (rb) at (98,45)
+  {the phase that reads those bytes back re-derives their digest and compares
+   it with what the writing phase committed};
+\draw[arrowto] (ph.east) -- (rb.west);
+\node[cat, anchor=north] at (98,39.5) {catches a byte that changed on the drive};
+
+%% ---- spot-check re-execution --------------------------------------------
+\node[ins] (au) at (98,30)
+  {one unit in 64, drawn from a seed the record names, is computed a second
+   time from a copy of its input taken first, and the two results are compared
+   slot by slot};
+\draw[arrowto] (ph.south east) -- (au.west);
+\node[cat, anchor=north] at (98,23) {catches a transient compute fault};
+
+%% ---- residues and the reconstruction ------------------------------------
+\node[bx, fill=figblue!12, minimum width=26mm] (res) at (17,27)
+  {this pass:\\ two residues};
+\node[bx, minimum width=26mm, draw=black!35] (other) at (17,15)
+  {the other passes:\\ the remaining moduli};
+\node[bx, text width=24mm] (crt) at (48,21)
+  {reconstruct from all 20 moduli, 2 of them redundant};
+\draw[arrowto] (res.east) -- (crt.north west);
+\draw[arrowto] (other.east) -- (crt.south west);
+\draw[arrowto] (crt.east) -- (67,16);
+\node[font=\tiny, black!65, anchor=west, align=left, text width=58mm] at (68.5,13)
+  {below the range of the other 18 moduli: consistent.  Above it: the one
+   wrong modulus is named and the value still comes back.  Two wrong:
+   reported as unattributable};
+
+%% ---- the verifier --------------------------------------------------------
+\node[bx, densely dashed, draw=black!55, text width=120mm, fill=black!3]
+  (ver) at (65,3)
+  {afterwards the verifier reads the record, the arrays and the residues, and
+   prints one attestation: thirteen checks and one verdict};
+\end{tikzpicture}
+\caption{How the mechanisms of the integrity layer fit around one phase of a
+pass.  A phase reads one array file and writes the other, and three instruments
+watch it.  Every phase folds a digest of each bucket it wrote into an
+append-only record whose every line carries the hash of the line before.  The
+phase that later reads those bytes re-derives their digest and compares it with
+what the writing phase committed to.  And one unit in sixty-four, drawn from a
+seed the record names, is computed a second time from a copy of its input and
+compared slot by slot.  The chained record binds what was written and nothing
+more, which is why the other two exist.  Along the bottom, the residues of this
+pass join those of the other passes, and the reconstruction is read as an
+error-correcting code rather than only as a number: two moduli beyond what the
+size of the answer needs turn a wrong residue from something noticed into
+something located.  The sampling rate and the count of moduli are the settings
+the campaigns ran; the fault classes beside the arrows are the claims of
+Table~\ref{tab:mechanisms}, and Table~\ref{tab:tamper} is the measurement that
+each one fires.}
 \label{fig:integrity}
 \end{figure}
 

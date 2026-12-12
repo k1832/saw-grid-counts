@@ -75,6 +75,22 @@
 \usepackage{array}
 \usepackage{microtype}
 
+%% Figures are drawn in the document, from data files under figures/ where a
+%% figure plots numbers.  No figure loads an external image, so a build needs
+%% nothing but this source tree and TeX Live.
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,calc,patterns,positioning}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+
+%% Figure colours.  Chosen to stay distinguishable when printed in grey, and
+%% never used as the only difference between two things: line style or symbol
+%% always differs as well.
+\definecolor{figblue}{RGB}{0,84,150}
+\definecolor{figorange}{RGB}{190,85,0}
+\definecolor{figgrey}{gray}{0.62}
+\definecolor{figpale}{gray}{0.86}
+
 %% L{width}: a left-aligned paragraph column.  Ragged right on purpose: a
 %% narrow justified column in a wide table is the usual source of underfull
 %% hbox warnings, and the build check treats those as failures.

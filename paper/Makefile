@@ -11,11 +11,23 @@ TEX     := pdflatex -interaction=nonstopmode -halt-on-error -file-line-error
 BIB     := bibtex
 SOURCES := $(MAIN).tex macros.tex refs.bib $(wildcard sections/*.tex)
 
-.PHONY: all check clean distclean
+# Figure 2 plots these four tables.  They are generated rather than typed so
+# that the closed form in the figure is the one the script computes, and so
+# that the script can assert the measured peaks against it: a measured number
+# that stopped matching the closed form would fail the build here rather than
+# in the figure.  The files are tracked, so a reader without Python still
+# builds the paper.
+FIGDATA := figures/statecounts-closed.dat figures/statecounts-compact.dat \
+           figures/statecounts-partner.dat figures/statecounts-step.dat
+
+.PHONY: all check figdata clean distclean
 
 all: $(MAIN).pdf
 
-$(MAIN).pdf: $(SOURCES)
+$(FIGDATA) &: figures/statecounts.py
+	python3 figures/statecounts.py figures
+
+$(MAIN).pdf: $(SOURCES) $(FIGDATA)
 	$(TEX) $(MAIN)
 	-$(BIB) $(MAIN)
 	$(TEX) $(MAIN)
@@ -25,6 +37,8 @@ $(MAIN).pdf: $(SOURCES)
 
 check: $(MAIN).pdf
 	./check.sh $(MAIN).log
+
+figdata: $(FIGDATA)
 
 clean:
 	rm -f $(MAIN).aux $(MAIN).bbl $(MAIN).blg $(MAIN).log $(MAIN).out \
