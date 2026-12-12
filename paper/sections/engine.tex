@@ -99,18 +99,18 @@ order, so no redistribution is needed.
 
 Keeping such groups on disk is not new either.
 \citet[Sec.~4]{conway1993algebraic} group the states by which of the slots that
-adding one vertex cannot change hold a loose end, and write the new states into two files that the
+adding one vertex does not touch hold a loose end, and write the new states into two files that the
 next vertex reads back in order, so that the array stays on disk in nearly
 sequential order and is never sorted.  They tested this scheme and did not use
 it for their results~\citep[Sec.~5]{conway1993algebraic}.  It reads and
 writes the whole array once for every vertex added, $\nverts$ times per grid
 row.  Our phases extend the grouping from one vertex to all the layers of a phase:
-the states are grouped by which of the slots that no layer of the phase can
-change hold a loose end, so one
+the states are grouped by which of the slots that no layer of the phase
+touches hold a loose end, so one
 traversal of the array serves every layer of the phase, and the array is read
 and written twice per grid row.
 %% Conway, Enting and Guttmann read 2026-12-12 in arXiv hep-lat/9211062v1,
-%% Sec. 4 (pp. 12-13: "partial signature", "two output files ... read from
+%% Sec. 4 (pp. 13-14: "partial signature", "two output files ... read from
 %% these two files in order") and Sec. 5 ("implemented and tested, but not
 %% used").
 

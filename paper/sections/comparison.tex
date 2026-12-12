@@ -4,7 +4,8 @@
 %% Cells filled 2026-12-12 from a check of the cited sources: D(9)
 %% figures are from the TRETS text (Sec. 7; Wayback capture of 2024-12-11 of
 %% dl.acm.org/doi/10.1145/3674147): 47,000 FPGA hours, about 3 months real
-%% time on up to 32 FPGAs, derived from throughput; no memory figure.
+%% time on up to 32 FPGAs, derived from throughput; 512 GB host RAM per
+%% two-FPGA node (Sec. 5.5), 16 GB DDR4 per 520N FPGA card (Sec. 5.4).
 %% Internal checks in Sec. 8.  Q(27): the article went
 %% online before the count finished, so the count and the duration come from
 %% the project page (preusser2016q27), which gives no memory figure.  Q(27)
@@ -50,15 +51,14 @@ recomputing.  Wall clock shows only the scale of each undertaking.  Rows are not
 comparable, because problems, years and hardware differ.  Cells mark processor
 time where wall clock is absent.  For Iwashita et al., memory and wall clock are
 for $\sawcount{27}$ (a trial run and a projection) and cores for $\sawcount{26}$.
-A dash means unstated.  FPGA (field-programmable gate arrays, reconfigurable
-hardware) and GPU (graphics processors) stand in place of a core count.  For
-Fujiishi, memory is GPU memory.  PrimeGrid runs on what its source calls
-hundreds of thousands of computers, written ``many''.  Our rows give one
-machine's memory and physical cores (Table~\ref{tab:hardware}) and wall clock
-per pass.  Each pass of
-$\sawcount{26}$ had its own cloud machine, except passes 0 and 1, which shared
-one.  The $\sawcount{27}$ and \seq{A003763}(14) servers each ran their passes
-one after another.}
+A dash means unstated.  FPGA (reconfigurable hardware) and GPU (graphics
+processors) replace a core count.  Memory is GPU memory for Fujiishi and host
+memory per two-FPGA node for Van Hirtum et al.  PrimeGrid runs on what its
+source calls hundreds of thousands of computers, written ``many''.  Our rows
+give one machine's memory and physical cores (Table~\ref{tab:hardware}) and
+wall clock per pass.  Passes of $\sawcount{26}$ ran one per cloud machine
+except 0 and 1, which shared one.  The other two each ran sequentially on one
+server.}
 \label{tab:comparison}
 \footnotesize
 \setlength{\tabcolsep}{3pt}
@@ -68,7 +68,7 @@ Work & Result & Memory & Cores & Wall clock & Verification & Evidence \\
 \midrule
 Iwashita et al.\ 2013
   & $\sawcount{26}$, $\sawcount{27}$ & 1.4\,TB & 30 & 3 weeks (projected)
-  & recomputed terms others had published
+  & earlier terms matched.  Released driver adds one redundant modulus
   & the released program, no logs \\
 Fujiishi 2026
   & $\sawcount{28}$ & 1.2\,TB & 8 GPU & 13.5\,h
@@ -89,13 +89,12 @@ Guttmann and Jensen 2023
   & none reported
   & none.  The values and part of the source code are public \\
 Van Hirtum et al.\ 2024
-  & $D(9)$ & --- & FPGA & 47\,000 FPGA hours, about 3 months (their estimate)
+  & $D(9)$ & 512\,GB & FPGA & 47\,000 FPGA hours, about 3 months (their estimate)
   & internal checks, and a concurrent computation by J\"akel
   & $4.9 \times 10^{8}$ sub-results, each checkable \\
 Preu\ss er and Engelhardt 2017
   & $Q(27)$ & --- & FPGA & about a year
-  & none at the time.  An independent recomputation, reported nine years later
-    in a preprint, reproduced the total
+  & none at the time.  Reproduced independently in a preprint nine years later
   & $2.0 \times 10^{9}$ subproblem counts, now offline \\
 PrimeGrid, with the scheme of Li and Gallot 2022
   & a search for record-size primes & --- & many & ---
@@ -132,8 +131,11 @@ The newest row is the closest in problem and the furthest in design.
 Fujiishi's program holds the whole count array of $\sawcount{28}$ in the
 memory of eight graphics processors and finishes one prime in about 12
 minutes, 7.3 hours of computing for all 38~\citep{fujiishi2026}.  It publishes its program, binaries, residues
-and logs.  Its check is one redundant modulus, which detects a wrong residue
-but cannot locate it, and it has no read-back digests or re-execution.  Its
+and logs.  Its check on the result is one redundant modulus, applied to the
+final value and to each of the 28 row-prefix rectangles.  That detects a wrong
+residue but cannot locate it.  The program also logs a checksum of the array
+after every row, which the record computation does not compare with anything,
+and it has no read-back digests or re-execution.  Its
 author reports that the program matched $\sawcount{24}$ to $\sawcount{26}$
 modulo several primes and $\sawcount{27}$ modulo
 one~\citep{fujiishi2026blog,oeis:A007764history}, in work dated from late
