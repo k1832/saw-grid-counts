@@ -25,7 +25,7 @@ for P in $(seq "$START" 9); do
     mkdir -p "$DIR"
   fi
   $BIN/m2run --dir "$DIR" --weight packed2 --pass "$P" --split 10 \
-    --ram-cap 24G --audit-rate 0.015625 $RESUME 25 2>&1 | tee -a "$ART/pass$P.log"
+    --ram-cap 20G --audit-rate 0.015625 $RESUME 25 2>&1 | tee -a "$ART/pass$P.log"
   $BIN/m3verify --dir "$DIR" 2>&1 | tee "$ART/pass$P.attestation"
   grep -q "0 failed" "$ART/pass$P.attestation" || { echo "ATTESTATION FAILED, pass $P — stopping"; exit 1; }
   cp "$DIR/manifest.txt" "$ART/pass$P.manifest"

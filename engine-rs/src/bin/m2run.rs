@@ -6,10 +6,12 @@
 //!   `--dir PATH`       run directory for the two array files, the run log and
 //!                      the checkpoint (default `./m2run-N<N>`)
 //!   `--split J`        split column; `0` (the default) picks `n / 2`
-//!   `--ram-cap SIZE`   bytes the two in-RAM unit buffers may take, with `K`,
-//!                      `M` or `G` suffixes (default `24G`). With
-//!                      `--audit-rate > 0` the spot-check snapshots take up to
-//!                      as much again: budget `2 x` this.
+//!   `--ram-cap SIZE`   bytes the sweep's own pair of unit buffers may take,
+//!                      with `K`, `M` or `G` suffixes (default `24G`). It sizes
+//!                      the unit, not the process: the I/O pipeline adds a
+//!                      third buffer (`1.5 x`) and `--audit-rate > 0` adds two
+//!                      snapshots on top, so budget `2.5 x` this for an
+//!                      audited run, `2 x` with `--no-overlap`.
 //!   `--threads T`      rayon workers; `0` means one per core
 //!   `--weight MODE`    `mp32` (default, 4 B/slot), `packed2` or `mp61`
 //!   `--prime-index I`  `mp32`: entry `I` of `weight::prime_schedule`
@@ -17,6 +19,9 @@
 //!   `--resume`         continue from the checkpoint in `--dir`
 //!   `--stop-after K`   stop cleanly after `K` more phases (crash-safety test)
 //!   `--keep`           leave the array files behind
+//!   `--no-overlap`     read, compute and write one unit at a time instead of
+//!                      pipelining them. Costs one unit buffer less and hides
+//!                      no I/O; for A/B measurement, not for production
 //!
 //! Milestone M3 (the integrity layer, `CLAUDE.md` §6c DEFAULT — random
 //! hardware faults, not an adversary):
@@ -64,6 +69,15 @@ fn parse_size(s: &str) -> u64 {
 
 fn gb(bytes: u64) -> f64 {
     bytes as f64 / 1e9
+}
+
+/// Seconds as `1234.5 s` or `1234.5 s (0.34 h)` once an hour is in play.
+fn hms(secs: f64) -> String {
+    if secs >= 3600.0 {
+        format!("{secs:.1} s ({:.2} h)", secs / 3600.0)
+    } else {
+        format!("{secs:.1} s")
+    }
 }
 
 fn report<W: DiskWeight>(cfg: &RunConfig, out: &RunOutcome<W>, answer: String, chain: String) {
@@ -124,6 +138,36 @@ fn report<W: DiskWeight>(cfg: &RunConfig, out: &RunOutcome<W>, answer: String, c
         "peak RSS         {:.0} MiB",
         peak_rss_kib().map_or(0.0, |k| k as f64 / 1024.0)
     );
+    // Read, compute and write run concurrently when the pipeline is on, so
+    // these are busy times per stage, not a partition of the wall clock. The
+    // line that matters is the stall: what is left of the reads once the
+    // compute has hidden what it can.
+    println!(
+        "io               {} ({} read / {} compute / {} write, stalled {})",
+        if out.overlap {
+            "overlapped"
+        } else {
+            "serial (--no-overlap)"
+        },
+        hms(out.read_secs),
+        hms(out.compute_secs),
+        hms(out.write_secs),
+        hms(out.stall_secs)
+    );
+    if out.overlap {
+        println!(
+            "io hidden        {:.1}% of the read+write time is off the critical path",
+            100.0 * (1.0 - out.stall_secs / (out.read_secs + out.write_secs).max(1e-9))
+        );
+    } else {
+        // Nothing is hidden without the pipeline, and the run measures no stall
+        // because there is nowhere for one to appear: the whole read+write time
+        // *is* the critical path.
+        println!(
+            "io hidden        0% (serial): all {} of read+write is on the critical path",
+            hms(out.read_secs + out.write_secs)
+        );
+    }
     println!(
         "audits           {} of {} units recomputed and compared ({:.1} s, {:.1}% of wall)",
         out.audited_units,
@@ -203,6 +247,7 @@ fn main() {
                 cfg.stop_after = Some(value("--stop-after").parse().expect("--stop-after"))
             }
             "--resume" => cfg.resume = true,
+            "--no-overlap" => cfg.overlap = false,
             "--keep" => cfg.keep = true,
             "--audit-rate" => {
                 cfg.audit_rate = value("--audit-rate").parse().expect("--audit-rate");

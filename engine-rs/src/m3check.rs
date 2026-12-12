@@ -201,6 +201,16 @@ pub fn verify(dir: &Path, residues: Option<&Path>, check_array: bool, rep: &mut 
     rep.head("split column", sum.split.to_string());
     rep.head("arithmetic", sum.weight.clone());
     rep.head("code", sum.code.replace('+', " "));
+    if sum.code_versions.len() > 1 {
+        rep.warn(
+            "code version",
+            format!(
+                "the binary changed mid-run: {} distinct code= values ({})",
+                sum.code_versions.len(),
+                sum.code_versions.join(" -> ").replace('+', " ")
+            ),
+        );
+    }
     rep.head(
         "audits",
         format!(

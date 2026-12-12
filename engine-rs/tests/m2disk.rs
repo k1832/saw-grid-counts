@@ -308,3 +308,117 @@ fn reproduces_a14_through_a17() {
         assert_eq!(got, want, "a({n_cells})");
     }
 }
+
+/// The pipeline changes nothing a verifier can see.
+///
+/// `--no-overlap` runs the unit stages strictly one after another, the default
+/// runs them as a three-stage pipeline on three threads of control. The reads,
+/// the audit draws and the per-bucket hashing all have to land in the same
+/// order for that to be safe, so this compares the two runs on everything the
+/// run publishes: the manifest text (which carries no timing field — see
+/// `manifest.rs` — so the timing filter below is a guard, not a fix), the run
+/// hash, the residue, both byte ledgers, the unit and audit counts, and the
+/// whole final array.
+#[test]
+fn overlapping_the_io_changes_nothing_a_verifier_can_see() {
+    let n_cells = 11;
+    let split = 6;
+    let ctx = Prime32::from_schedule(1);
+
+    // A cap small enough for many units per phase — the pipeline is a no-op at
+    // one unit — and an audit rate high enough that the sampler is exercised.
+    let mut runs = Vec::new();
+    for overlap in [true, false] {
+        let dir = Scratch::new(&format!("overlap-{overlap}"));
+        let mut cfg = config(&dir, n_cells, split, 1 << 18);
+        cfg.overlap = overlap;
+        cfg.audit_rate = 0.25;
+        let out = m2disk::run::<Mp32>(&cfg, ctx);
+        assert!(
+            out.units >= 40,
+            "{} units is too few to pipeline",
+            out.units
+        );
+        assert!(out.audited_units > 0, "the audit never fired");
+        let manifest = std::fs::read_to_string(&out.manifest).expect("manifest");
+        let population = m2disk::final_population::<Mp32>(&cfg, ctx);
+        runs.push((out, manifest, population, dir));
+    }
+
+    let (a, b) = (&runs[0], &runs[1]);
+    assert_eq!(
+        without_timings(&a.1),
+        without_timings(&b.1),
+        "the manifests of an overlapped and a serial run differ"
+    );
+    assert_eq!(a.0.chain, b.0.chain, "run hash");
+    assert_eq!(a.0.answer, b.0.answer, "residue");
+    assert_eq!(a.0.manifest_mac, b.0.manifest_mac, "manifest mac");
+    assert_eq!(a.0.bytes_read, b.0.bytes_read, "bytes read");
+    assert_eq!(a.0.bytes_written, b.0.bytes_written, "bytes written");
+    assert_eq!(a.0.transitions, b.0.transitions, "transitions");
+    assert_eq!(a.0.units, b.0.units, "units");
+    assert_eq!(a.0.audited_units, b.0.audited_units, "audited units");
+    assert_eq!(a.0.max_unit_slots, b.0.max_unit_slots, "largest unit");
+    assert_eq!(a.2, b.2, "final array");
+
+    assert!(a.0.overlap && !b.0.overlap, "the two modes must differ");
+    // The instrument itself: a pipelined run measures a compute stage and an
+    // I/O stage that really did run at the same time.
+    assert!(a.0.read_secs > 0.0 && a.0.write_secs > 0.0 && a.0.compute_secs > 0.0);
+}
+
+/// Manifest lines with any timing field dropped.
+///
+/// The manifest deliberately carries none (`src/manifest.rs`: timings are
+/// nondeterministic and are not chained), so this is a guard against a future
+/// field quietly breaking the comparison above rather than something the
+/// current format needs.
+fn without_timings(manifest: &str) -> Vec<String> {
+    manifest
+        .lines()
+        .map(|line| {
+            line.split_whitespace()
+                .filter(|f| {
+                    let key = f.split('=').next().unwrap_or(f);
+                    !matches!(key, "secs" | "seconds" | "wall" | "elapsed")
+                })
+                .collect::<Vec<_>>()
+                .join(" ")
+        })
+        .collect()
+}
+
+/// A resume across the two modes still lands on one run.
+///
+/// The pipeline holds a phase's output in RAM until the writer has drained it,
+/// so the question a kill asks is whether anything was committed early. It
+/// cannot have been: the checkpoint is written after the phase's file is
+/// fsynced, whichever thread wrote the bytes. Stopping an overlapped run and
+/// resuming it without the overlap (a mid-campaign binary swap, in effect) must
+/// therefore reproduce the uninterrupted run exactly.
+#[test]
+fn a_run_stopped_in_one_mode_resumes_in_the_other() {
+    let n_cells = 9;
+    let split = 4;
+    let ctx = Prime32::from_schedule(1);
+
+    let whole_dir = Scratch::new("overlap-resume-whole");
+    let whole = m2disk::run::<Mp32>(&config(&whole_dir, n_cells, split, 1 << 16), ctx);
+
+    let part_dir = Scratch::new("overlap-resume-part");
+    let mut cfg = config(&part_dir, n_cells, split, 1 << 16);
+    cfg.stop_after = Some(7);
+    assert_eq!(m2disk::run::<Mp32>(&cfg, ctx).phases_done, 7);
+
+    cfg.stop_after = None;
+    cfg.resume = true;
+    cfg.overlap = false;
+    let resumed = m2disk::run::<Mp32>(&cfg, ctx);
+    assert_eq!(resumed.answer, whole.answer, "residue after a mixed resume");
+    assert_eq!(
+        resumed.chain, whole.chain,
+        "chain hash after a mixed resume"
+    );
+    assert_eq!(resumed.bytes_written, whole.bytes_written);
+}

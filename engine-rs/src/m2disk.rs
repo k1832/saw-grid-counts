@@ -37,6 +37,32 @@
 //! decoded. Positions are a closed form of `(n, j, bp)`; the chunk directory is
 //! rebuilt from it on every write rather than stored.
 //!
+//! # The pipeline
+//!
+//! Units are read, computed and written on three threads of control instead of
+//! one ([`RunConfig::overlap`], on by default). The reader fills the next unit
+//! and the writer drains the previous one while the sweep computes the current
+//! one, so a pass costs `max(compute, read + write)` rather than their sum —
+//! the `a(26)` campaign measured a ~17 h I/O floor under ~31 h of compute per
+//! pass, all of it idle CPU.
+//!
+//! Two unit buffers circulate through `mpsc` queues (free -> filled -> done
+//! -> free) plus the compute stage's own scratch buffer, so the resident bound
+//! is 3 unit buffers rather than 2: `1.5x --ram-cap`, or `2.5x` with the audit
+//! snapshots on top. The reader takes a free buffer only once the writer has
+//! released one, which is what pins the depth at one unit each side.
+//!
+//! Nothing a verifier sees moves, and each of the three checks keeps its
+//! ordering premise by construction rather than by luck: the read-back digest
+//! is taken in the reader over the bytes that actually came off the disk in
+//! canonical `(P, S)` order; the audit snapshot is still taken in the compute
+//! stage from the buffer the reader filled, before the first execution, and the
+//! sampler is still drawn in unit order because the compute stage is one thread
+//! taking a FIFO queue; and the write-side commitment stays in canonical order
+//! because there is exactly one writer thread — the hashing is serialised, not
+//! the disk. The checkpoint still goes down only after the writer is joined and
+//! the output file is `fsync`ed.
+//!
 //! # The integrity layer (milestone M3)
 //!
 //! `CLAUDE.md` §6c's DEFAULT variant, whose threat model is **random hardware
@@ -77,6 +103,7 @@ use std::fs::{File, OpenOptions};
 use std::io::Write as _;
 use std::os::unix::fs::FileExt;
 use std::path::{Path, PathBuf};
+use std::sync::mpsc;
 use std::time::Instant;
 
 use rayon::prelude::*;
@@ -688,6 +715,94 @@ fn write_span<W: DiskWeight>(
     (src.len() * bw) as u64
 }
 
+/// Reads one unit's input spans into `buf`, one positioned span per prefix
+/// bucket, ascending.
+///
+/// Returns the unit's slot count and the bytes read, and leaves `off` holding
+/// the unit's local offsets in `lay`. The three pipeline stages each recompute
+/// those offsets rather than share one vector: it is a prefix sum over the
+/// unit's chunks — microseconds against the seconds of I/O it addresses — and
+/// sharing it would couple stages that otherwise touch nothing in common.
+///
+/// The read-back digest is taken **here**, over the bytes that actually came
+/// off the disk, in the order they came off: a bucket's bytes reach its hasher
+/// in canonical `(P, S)` order whether this runs on the phase's own thread or
+/// on the pipeline's reader thread, so overlapping the I/O cannot move the
+/// digest.
+#[allow(clippy::too_many_arguments)]
+fn read_unit<W: DiskWeight>(
+    tabs: &ChunkTables,
+    lay: &Layout,
+    unit: Unit,
+    f: &File,
+    buf: &mut [W],
+    off: &mut Vec<u64>,
+    stage: &mut [u8],
+    ctx: W::Ctx,
+    hashers: Option<&mut [blake3::Hasher]>,
+) -> (usize, u64) {
+    let slots = local_offsets(tabs, lay, unit, off) as usize;
+    assert!(
+        slots <= buf.len(),
+        "unit of {slots} slots exceeds the sized buffers"
+    );
+    let mut hashers = hashers;
+    let mut bytes = 0u64;
+    for p in unit.p0..unit.p1 {
+        let lo = off[unit.lc_of(p, unit.s0)] as usize;
+        let len = lay.span_len(p, unit.s0, unit.s1) as usize;
+        if len == 0 {
+            continue;
+        }
+        bytes += read_span(
+            f,
+            lay.chunk_start(p, unit.s0) * W::BYTES as u64,
+            &mut buf[lo..lo + len],
+            stage,
+            ctx,
+            hashers.as_deref_mut().map(|hs| &mut hs[p]),
+        );
+    }
+    (slots, bytes)
+}
+
+/// Writes one unit's output spans out of `buf`, one positioned span per prefix
+/// bucket, ascending, hashing each into that bucket's commitment.
+///
+/// `off` is recomputed from `lay` rather than inherited from the phase, which
+/// is what lets the write run on its own thread: [`run_unit`] leaves the very
+/// same offsets behind (its last layer's output family *is* `lay`), so the two
+/// derivations agree by construction.
+#[allow(clippy::too_many_arguments)]
+fn write_unit<W: DiskWeight>(
+    tabs: &ChunkTables,
+    lay: &Layout,
+    unit: Unit,
+    f: &File,
+    buf: &[W],
+    off: &mut Vec<u64>,
+    stage: &mut [u8],
+    hashers: &mut [blake3::Hasher],
+) -> u64 {
+    local_offsets(tabs, lay, unit, off);
+    let mut bytes = 0u64;
+    for p in unit.p0..unit.p1 {
+        let lo = off[unit.lc_of(p, unit.s0)] as usize;
+        let len = lay.span_len(p, unit.s0, unit.s1) as usize;
+        if len == 0 {
+            continue;
+        }
+        bytes += write_span(
+            f,
+            lay.chunk_start(p, unit.s0) * W::BYTES as u64,
+            &buf[lo..lo + len],
+            stage,
+            &mut hashers[p],
+        );
+    }
+    bytes
+}
+
 // ---------------------------------------------------------------------------
 // One unit through a whole phase
 // ---------------------------------------------------------------------------
@@ -894,10 +1009,20 @@ pub struct RunConfig {
     /// Split column; `0` picks `n / 2`.
     pub split: usize,
     pub dir: PathBuf,
-    /// Bytes the two in-RAM unit buffers may occupy together.
+    /// Bytes the two in-RAM unit buffers may occupy together — the sizing knob
+    /// for the unit granularity, not the run's whole footprint.
     ///
-    /// With `audit_rate > 0` the two spot-check snapshots take up to as much
-    /// again, so plan for `2 * ram_cap`.
+    /// What is actually resident, in units of `ram_cap / 2`:
+    ///
+    /// | | units | with `audit_rate > 0` |
+    /// | --- | --- | --- |
+    /// | `overlap = false` | 2 (`ram_cap`) | up to 4 (`2 * ram_cap`) |
+    /// | `overlap = true` | 3 (`1.5 * ram_cap`) | up to 5 (`2.5 * ram_cap`) |
+    ///
+    /// The pipeline's third buffer is the one the reader fills or the writer
+    /// drains while the other two are in the sweep; the audit's two snapshots
+    /// grow to the largest audited unit's input and output. Size a machine for
+    /// the right-hand column whenever audits are on.
     pub ram_cap: u64,
     /// Rayon workers; `0` means one per core.
     pub threads: usize,
@@ -919,6 +1044,13 @@ pub struct RunConfig {
     /// Deliberate corruption, for the tamper-injection gates. Always `None` in
     /// a real run.
     pub fault: Option<Fault>,
+    /// Run the unit reads, the compute and the unit writes as a three-stage
+    /// pipeline instead of strictly one after another.
+    ///
+    /// On by default. It costs one more unit buffer (see [`RunConfig::ram_cap`])
+    /// and changes nothing a verifier can see: `--no-overlap` exists to measure
+    /// what it bought, not because the two answers can differ.
+    pub overlap: bool,
 }
 
 /// Default audit rate: `CLAUDE.md` §6c asks for randomised spot-check
@@ -942,6 +1074,7 @@ impl RunConfig {
             audit_seed: DEFAULT_AUDIT_SEED,
             verify_reads: true,
             fault: None,
+            overlap: true,
         }
     }
 }
@@ -974,6 +1107,20 @@ pub struct RunOutcome<W> {
     pub audited_units: u64,
     /// Seconds spent inside the audit's second execution and its comparison.
     pub audit_secs: f64,
+    /// Seconds the reader spent moving unit inputs — I/O, decode and read-back
+    /// hashing. Concurrent with `compute_secs` when `overlap` is on, so the
+    /// four figures below sum to more than the wall clock by design.
+    pub read_secs: f64,
+    /// Seconds inside [`run_unit`], including the audit's replay.
+    pub compute_secs: f64,
+    /// Seconds the writer spent encoding, hashing and writing unit outputs.
+    pub write_secs: f64,
+    /// Seconds the compute stage waited for a unit to be read. The number the
+    /// overlap exists to drive to zero: it is what is left of the I/O once the
+    /// pipeline has hidden what it can.
+    pub stall_secs: f64,
+    /// Whether the run pipelined its I/O against its compute.
+    pub overlap: bool,
     /// The run manifest.
     pub manifest: PathBuf,
     /// The manifest's own last `mac`, i.e. its commitment to itself.
@@ -1209,7 +1356,7 @@ pub fn run<W: DiskWeight>(cfg: &RunConfig, ctx: W::Ctx) -> RunOutcome<W> {
     assert!(
         need <= cap_slots,
         "--ram-cap {} B is too small: the smallest unit at split {j} needs {} B \
-         for its two buffers",
+         for its unit buffers",
         cfg.ram_cap,
         need * 2 * W::BYTES as u64
     );
@@ -1219,6 +1366,24 @@ pub fn run<W: DiskWeight>(cfg: &RunConfig, ctx: W::Ctx) -> RunOutcome<W> {
         .build()
         .expect("rayon pool");
     let ntasks = pool.current_num_threads() * 4;
+
+    // A small second pool for the pipeline's reader and writer.
+    //
+    // They cannot use the sweep's pool: a `install` from outside is queued
+    // behind whatever compute is running, which is exactly the thing the
+    // overlap is trying not to wait for. They cannot go single-threaded
+    // either — one slab is a `pread`, a BLAKE3 pass and a decode in series, and
+    // at 32 MiB that CPU half is comparable with the disk half, so a lone
+    // thread would cap a stream well below the drive. Four to eight workers
+    // shared by both streams keep the CPU half off the critical path at a few
+    // percent oversubscription; rayon degrades to serial rather than deadlocks
+    // if both streams want workers at once.
+    let io_pool = cfg.overlap.then(|| {
+        rayon::ThreadPoolBuilder::new()
+            .num_threads((pool.current_num_threads() / 4).clamp(4, 8))
+            .build()
+            .expect("io pool")
+    });
 
     let plan = layer_plan(n, Epilogue::Deferred);
     let rows = row_spans(&plan, n);
@@ -1313,6 +1478,8 @@ pub fn run<W: DiskWeight>(cfg: &RunConfig, ctx: W::Ctx) -> RunOutcome<W> {
                 ("array", hex(&state.array)),
                 ("bytes_written", state.bytes_written.to_string()),
                 ("unledgered", state.unledgered.to_string()),
+                // A resume under a different binary must leave a trace.
+                ("code", manifest::code_version().replace(' ', "+")),
             ],
         );
     } else {
@@ -1343,12 +1510,15 @@ pub fn run<W: DiskWeight>(cfg: &RunConfig, ctx: W::Ctx) -> RunOutcome<W> {
             &log_path,
             &format!(
                 "start N={} n={n} split={j} weight={tag} slots={} bp-slots={} \
-                 suffix-unit={swidth} prefix-unit={pwidth} threads={} ram-cap={}",
+                 suffix-unit={swidth} prefix-unit={pwidth} threads={} ram-cap={} \
+                 overlap={} io-threads={}",
                 cfg.n_cells,
                 lay_none.total,
                 lay_bpj.total,
                 pool.current_num_threads(),
-                cfg.ram_cap
+                cfg.ram_cap,
+                cfg.overlap,
+                io_pool.as_ref().map_or(0, |p| p.current_num_threads())
             ),
         );
         // The manifest header is the run's self-description: everything a
@@ -1389,6 +1559,19 @@ pub fn run<W: DiskWeight>(cfg: &RunConfig, ctx: W::Ctx) -> RunOutcome<W> {
         vec![W::default(); need as usize],
         vec![W::default(); need as usize],
     );
+    // The pipeline's third unit buffer, and the second staging slab that lets
+    // the writer encode while the reader decodes. Neither is allocated when the
+    // overlap is off, so `--no-overlap` is the old footprint exactly.
+    let mut spare: Vec<W> = if cfg.overlap {
+        vec![W::default(); need as usize]
+    } else {
+        Vec::new()
+    };
+    let mut stage_write: Vec<u8> = if cfg.overlap {
+        vec![0u8; SLAB_BYTES]
+    } else {
+        Vec::new()
+    };
     let mut off_in: Vec<u64> = Vec::new();
     let mut off_out: Vec<u64> = Vec::new();
     let mut scratch = LayerScratch::default();
@@ -1398,10 +1581,9 @@ pub fn run<W: DiskWeight>(cfg: &RunConfig, ctx: W::Ctx) -> RunOutcome<W> {
     //
     // MEMORY BUDGET, and it is not what `--ram-cap` says: the two snapshots
     // grow to the largest *audited* unit's input and output, so with auditing
-    // on the resident buffers reach up to **twice** `--ram-cap`, not 1.5x.
-    // They are not allocated at all at rate 0. `RunConfig::ram_cap` bounds the
-    // sweep's own pair of buffers; size a machine for `2 * ram_cap` whenever
-    // audits are on.
+    // on the resident buffers reach `2x --ram-cap` serial and `2.5x` with the
+    // overlap pipeline (see `RunConfig::ram_cap`). They are not allocated at
+    // all at rate 0; size a machine for that multiple whenever audits are on.
     let audited_on = cfg.audit_rate > 0.0;
     let audit_always = cfg.audit_rate >= 1.0;
     let audit_cut = audit_cut_of(cfg.audit_rate);
@@ -1410,6 +1592,10 @@ pub fn run<W: DiskWeight>(cfg: &RunConfig, ctx: W::Ctx) -> RunOutcome<W> {
     let mut audited_units = 0u64;
     let mut total_units = 0u64;
     let mut audit_secs = 0.0f64;
+    let mut run_read_secs = 0.0f64;
+    let mut run_compute_secs = 0.0f64;
+    let mut run_write_secs = 0.0f64;
+    let mut run_stall_secs = 0.0f64;
     let mut fault_armed = cfg.fault == Some(Fault::AuditReplay);
 
     let total_phases = 2 * n;
@@ -1500,29 +1686,28 @@ pub fn run<W: DiskWeight>(cfg: &RunConfig, ctx: W::Ctx) -> RunOutcome<W> {
         let mut phase_audited = 0u64;
         let mut complete = W::default();
 
-        pool.install(|| {
-            for (ui, &unit) in units.iter().enumerate() {
+        // Both unit loops below run the *same* per-unit work in the *same*
+        // order — [`read_unit`], then the compute closure, then [`write_unit`],
+        // units in index order — and differ only in which thread of control
+        // each stage runs on. That is why the pipeline is bit-identical to the
+        // serial loop: the array a unit computes from is the array it was
+        // read into, the audit sampler sees the same stream of draws, and each
+        // prefix bucket's bytes still reach its hasher in canonical `(P, S)`
+        // order.
+        let mut units_done = 0usize;
+        let mut read_secs = 0.0f64;
+        let mut compute_secs = 0.0f64;
+        let mut write_secs = 0.0f64;
+        let mut stall_secs = 0.0f64;
+
+        // One unit through the whole phase: everything order-dependent — the
+        // audit draw, the input snapshot, the replay — lives here, and the
+        // compute stage is a single thread of control in both shapes, so the
+        // draws are taken in unit order either way.
+        let mut do_compute =
+            |ui: usize, unit: Unit, cur: Vec<W>, alt: Vec<W>| -> (Vec<W>, Vec<W>) {
+                let mut pair = (cur, alt);
                 let slots = local_offsets(&tabs, lay_first, unit, &mut off_in) as usize;
-                max_unit_slots = max_unit_slots.max(slots as u64);
-                assert!(
-                    slots <= bufs.0.len(),
-                    "unit of {slots} slots exceeds the sized buffers"
-                );
-                for p in unit.p0..unit.p1 {
-                    let lo = off_in[unit.lc_of(p, unit.s0)] as usize;
-                    let len = lay_first.span_len(p, unit.s0, unit.s1) as usize;
-                    if len == 0 {
-                        continue;
-                    }
-                    phase_read += read_span(
-                        &fin,
-                        lay_first.chunk_start(p, unit.s0) * W::BYTES as u64,
-                        &mut bufs.0[lo..lo + len],
-                        &mut stage,
-                        ctx,
-                        cfg.verify_reads.then(|| &mut in_hashers[p]),
-                    );
-                }
 
                 // The audit draw and the input snapshot both happen *before*
                 // the first execution, so the two executions provably start
@@ -1530,7 +1715,7 @@ pub fn run<W: DiskWeight>(cfg: &RunConfig, ctx: W::Ctx) -> RunOutcome<W> {
                 let audit = audited_on && (audit_always || rng.next_u64() < audit_cut);
                 if audit {
                     in_snap.clear();
-                    in_snap.extend_from_slice(&bufs.0[..slots]);
+                    in_snap.extend_from_slice(&pair.0[..slots]);
                 }
 
                 let (acc, trans, out_slots) = run_unit(
@@ -1540,7 +1725,7 @@ pub fn run<W: DiskWeight>(cfg: &RunConfig, ctx: W::Ctx) -> RunOutcome<W> {
                     n,
                     j,
                     unit,
-                    &mut bufs,
+                    &mut pair,
                     &mut off_in,
                     &mut off_out,
                     ctx,
@@ -1553,8 +1738,8 @@ pub fn run<W: DiskWeight>(cfg: &RunConfig, ctx: W::Ctx) -> RunOutcome<W> {
                 if audit {
                     let t_audit = Instant::now();
                     out_snap.clear();
-                    out_snap.extend_from_slice(&bufs.0[..out_slots]);
-                    bufs.0[..slots].copy_from_slice(&in_snap);
+                    out_snap.extend_from_slice(&pair.0[..out_slots]);
+                    pair.0[..slots].copy_from_slice(&in_snap);
                     local_offsets(&tabs, lay_first, unit, &mut off_in);
                     let (_, _, again) = run_unit(
                         &tabs,
@@ -1563,7 +1748,7 @@ pub fn run<W: DiskWeight>(cfg: &RunConfig, ctx: W::Ctx) -> RunOutcome<W> {
                         n,
                         j,
                         unit,
-                        &mut bufs,
+                        &mut pair,
                         &mut off_in,
                         &mut off_out,
                         ctx,
@@ -1576,9 +1761,9 @@ pub fn run<W: DiskWeight>(cfg: &RunConfig, ctx: W::Ctx) -> RunOutcome<W> {
                         fault_armed = false;
                         let at = out_slots / 2;
                         let one = W::one(ctx);
-                        bufs.0[at].add_assign(&one, ctx);
+                        pair.0[at].add_assign(&one, ctx);
                     }
-                    if let Some(k) = first_difference(&bufs.0[..out_slots], &out_snap) {
+                    if let Some(k) = first_difference(&pair.0[..out_slots], &out_snap) {
                         panic!(
                             "AUDIT FAILURE: phase {ph} (row {row} {}), unit {ui} of {} \
                              {unit:?} recomputed differently at local slot {k} of \
@@ -1589,29 +1774,203 @@ pub fn run<W: DiskWeight>(cfg: &RunConfig, ctx: W::Ctx) -> RunOutcome<W> {
                             if is_a { "A" } else { "B" },
                             units.len(),
                             out_snap[k],
-                            bufs.0[k]
+                            pair.0[k]
                         );
                     }
                     phase_audited += 1;
                     audit_secs += t_audit.elapsed().as_secs_f64();
                 }
+                pair
+            };
 
-                for p in unit.p0..unit.p1 {
-                    let lo = off_in[unit.lc_of(p, unit.s0)] as usize;
-                    let len = lay_last.span_len(p, unit.s0, unit.s1) as usize;
-                    if len == 0 {
-                        continue;
+        if cfg.overlap {
+            // Two unit buffers circulate (at any instant one is being filled
+            // or drained while the other waits) plus the compute stage's own
+            // scratch buffer, which never leaves it. The reader takes the next
+            // free buffer only after the writer has released one, so the depth
+            // is exactly one unit each side and the resident bound is 3 units
+            // rather than 2.
+            let iop = io_pool.as_ref().expect("overlap needs the I/O pool");
+            pool.install(|| {
+                std::thread::scope(|sc| {
+                    let (free_tx, free_rx) = mpsc::channel::<Vec<W>>();
+                    let (fill_tx, fill_rx) = mpsc::channel::<(Unit, Vec<W>)>();
+                    let (done_tx, done_rx) = mpsc::channel::<(Unit, Vec<W>)>();
+                    free_tx
+                        .send(std::mem::take(&mut bufs.0))
+                        .expect("free queue");
+                    free_tx
+                        .send(std::mem::take(&mut spare))
+                        .expect("free queue");
+                    let mut scratch_buf = std::mem::take(&mut bufs.1);
+
+                    let verify = cfg.verify_reads;
+                    let in_h = &mut in_hashers;
+                    let out_h = &mut hashers;
+                    let stage_r = &mut stage;
+                    let stage_w = &mut stage_write;
+                    let (fin_r, fout_r, tabs_r, units_r) = (&fin, &fout, &tabs, &units);
+
+                    // The reader hashes what it actually read, in the order it
+                    // read it, so the read-back digest still covers every byte
+                    // the phase consumed however the stages interleave.
+                    let reader = sc.spawn(move || {
+                        let mut off: Vec<u64> = Vec::new();
+                        let (mut bytes, mut secs, mut top) = (0u64, 0.0f64, 0u64);
+                        for &unit in units_r.iter() {
+                            let Ok(mut buf) = free_rx.recv() else { break };
+                            let t = Instant::now();
+                            let (slots, got) = iop.install(|| {
+                                read_unit(
+                                    tabs_r,
+                                    lay_first,
+                                    unit,
+                                    fin_r,
+                                    &mut buf,
+                                    &mut off,
+                                    stage_r,
+                                    ctx,
+                                    verify.then_some(&mut in_h[..]),
+                                )
+                            });
+                            secs += t.elapsed().as_secs_f64();
+                            bytes += got;
+                            top = top.max(slots as u64);
+                            if fill_tx.send((unit, buf)).is_err() {
+                                break;
+                            }
+                        }
+                        // The receiver goes home with the result: the buffers
+                        // the writer recycles are queued on it, and the phase
+                        // loop must have them back rather than reallocate.
+                        (free_rx, bytes, secs, top)
+                    });
+
+                    // One writer thread, so the per-bucket hashing stays in
+                    // canonical `(P, S)` order by construction: the units reach
+                    // it in the order the compute stage finished them, which is
+                    // the order it started them.
+                    let writer = sc.spawn(move || {
+                        let mut off: Vec<u64> = Vec::new();
+                        let (mut bytes, mut secs) = (0u64, 0.0f64);
+                        while let Ok((unit, buf)) = done_rx.recv() {
+                            let t = Instant::now();
+                            bytes += iop.install(|| {
+                                write_unit(
+                                    tabs_r,
+                                    lay_last,
+                                    unit,
+                                    fout_r,
+                                    &buf,
+                                    &mut off,
+                                    stage_w,
+                                    &mut out_h[..],
+                                )
+                            });
+                            secs += t.elapsed().as_secs_f64();
+                            // Released only once its bytes are in the kernel,
+                            // so no unit's output is overwritten by the next
+                            // unit's input.
+                            let _ = free_tx.send(buf);
+                        }
+                        (bytes, secs)
+                    });
+
+                    let mut ui = 0usize;
+                    loop {
+                        let t_wait = Instant::now();
+                        let Ok((unit, buf)) = fill_rx.recv() else {
+                            break;
+                        };
+                        stall_secs += t_wait.elapsed().as_secs_f64();
+                        let t_compute = Instant::now();
+                        let (out, alt) = do_compute(ui, unit, buf, scratch_buf);
+                        compute_secs += t_compute.elapsed().as_secs_f64();
+                        scratch_buf = alt;
+                        units_done += 1;
+                        ui += 1;
+                        if done_tx.send((unit, out)).is_err() {
+                            break;
+                        }
                     }
-                    phase_written += write_span(
-                        &fout,
-                        lay_last.chunk_start(p, unit.s0) * W::BYTES as u64,
-                        &bufs.0[lo..lo + len],
+                    // Closing the queue is what ends the writer.
+                    drop(done_tx);
+
+                    let (free_rx, rbytes, rsecs, rtop) = match reader.join() {
+                        Ok(v) => v,
+                        Err(e) => std::panic::resume_unwind(e),
+                    };
+                    let (wbytes, wsecs) = match writer.join() {
+                        Ok(v) => v,
+                        Err(e) => std::panic::resume_unwind(e),
+                    };
+                    phase_read += rbytes;
+                    phase_written += wbytes;
+                    read_secs += rsecs;
+                    write_secs += wsecs;
+                    max_unit_slots = max_unit_slots.max(rtop);
+
+                    let mut back: Vec<Vec<W>> = free_rx.try_iter().collect();
+                    assert_eq!(back.len(), 2, "the pipeline lost a unit buffer");
+                    bufs.0 = back.pop().expect("unit buffer");
+                    spare = back.pop().expect("unit buffer");
+                    bufs.1 = scratch_buf;
+                });
+            });
+        } else {
+            pool.install(|| {
+                let mut off_r: Vec<u64> = Vec::new();
+                let mut off_w: Vec<u64> = Vec::new();
+                for (ui, &unit) in units.iter().enumerate() {
+                    let t_read = Instant::now();
+                    let (slots, got) = read_unit(
+                        &tabs,
+                        lay_first,
+                        unit,
+                        &fin,
+                        &mut bufs.0,
+                        &mut off_r,
                         &mut stage,
-                        &mut hashers[p],
+                        ctx,
+                        cfg.verify_reads.then_some(&mut in_hashers[..]),
                     );
+                    read_secs += t_read.elapsed().as_secs_f64();
+                    phase_read += got;
+                    max_unit_slots = max_unit_slots.max(slots as u64);
+
+                    let t_compute = Instant::now();
+                    let (out, alt) = do_compute(
+                        ui,
+                        unit,
+                        std::mem::take(&mut bufs.0),
+                        std::mem::take(&mut bufs.1),
+                    );
+                    compute_secs += t_compute.elapsed().as_secs_f64();
+                    bufs.1 = alt;
+
+                    let t_write = Instant::now();
+                    phase_written += write_unit(
+                        &tabs,
+                        lay_last,
+                        unit,
+                        &fout,
+                        &out,
+                        &mut off_w,
+                        &mut stage,
+                        &mut hashers[..],
+                    );
+                    write_secs += t_write.elapsed().as_secs_f64();
+                    bufs.0 = out;
+                    units_done += 1;
                 }
-            }
-        });
+            });
+        }
+        assert_eq!(
+            units_done,
+            units.len(),
+            "phase {ph} took {units_done} of its {} units through the pipeline",
+            units.len()
+        );
 
         // The input the phase actually consumed must be the array the phase
         // that wrote it committed to. This is the only check that sees bit rot
@@ -1651,6 +2010,10 @@ pub fn run<W: DiskWeight>(cfg: &RunConfig, ctx: W::Ctx) -> RunOutcome<W> {
         );
         audited_units += phase_audited;
         total_units += units.len() as u64;
+        run_read_secs += read_secs;
+        run_compute_secs += compute_secs;
+        run_write_secs += write_secs;
+        run_stall_secs += stall_secs;
         // The manifest line goes down before the checkpoint, so a crash between
         // the two leaves a manifest that records one *more* phase than the
         // checkpoint — a state the resume path handles by redoing that phase
@@ -1686,6 +2049,8 @@ pub fn run<W: DiskWeight>(cfg: &RunConfig, ctx: W::Ctx) -> RunOutcome<W> {
         let secs = t_phase.elapsed().as_secs_f64();
         let line = format!(
             "phase {ph}/{total_phases} row {row} {} units {} layers {}/{} secs {secs:.2} \
+             read-s {read_secs:.2} compute-s {compute_secs:.2} write-s {write_secs:.2} \
+             stall-s {stall_secs:.2} \
              trans {phase_trans} trans/s {:.3e} read {} written {} cum-written {} \
              audited {phase_audited} phase-hash {} chain {}",
             if is_a { "A" } else { "B" },
@@ -1754,6 +2119,11 @@ pub fn run<W: DiskWeight>(cfg: &RunConfig, ctx: W::Ctx) -> RunOutcome<W> {
         units: total_units,
         audited_units,
         audit_secs,
+        read_secs: run_read_secs,
+        compute_secs: run_compute_secs,
+        write_secs: run_write_secs,
+        stall_secs: run_stall_secs,
+        overlap: cfg.overlap,
         manifest: manifest_path,
         manifest_mac: manifest.mac(),
     }

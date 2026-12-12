@@ -388,6 +388,9 @@ pub struct Summary {
     pub run_chain: [u8; 32],
     pub bytes_written: u64,
     pub resumes: usize,
+    /// Every distinct `code=` seen: the header's, then any a `resume` record
+    /// added. More than one means the binary changed mid-run.
+    pub code_versions: Vec<String>,
     pub audited_units: u64,
     pub units: u64,
     pub finished: bool,
@@ -434,6 +437,7 @@ pub fn verify(records: &[Record]) -> Result<Summary, String> {
             .map_err(|_| "audit_rate is not a number".to_string())?,
         audit_seed: head.num("audit_seed")?,
         code: head.need("code")?.to_string(),
+        code_versions: vec![head.need("code")?.to_string()],
         phase_digests: Vec::new(),
         phase_written: Vec::new(),
         audit_records: Vec::new(),
@@ -543,6 +547,12 @@ pub fn verify(records: &[Record]) -> Result<Summary, String> {
                 sum.run_chain = chain;
                 sum.bytes_written = written;
                 sum.resumes += 1;
+                if let Some(c) = r
+                    .get("code")
+                    .filter(|c| !sum.code_versions.iter().any(|x| x == c))
+                {
+                    sum.code_versions.push(c.to_string());
+                }
                 // A crash between a phase's manifest line and its checkpoint
                 // leaves the manifest one phase ahead; the resume rewinds onto
                 // it and the phase is redone, so drop what the rewind
@@ -887,6 +897,46 @@ mod tests {
         let text = std::fs::read_to_string(&p).unwrap();
         let err = verify(&parse(&text).unwrap()).unwrap_err();
         assert!(err.contains("resume chain"), "{err}");
+        let _ = std::fs::remove_file(&p);
+    }
+
+    /// A resume under a different binary must leave a trace: the `resume`
+    /// record's `code=` joins the summary's list, and a same-binary resume
+    /// must not inflate it.
+    #[test]
+    fn a_resume_records_which_binary_continued_the_run() {
+        let p = scratch("resume-code");
+        tiny_run(&p, 4);
+        let text = std::fs::read_to_string(&p).unwrap();
+        let records = parse(&text).unwrap();
+        let mut w = ManifestWriter::create(&p);
+        for r in &records[..records.len() - 1] {
+            let fields: Vec<(&str, String)> = r
+                .fields
+                .iter()
+                .map(|(k, v)| (k.as_str(), v.clone()))
+                .collect();
+            w.append(&r.kind, &fields);
+        }
+        let so_far = parse(&std::fs::read_to_string(&p).unwrap()).unwrap();
+        let head_code = so_far[0].get("code").unwrap().to_string();
+        let phase3 = so_far.iter().find(|r| r.get("index") == Some("3")).unwrap();
+        let resume_fields = |code: &str| {
+            vec![
+                ("phases_done", "4".to_string()),
+                ("chain", hex32(&phase3.digest("chain").unwrap())),
+                ("array", hex32(&phase3.digest("array").unwrap())),
+                ("bytes_written", (1120 + 800 + 1120 + 800).to_string()),
+                ("unledgered", "0".to_string()),
+                ("code", code.to_string()),
+            ]
+        };
+        w.append("resume", &resume_fields(&head_code));
+        w.append("resume", &resume_fields("engine-rs-0.1.0+git=other"));
+        let sum = verify(&parse(&std::fs::read_to_string(&p).unwrap()).unwrap()).unwrap();
+        assert_eq!(sum.resumes, 2);
+        assert_eq!(sum.code_versions.len(), 2, "{:?}", sum.code_versions);
+        assert_eq!(sum.code_versions[1], "engine-rs-0.1.0+git=other");
         let _ = std::fs::remove_file(&p);
     }
 

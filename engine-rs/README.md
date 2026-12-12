@@ -1388,7 +1388,9 @@ this README is the current build's, not the one that ran a(25).
   naked — 121.5 s to move 313 GB with 510 transitions in it — so ~6000 s, a
   quarter of the run, is I/O the CPU sat through. Double-buffering units would
   need a second unit's worth of RAM and is the obvious next tuning step, not a
-  redesign.
+  redesign. *(Done during the `a(26)` campaign — see "Overlapping I/O with
+  compute" at the end of this file. One extra unit buffer, on by default,
+  `--no-overlap` to turn it off.)*
 - **No two-drive layout.** Peak disk is 1.74x `state_space(N)` on one
   filesystem: 1.27 TB at 4 bytes a slot for `a(27)` (`N = 26`), which this drive
   holds, and 3.63 TB — 7.25 TB packed — for `a(28)` (`N = 27`), which it does
@@ -1583,8 +1585,9 @@ covered one.
 
 The cost in RAM is the honest caveat: the two snapshots grow to the largest
 audited unit, so a run with audits on holds up to **twice** `--ram-cap` in
-buffers rather than the cap the flag names. That matters for the `a(27)` /
-`a(28)` budgets, which are sized off `--ram-cap`.
+buffers rather than the cap the flag names — **2.5x** with the I/O pipeline on,
+which adds a third unit buffer. That matters for the `a(27)` / `a(28)` budgets,
+which are sized off `--ram-cap`.
 
 ## E. RNS redundancy and error location (`src/rns.rs`, `bin/rnscheck`)
 
@@ -1733,8 +1736,8 @@ summary line counts warnings next to failures.
   path.
 - **`--ram-cap` is not the audit's memory bound.** The two spot-check snapshots
   grow to the largest audited unit, so a run with audits on can hold twice
-  `--ram-cap` in buffers. Budget for that; the flag bounds the sweep's own
-  pair.
+  `--ram-cap` in buffers, and 2.5x with the I/O pipeline's third buffer as
+  well. Budget for that; the flag bounds the sweep's own pair.
 - **No sum-check certificate.** `CLAUDE.md` §6c's STRETCH variant, which does
   not gate the record, is untouched.
 - **No independent check of the seed.** The header records `seed_array`, the
@@ -1962,3 +1965,190 @@ bits) against `lit/b007764.txt`, inside a 310-bit range. `m3verify` on pass 0:
 [ok] residue binding              2 lane(s) of packed2:2147483647:2147483629: the residue file agrees with the residue= the manifest's final record commits to
 13 checks, 0 failed, 0 warned, 0.01 s
 ```
+
+---
+
+# Overlapping I/O with compute
+
+Stage M2 shipped a strictly serial unit loop — read a unit, compute it, write
+it, one thread of control — and section H above listed the overlap as the
+obvious next tuning step. The `a(26)` campaign made the number concrete. On a
+GCP `c3d-standard-16` with a `pd-balanced` volume, one pass streams ~0.9 TB
+through the disk at ~740 MB/s while the CPU sits idle: a **~17 h I/O floor on
+top of ~31 h of compute**, i.e. roughly a third of every pass spent not
+computing, and the same third paid again on each of the eleven passes.
+
+This stage pipelines the three stages against each other. It is a scheduling
+change and nothing else: **every byte, digest, residue and audit sample is
+unchanged**, which is what the gate below tests.
+
+## A. The pipeline
+
+Three stages on three threads of control, and three unit buffers of which two
+circulate:
+
+```text
+reader  :  read unit i+2  ->  decode  ->  read-back hash        (own thread)
+compute :  run unit i+1 through every layer of the phase        (rayon pool)
+writer  :  encode unit i  ->  commitment hash  ->  pwrite       (own thread)
+
+buffers :  [free] --reader--> [filled] --compute--> [done] --writer--> [free]
+           plus one scratch buffer the compute stage never gives up
+```
+
+Buffers move by value through three `std::sync::mpsc` channels; nothing is
+shared mutably, there is no `unsafe`, and no new dependency. The reader takes
+its next free buffer only after the writer has released one, so the pipeline is
+exactly one unit deep on each side: while unit `i+1` computes, unit `i` is
+written and then unit `i+2` is read. That is the trade the RAM bound below buys,
+and it hides `read + write` behind `compute` as long as their sum is the
+smaller — 17 h against 31 h on the campaign hardware.
+
+The reader and the writer do their slab work on a **second, small rayon pool**
+(4–8 workers). They cannot use the sweep's pool: an `install` from outside it
+queues behind exactly the compute this is trying not to wait for. They cannot be
+single-threaded either — one 32 MiB slab is a `pread`, a BLAKE3 pass and a
+decode in series, and the CPU half of that is comparable with the disk half, so
+a lone thread would cap a stream well below the drive. Rayon degrades a nested
+`join` to serial execution rather than deadlocking when both streams want
+workers at once, so the small pool is a throughput knob, not a liveness
+question.
+
+## B. The RAM bound, honestly
+
+`--ram-cap` names what the sweep's **own pair** of unit buffers may take, and it
+still picks the unit granularity exactly as before — the pipeline must not
+change the unit shape, or it would change the audit sample and the `units=`
+count in the manifest. What is actually resident, in units of `--ram-cap / 2`:
+
+| | unit buffers | with `--audit-rate > 0` |
+| --- | --- | --- |
+| `--no-overlap` | 2 (`1.0 x` cap) | up to 4 (`2.0 x` cap) |
+| default (overlap) | 3 (`1.5 x` cap) | up to 5 (`2.5 x` cap) |
+
+Plus one extra 32 MiB staging slab for the writer. So the deployment rule for
+the fleet is: **budget `2.5 x --ram-cap`** on an audited run, and pass
+`--ram-cap` accordingly rather than assuming the flag is the footprint. Nothing
+else grew: the chunk tables, the layouts and the scratch are per-run, not
+per-stage.
+
+## C. Why the answer cannot move
+
+The three integrity checks all have an ordering premise, and each is preserved
+by construction rather than by hope:
+
+- **Read-back digests** are taken *in the reader*, over the bytes that actually
+  came back off the disk, one positioned span per prefix bucket ascending, units
+  in index order — the same canonical `(P, S)` order the serial loop used, so
+  the digest is still a function of the array alone. Every byte the phase
+  consumes is hashed, because the reader is the only thing that reads.
+- **The audit snapshot** is still taken in the compute stage, from the very
+  buffer the reader filled, before the first execution — the two executions
+  provably start from identical bytes. The sampler is driven from the compute
+  stage, which takes units off the queue in index order, so the draw stream is
+  the one `expected_audited_units` recomputes.
+- **Write-side hashing** stays in canonical order because there is exactly
+  **one** writer thread and the queue is FIFO: units reach it in the order the
+  compute stage finished them, which is the order it started them. Where the
+  requirement was "serialise the hashing, not the disk", a single writer thread
+  does both at once and is still fully asynchronous with respect to compute; a
+  wider writer would have needed the hashing pulled out and re-serialised, for a
+  second stream the drive does not want anyway.
+- **Checkpoint/resume** is untouched: the scope joins the writer, *then* the
+  phase `fsync`s its output file, *then* the read-back digest is compared, and
+  only then does the manifest line and the checkpoint go down. A `SIGKILL` at
+  any point still leaves the checkpoint naming the intact file.
+
+A unit's buffer is released back to the reader only after its bytes are in the
+kernel, so no unit's output can be overwritten by the next unit's input, and the
+two files are the ping-pong pair — the reader and the writer are never on the
+same file.
+
+## D. The gate
+
+`tests/m2disk.rs`:
+
+- `overlapping_the_io_changes_nothing_a_verifier_can_see` runs the same
+  campaign (`N = 11`, split 6, a cap small enough for 40+ units, audits at 1/4)
+  with the pipeline on and off and compares the **whole manifest** (timing fields
+  filtered — the manifest deliberately carries none), the run hash, the manifest
+  mac, the residue, both byte ledgers, the transition count, the unit and audit
+  counts, the largest unit, and the complete final array.
+- `a_run_stopped_in_one_mode_resumes_in_the_other` stops an overlapped run mid
+  campaign and resumes it with `--no-overlap` — a mid-campaign binary swap, in
+  effect — and lands on the uninterrupted run's residue, chain and byte ledger.
+- Every M2 and M3 gate above (bit-identity at every split, the `--ram-cap`
+  independence of the run hash, the four resume tests, the whole tamper matrix)
+  runs with the pipeline **on by default**, so they are the regression net too.
+- `tools/m2_kill_resume.sh` still passes: SIGKILL mid-phase, resume, same run
+  hash and residue as the uninterrupted reference.
+
+## E. Deployment safety
+
+- **Swap the binary only between passes.** A pass is one `m2run` process from
+  phase 0 to the last phase, plus any `--resume` of it. The manifest header
+  records `code=engine-rs-<version>+git=<sha>`, so a pass that was resumed under
+  a different binary is visible in the manifest as a `resume` record carrying a
+  different `code=` (the verifier warns) — visible, but still a mixed provenance nobody wants to
+  explain in a paper. Finish the pass, then swap.
+- The overlap is a scheduling change with a test that pins bit-identity, so a
+  campaign half-run under `--no-overlap` and half under the default is *sound*;
+  it is only untidy.
+- **The phase line gained fields and removed none.** It now reads
+  `... secs S read-s R compute-s C write-s W stall-s T trans ...`; anything
+  parsing `phase `, `secs `, `written ` or the trailing `phase-hash`/`chain`
+  keeps working. `run.log`'s `start` line gained `overlap=` and `io-threads=`.
+  The manifest format did not change at all — deliberately: adding an
+  `overlap=` field there would have made two bit-identical runs produce two
+  different manifests.
+
+## F. Measured
+
+Per-phase stage times are in `run.log` and summed in the `m2run` report:
+
+```text
+io               overlapped (R read / C compute / W write, stalled T)
+io hidden        X% of the read+write time is off the critical path
+```
+
+`stalled` is the one to watch: it is the time the compute stage waited for a
+unit to be read, i.e. what is left of the I/O once the pipeline has hidden what
+it can.
+
+**This desktop cannot show the win, and the honest reason is the page cache.**
+The `N = 20` shakedown's array pair is 2.8 + 2.1 GB against 62 GB of RAM, so
+"the disk" is memory and there is almost nothing to hide. Same box, same
+binary, same settings (`--split 10 --ram-cap 4G --weight packed2 --pass 0
+--audit-rate 0.015625 20`), idle, back to back:
+
+| | wall | read | compute | write | stall | peak RSS |
+| --- | --- | --- | --- | --- | --- | --- |
+| overlap (default) | **246.2 s** | 35.8 s | 196.2 s | 32.6 s | **6.2 s** | 8795 MiB |
+| `--no-overlap` | 249.4 s | 15.2 s | 194.8 s | 17.1 s | (32.3 s, by definition) | 7043 MiB |
+
+Both produced run hash
+`1334d58438947e1809dce1a06cebda715b901c538ee3a9b1bf4a5b0f88af1e01`, residue
+`76359569|1371065494`, 104231039136 B read and 102165313824 B written, and
+**byte-identical manifests** — which are also the ones the GCP `c3d` shakedown
+produced, modulo `code=` and the `mac=` chain that field feeds
+(`../artifacts/shakedowns/saw-a26-manifest.txt`).
+
+Three things to read off that table, since the 1.3% wall-clock difference is
+noise:
+
+- **91% of the read+write time came off the critical path** (6.2 s of stall
+  against 68.4 s of stage time). That is the mechanism working; there was just
+  little to win here.
+- **The extra RAM is one unit buffer**, measured: +1752 MiB against a largest
+  unit of 1.80 GB. The bound in section B is what the process actually does.
+- **The small I/O pool is nowhere near the bottleneck.** Its 5 workers moved
+  104 GB of reads in 35.8 s and 102 GB of writes in 32.6 s *at the same time* —
+  ~6 GB/s of `pread`, decode, encode and BLAKE3 combined, against the campaign
+  disk's 740 MB/s. Eight times the headroom, so on the cloud box the stages
+  will be disk-bound rather than pool-bound, which is the regime the overlap
+  was built for. (The serial loop's read+write is faster in isolation — it has
+  all 20 workers — but every second of it is on the critical path.)
+
+On the campaign hardware the pass-level prediction is
+`max(compute, read + write)` instead of `compute + read + write`: ~31 h instead
+of ~48 h per pass, if the disk holds its 740 MB/s.
