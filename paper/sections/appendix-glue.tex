@@ -179,8 +179,13 @@ the number of partial drawings of $E_{\mathrm{top}} \setminus H$ from $p$ with
 frontier state $\sigma$.  The proof below uses only these definitions.
 
 \paragraph{What the sweep computes: property~(S).}
-Sweep the top part with $p$ as the only corner.  The sweep decides every
-vertical edge into row $m$ before any horizontal edge of row $m$, so there is a
+Sweep the top part with $p$ as the only corner.  The sweep decides only the
+edges of the top part, and it requires degree $0$ or $2$ at a vertex, or
+degree one at $p$, only once every grid edge at that vertex is decided.  The
+vertical edges below row $m$ are never decided, so the sweep never applies
+that requirement to row $m$.  A sweep of rows $0$ to $m$ as a grid of their own
+would apply it in its last row, and so reject every loose end.  The sweep decides
+every vertical edge into row $m$ before any horizontal edge of row $m$, so there is a
 moment when it has decided exactly $E_{\mathrm{top}} \setminus H$, and a later
 one when it has decided exactly $E_{\mathrm{top}}$.  The sweep's states may
 record more than Definition~\ref{def:app-state} does.  Those of the Python
@@ -202,9 +207,9 @@ holds.
 \paragraph{Why (S) should hold: a sketch, not a proof.}
 After every layer, the count of a sweep state should be the number of ways to
 choose among the edges decided so far that keep every degree at most two, close
-no cycle, and leave every vertex whose edges are all decided at degree $0$ or
+no cycle, and leave every vertex all of whose grid edges are decided at degree $0$ or
 $2$, or at degree one if it is the start corner, and that have that state.  A
-layer extends each choice by skipping or taking its edge, and it discards the
+layer extends each choice by skipping or taking its edge, and it discards only the
 extensions that break one of these rules.  If that invariant holds after every
 layer, then at the two moments above the choices counted are exactly the
 partial drawings of Definition~\ref{def:app-drawing}, because every edge at $p$
@@ -293,13 +298,21 @@ one.  The argument of Lemma~\ref{lem:app-walks} holds for graphs with
 parallel edges and no loops, and $J$ has no loops, so it shows that $J$ is one path from $p$ to $q$ together with cycles,
 and $p$ and $q$ lie on no cycle because their degree is one.
 
-Follow the path from $p$.  Its first edge is the top edge to $\mu_A(p) = x_0$.  At an inner
-vertex the path leaves by the edge it did not arrive on, and each slot meets
-one top and one bottom edge.  So the path alternates, leaving by a bottom edge
-after arriving by a top edge and the other way round.  This is the rule of the
-alternating sequence, and the step that would follow a bottom edge into $q$ is
-where the sequence stops.  So the inner vertices, in order, are
-$x_0, x_1, \ldots$, and a path repeats no vertex.  The last inner vertex is
+Follow the path from $p$, and call its inner vertices $v_0, v_1, \ldots$ in
+order.  Its first edge is the top edge to $\mu_A(p)$, so $v_0 = x_0$.  At an
+inner vertex the path leaves by the edge it did not arrive on, and each slot
+meets one top and one bottom edge.  So the path enters $v_i$ by a top edge
+when $i$ is even and by a bottom edge when $i$ is odd, and leaves by the other
+kind.  Suppose that $v_i = x_i$.  If $i$ is even, the path leaves by the
+bottom edge to $\mu_B(x_i)$.  That vertex is not $p$, which meets no bottom
+edge.  So it is either $q$, where the path ends and the sequence stops, or
+$v_{i+1}$, and then $v_{i+1} = x_{i+1}$.  If $i$ is odd, the path leaves by
+the top edge to $\mu_A(x_i)$.  That vertex is not $q$, which meets no top
+edge.  It is not $p$ either, since $\mu_A(x) = p$ only for $x = x_0$, and
+$x_i \neq x_0$ because $i \geq 1$ and a path repeats no vertex.  So it is $v_{i+1}$, and $v_{i+1} = x_{i+1}$.
+By induction the inner vertices, in order, are $x_0, x_1, \ldots$, and the
+sequence stops when the path reaches $q$.  A path repeats no vertex, so
+neither does the sequence.  The last inner vertex is
 joined to $q$ by a bottom edge, so it is $\mu_B(q)$.  If $J$ has a cycle, the
 slots on it are not on the path, and (J3) fails.  If $J$ has no cycle, $J$ is
 the path, and (J3) holds.
@@ -412,7 +425,9 @@ Lemma~\ref{lem:app-turn}, gives
   \sawcount{\nverts} \;=\; \sum_{(\sigma,\beta)} u[\sigma]\, y[\bar\beta],
 \]
 where the sum runs over the pairs of a top state $\sigma$ and a bottom state
-$\beta$ that satisfy (J1) to (J3).  Write $\tau = \bar\beta$.  Turning is its
+$\beta$ that satisfy (J1) to (J3).  A pair in which either state belongs to no partial drawing adds zero to the
+sum, so it does not matter whether such pairs are included.
+Write $\tau = \bar\beta$.  Turning is its
 own inverse, so $\beta = \bar\tau$, and $\tau$ runs over all states as
 $\beta$ does.  The sum becomes $\sum u[\sigma]\, y[\tau]$ over the pairs for
 which $\sigma$ and $\bar\tau$, the state $\tau$ turned through half a turn,

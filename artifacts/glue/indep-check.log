@@ -1,0 +1,14 @@
+# python3 -I tools/glue_indep_check.py 1 2 3 4 5 6 7   (2026-10-23T16:29:30Z, 09f255d)
+Lemma A.7, |L|=1: 1 pairs of arbitrary pairings, mismatches=0
+Lemma A.7, |L|=3: 9 pairs of arbitrary pairings, mismatches=0
+Lemma A.7, |L|=5: 225 pairs of arbitrary pairings, mismatches=0
+Lemma A.7, |L|=7: 11025 pairs of arbitrary pairings, mismatches=0
+Lemma A.7, |L|=9: 893025 pairs of arbitrary pairings, mismatches=0
+n=1: top=0 bot=0 states(top)=0 sum=0 a(n)=1 match=False A.6-turn-ok=True seq-vs-graph mismatches=0 | pairwise: walks=0 legal=0 disagreements=0
+n=2: top=1 bot=1 states(top)=1 sum=0 a(n)=2 match=False A.6-turn-ok=True seq-vs-graph mismatches=0 | pairwise: walks=0 legal=0 disagreements=0
+n=3: top=13 bot=4 states(top)=5 sum=12 a(n)=12 match=True A.6-turn-ok=True seq-vs-graph mismatches=0 | pairwise: walks=12 legal=12 disagreements=0
+n=4: top=44 bot=44 states(top)=12 sum=184 a(n)=184 match=True A.6-turn-ok=True seq-vs-graph mismatches=0 | pairwise: walks=184 legal=184 disagreements=0
+n=5: top=1434 bot=151 states(top)=30 sum=8512 a(n)=8512 match=True A.6-turn-ok=True seq-vs-graph mismatches=0 | pairwise: walks=8512 legal=8512 disagreements=0
+n=6: top=8583 bot=8583 states(top)=76 sum=1262816 a(n)=1262816 match=True A.6-turn-ok=True seq-vs-graph mismatches=0
+n=7: top=1465815 bot=51488 states(top)=196 sum=575780564 a(n)=575780564 match=True A.6-turn-ok=True seq-vs-graph mismatches=0
+# wall 33.90 s

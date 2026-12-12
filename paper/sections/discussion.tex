@@ -27,7 +27,8 @@ horizontal edge of rows $0$ to $m$ and every vertical edge between rows $r$
 and $r+1$ with $r < m$.  The \emph{bottom part} is every other edge.  A
 \emph{partial drawing} of a set of edges from a corner is a subset of it with
 no vertex of degree above two and no cycle, in which the corner has degree one
-and every other vertex whose edges all lie in the set has degree $0$ or $2$.
+and every other vertex all of whose grid edges lie in the given set has
+degree $0$ or $2$.
 Its frontier state on row $m$ records which slots of row $m$ hold loose ends,
 which loose end is joined to which, and which one runs back to the corner, as
 in Section~\ref{sec:background}.  For a frontier state $\sigma$ of row $m$, let $u[\sigma]$ be the number of
