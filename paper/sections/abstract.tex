@@ -8,10 +8,12 @@ entry \seq{A007764} of the On-Line Encyclopedia of Integer Sequences, was
 computed in 2013 on a server with 1.5\,TB of memory.  It was never published
 outside a table of values, and no one has recomputed it since.
 
-We report \todo{a(28), if the campaign lands; otherwise delete this clause and
-retitle} together with the first independent recomputation of the two
-preceding terms, on a 20-core desktop with 64\,GB of memory and on rented
-machines of the same class.  Two things make that possible.  The first is a
+We report the first independent reproduction of the term at 26 vertices per
+side, reconstructed from twenty prime moduli.  We also report
+\todo{a(28) and the reproduction of a(27), if the campaigns land; otherwise
+delete this sentence and retitle}.  The machines are a 20-core desktop with
+64\,GB of memory and rented machines of the same class.  Two things make that
+possible.  The first is a
 sweep that keeps its array of counts on disk.  Each grid row is processed in
 two phases over groups of states that no transition can leave, so every read
 and write is sequential and a row costs two traversals of the array.  The

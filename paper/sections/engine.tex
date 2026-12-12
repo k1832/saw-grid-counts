@@ -151,8 +151,8 @@ $2\nverts$ phases, and each writes on average the fraction $(1+\rho)/2$ of the
 larger set of states.  At $\nverts = 25$ that fraction is $0.870$.  The program
 checks its own byte counter against this closed form at the end of every run.
 
-Table~\ref{tab:budget} is the measurement and the extrapolation from it.  One
-pass of $\Ncells = 24$ cells carrying two residues wrote 7.82\,TB.  That is
+Table~\ref{tab:budget} holds the measurements and the extrapolation from them.
+One pass of $\Ncells = 24$ cells carrying two residues wrote 7.82\,TB.  That is
 $0.870$ of the naive figure of $2\nverts$ traversals of the larger set of
 states, and it agrees with equation~\eqref{eq:iobudget} to three digits.  Both
 residues matched the published term.  The pass is also flat.  After the first four rows fill the array, the
@@ -160,12 +160,13 @@ two phases of every row cost $361 \pm 2$ and $612 \pm 3$ seconds for 24 rows in
 a row.  Flatness is what makes extrapolation to a record size credible.
 
 \begin{table}[t]
-\caption{Measured cost of one pass carrying two residues, and the
-extrapolation to the campaign sizes.  The first row is measured on the
-desktop; the rest scale the measurement by the closed form of
-equation~\eqref{eq:iobudget}.  ``Files'' is peak occupancy, both array files at
-once.  Times for the cloud rows are ranges because those machines are
-interruptible.}
+\caption{Cost of one pass carrying two residues.  The first two rows are
+measured, the first on the desktop and the second as the ten passes of
+Table~\ref{tab:a26-passes}.  The last row scales the measurement by the closed
+form of equation~\eqref{eq:iobudget}.  ``Files'' is peak occupancy, both array
+files at once.  The wall clock of the second row is a range because some of
+those machines are interruptible, meaning the provider may reclaim one and the
+pass then resumes elsewhere.}
 \label{tab:budget}
 \small
 \begin{tabular}{@{}llrrrrl@{}}
@@ -173,70 +174,133 @@ interruptible.}
 Term & Cells & Array entries & Files & Written & Wall clock & Status \\
 \midrule
 $\sawcount{25}$ & 24 & $2.248\times10^{10}$ & 313\,GB & 7.82\,TB & 6.28\,h & measured \\
-$\sawcount{26}$ & 25 & $6.396\times10^{10}$ & \tbd & \tbd & \tbd & \tbd \\
+$\sawcount{26}$ & 25 & $6.396\times10^{10}$ & 890\,GB & 23.15\,TB & 45.2--50.3\,h & measured \\
 $\sawcount{27}$ & 26 & $1.824\times10^{11}$ & \tbd & \tbd & \tbd & \tbd \\
 $\sawcount{28}$ & 27 & $5.207\times10^{11}$ & 7.3\,TB & $\approx 200$\,TB & \tbd & predicted \\
 \bottomrule
 \end{tabular}
 \end{table}
 
-\subsection{Two lessons from running the campaigns}
+\subsection{Overlapping the reading with the computing}
 
-\paragraph{Overlap the reading with the computing.}
 The first version of the disk sweep read a unit, computed it, and wrote it, one
 after the other on a single thread of control.  On the measured pass of
 Table~\ref{tab:budget} that left about a quarter of the wall clock as time the
 processor spent waiting.  One extra unit buffer removes it.  The answer cannot
 move, because the change affects when bytes are moved and not which bytes.
 
-\paragraph{Watch the request size, not the request rate.}
-The campaign found a failure mode that is invisible on a desktop and worth
-reporting for that reason.  A unit in the first phase reads one span per
-bucket, and the reader issued those reads one at a time.  Span length falls as
-the split column rises and as the memory budget falls, and
-Table~\ref{tab:spans} shows how far.  At the larger campaign size a span is
-about 32\,KB, and eight thousand unrelated reads of that size with one request
-outstanding is a latency problem rather than a bandwidth problem.  The network
-volumes answered far below the rate at which they stream, and the reads starved
-the writer sharing the phase.
+\subsection{Two reasons a rented volume read slowly}
+\label{sec:ioclass}
+
+The campaigns found two separate causes of slow reading, neither of which
+appears on the desktop.  They are worth reporting together, because each on its
+own leaves most of the loss in place, and because both are properties of the
+storage rather than defects in the schedule.  Table~\ref{tab:ioclass} is the
+measurement.
+
+\paragraph{Ask for many spans at once, not one at a time.}
+A unit in the first phase reads one span per bucket, and the first version of
+the reader issued those reads one after another.  Span length falls as the split
+column rises and as the memory budget falls, and Table~\ref{tab:spans} shows how
+far.  At the larger campaign size a span is about 32\,KB and a unit is eight
+thousand of them.  Eight thousand unrelated reads of that size, with one request
+outstanding at a time, ask a network volume for latency rather than for
+bandwidth.  Both classes of volume answered far below the rate at which they
+stream, and the reads starved the writer sharing the phase.
 
 The fix is queue depth, not a redesign.  A unit's spans are spread over sixteen
 reader threads on their own pool, each with its own staging buffer and its own
 slice of the destination.  The digests of Section~\ref{sec:integrity} cannot
 move, because a unit contributes exactly one contiguous span to each bucket, so
 no bucket is split across threads and each still receives one ascending range
-of bytes per unit.
+of bytes per unit.  Moving the split one column coarser doubles the span at the
+same memory budget, and we did that as well.
+
+\paragraph{The read-ahead window is fixed when the file is opened.}
+Even with deep queues and long spans, a buffered sequential read of an array
+file ran at about 25\,MB/s on both classes of volume.  The request size made no
+difference, which is the signature of a different cause.  The kernel copies the
+block device's read-ahead window into each file when the file is opened, and it
+then advances a sequential read by one window per round trip to the volume.  At
+the default window of 128\,KB and a round trip near 5\,ms that is about
+25\,MB/s, whatever the program asks for.  We confirmed the diagnosis two ways:
+the system call in flight and the kernel stack behind it were both waiting on
+the next window, and the same read of the same file with a 16\,MB window ran ten
+times faster.  The fix is to widen the window on the device before the program
+starts, because a window set afterwards does not reach a file that is already
+open.
+
+\paragraph{Both are needed, and neither moves the answer.}
+The two causes compound, so fixing either alone leaves the other in place.  With
+both fixed, a first phase on the slower volume class streams at the throughput
+the volume is rated for, reading and writing at the same time.  The same phase
+had taken 13.7 hours before the fixes.  Neither change can move a result: the concurrent reader
+reproduces a pinned run hash with records identical byte for byte, and the
+read-ahead window is a property of the operating system rather than of the
+program.
 
 \begin{table}[t]
-\caption{Span length is set by the split column and the memory budget
-together, and it decides whether a volume is asked for bandwidth or for
-latency.  The last two columns are what a single outstanding request costs on
-two classes of network volume.  Desktop figures are for the local drive, whose
-page cache hides most of the effect.}
-\label{tab:spans}
+\caption{Read and write rates on the two classes of rented volume, before and
+after the two fixes, in megabytes per second.  All figures are from passes at 26
+cells per side.  The two read-ahead rows are a plain sequential read of one
+array file.  The other four are the first phase of a pass.  Each row of writes is
+the writing that the phase in the row above did at the same time.  Cells marked
+TBD are measurements the campaign has not yet produced on that volume class.}
+\label{tab:ioclass}
 \small
-\begin{tabular}{@{}llrrrr@{}}
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}L{200pt}rr@{}}
 \toprule
-Setting & Cells & Units/phase & Span & Read rate & Per request \\
+Measurement & Network HDD & Network SSD \\
 \midrule
-Desktop, coarse split & 24 & 128 & 5.5\,MB & \tbd & \tbd \\
-Cloud, coarse split & 25 & 512 & 720\,KB & \tbd & \tbd \\
-Cloud, fine split, network HDD & 26 & 4096 & 32\,KB & 30\,MB/s & $\approx 1$\,ms \\
-Cloud, fine split, network SSD & 26 & 4096 & 32\,KB & 280\,MB/s & 117\,\textmu s \\
+\multicolumn{3}{@{}l}{\emph{Before}} \\
+Phase read, 32\,KB spans, one request outstanding & 30 & 280 \\
+Phase write, at the same time & \tbd & 46 \\
+Sequential read, 128\,KB read-ahead window & 25 & 25 \\
+\midrule
+\multicolumn{3}{@{}l}{\emph{After}} \\
+Sequential read, 16\,MB read-ahead window & 244 & \tbd \\
+Phase read, 64\,KB spans, sixteen requests outstanding & 153 & \tbd \\
+Phase write, at the same time & 106 & \tbd \\
 \bottomrule
 \end{tabular}
 \end{table}
 
-On the desktop, where the page cache serves most spans, reading time over a
-whole pass fell from 32.2\,s to 7.0\,s with the manifests identical byte for
-byte.  \todo{the fleet measurement is the one that matters and is not in hand:
-fill the two blank rows of Table~\ref{tab:spans}, and report read throughput
-per phase before and after on both volume classes.}
+\begin{table}[t]
+\caption{Span length is set by the split column and the memory budget together,
+and it decides whether a volume is asked for bandwidth or for latency.  A unit
+reads one span per bucket, so the number of spans in a unit is the number of
+buckets and does not appear here.  The last row is the setting the campaign
+moved to after the measurements of Table~\ref{tab:ioclass}.}
+\label{tab:spans}
+\small
+\begin{tabular}{@{}llrr@{}}
+\toprule
+Setting & Cells & Units per phase & Span \\
+\midrule
+Desktop, coarse split & 24 & 128 & 5.5\,MB \\
+Rented, coarse split & 25 & 512 & 720\,KB \\
+Rented, fine split & 26 & 4096 & 32\,KB \\
+Rented, one column coarser & 26 & 4096 & 64\,KB \\
+\bottomrule
+\end{tabular}
+\end{table}
 
-The general lesson for this class of engine: a disk schedule is specified by
-its access \emph{order}, but its performance is set by the request \emph{size}
-that follows from it, and the memory budget and the split column set that size
-jointly.  Both look like free parameters and are not.
+Neither cause shows on the desktop drive.  Its page cache serves spans that a
+phase has just written, and its request rate is high enough that a short span is
+not expensive.  Concurrent reading still helped there, but by a small absolute
+amount: reading time over a whole pass fell from 32.2\,s to 7.0\,s, with the
+records identical byte for byte.  The consequence is worth stating for anyone
+who builds an engine of this kind on a workstation and then rents machines.  A
+schedule that is validated on local storage can run five to ten times slower on
+a network volume with no defect anywhere in the code, and the symptom looks like
+a bandwidth limit while the cause is not one.
+
+The lesson in one sentence: throughput on a rented volume is a queue-depth
+problem before it is a bandwidth problem.  The corollary for this engine is that
+the memory budget and the split column look like free parameters and are not.
+They set the request size, and the request size decides which of the two
+problems the volume is being given.
 
 \subsection{Checkpoint and resume}
 %% OUTLINE, about half a page.  Material is in the engine notes.  Points, in

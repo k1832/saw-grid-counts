@@ -113,9 +113,11 @@ has no analogue.
 
 \subsection{The claim, stated exactly}
 
-We report \todo{a(28)}, the first new term of \seq{A007764} since 2013,
-together with the first independent reproduction of $\sawcount{26}$ and
-$\sawcount{27}$.  To our knowledge this is also the first combinatorial
+We report the first independent reproduction of $\sawcount{26}$
+(Section~\ref{sec:results}), \todo{and of $\sawcount{27}$ once its ten
+passes attest (expected 2026-09-20)}, \todo{together with $\sawcount{28}$,
+the first new term of \seq{A007764} since 2013, if the record run lands;
+otherwise delete this clause and retitle}.  To our knowledge this is also the first combinatorial
 enumeration record accompanied by an in-computation integrity layer with a
 stated fault model and a measured detection cost.
 Section~\ref{sec:comparison} is the evidence for the second sentence.
@@ -148,8 +150,9 @@ place.  Every later claim in the paper is a row of it.
 convention it uses, how the arithmetic was done, where the count array lived,
 the status of the claim, and the machine.  ``Proven'' means a proof in this
 paper or in a cited source, ``measured'' an instrumented run, ``predicted'' an
-extrapolation from the fitted growth law.  Cells marked TBD are filled from the
-campaigns.}
+extrapolation from the fitted growth law.  ``Confirmation pending'' means our own
+runs agree with each other and nothing outside this work has confirmed them yet.
+Cells marked TBD are filled from the campaigns.}
 \label{tab:scoreboard}
 \footnotesize
 \setlength{\tabcolsep}{3pt}
@@ -168,7 +171,7 @@ $\sawcount{24}$
 $\sawcount{25}$
   & $\nverts$ & residues & disk & measured & desktop \\
 $\sawcount{26}$, reproduction
-  & $\nverts$ & residues & disk & \tbd & rented \\
+  & $\nverts$ & residues & disk & measured, matches the published value & rented \\
 $\sawcount{27}$, reproduction
   & $\nverts$ & residues & disk & \tbd & rented \\
 $\sawcount{28}$
@@ -176,9 +179,9 @@ $\sawcount{28}$
 Size of $\sawcount{28}$, 176.039 digits
   & $\nverts$ & --- & --- & predicted & --- \\
 New \seq{A001184} terms
-  & $\nverts$ & residues & memory & \tbd & desktop \\
-\seq{A003763} reproductions
-  & $\nverts$ & residues & memory & \tbd & desktop \\
+  & $\nverts$ & residues & memory & measured, confirmation pending & desktop \\
+\seq{A003763} reproduction
+  & $\nverts$ & residues & memory & measured, matches the published value & desktop \\
 Location of one faulty residue
   & --- & residues & --- & proven, conditional & --- \\
 Detection cost, 2.0\% of wall clock
