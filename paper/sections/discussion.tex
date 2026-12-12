@@ -11,15 +11,60 @@
 
 Halving the sweep is tempting.  Sweep the top half of the grid, sweep the
 bottom half, and join the two boundary vectors across the cut.  The joining
-condition is clean.  At the cut, the vertical edges are forced at exactly the
-columns holding a loose end, two boundary states join legally when their sets
-of loose ends coincide, and their union must form one path from corner to
-corner with no leftover cycles.  We prove that condition, and we prove a
-variant for grids with an even number of cells per side, where cutting between
-rows does not divide the work evenly.  The variant cuts along edges rather than
-rows: the horizontal edges of the middle row go to the top part, after which
-the rotated bottom part is the same sweep minus the last row's horizontal
-edges, so one sweep produces both vectors.
+condition is clean, and Lemma~\ref{lem:glue} states it for the harder of the
+two cases: a grid with an even number of cells per side, where no cut between
+two rows divides the work evenly.  There the cut runs along edges rather than
+between rows, and one sweep produces both vectors.
+
+\begin{lemma}[joining condition]
+\label{lem:glue}
+Take a grid with an odd number $\nverts$ of vertices per side.  Number its rows
+$0$ to $\nverts-1$ from the row holding the start corner, and let
+$m = (\nverts-1)/2$ be the middle row.  Send to the top part every horizontal
+edge of rows $0$ to $m$, and every vertical edge between rows $r$ and $r+1$ with
+$r < m$; send every remaining edge to the bottom part.  Sweep the top part once
+and keep two vectors of counts over the frontier states of row $m$: $w$ taken
+after the last vertical edge into row $m$ and before the horizontal edges of row
+$m$, and $u$ taken after them.  Then $\sawcount{\nverts}$ is
+$\sum u[\sigma]\, w[\tau]$ over the pairs of states that join legally.  A pair
+joins legally when, after the bottom state is turned through half a turn, three
+things hold: the two states hold their loose ends in the same slots; each has
+exactly one loose end that runs back to its own start corner; and following the
+joins alternately, one in the top state and then one in the bottom, from the top
+state's corner-linked end, reaches the bottom state's corner-linked end after
+passing through every slot that holds a loose end.
+\end{lemma}
+
+The argument is in five steps, and we give it in outline rather than in full.
+The two edge sets partition the edges of the grid, so every corner-to-corner
+walk splits into a top part and a bottom part in exactly one way.  A vertex in a
+row before $m$ has all of its edges in the top part, so the top sweep has
+already given it its final degree, and the mirror statement holds for a vertex
+in a row after $m$; the only vertices whose degree is still open are those of
+row $m$.  There a vertex takes degree $0$, $1$ or $2$ from the top part and
+degree $0$ or $1$ from the bottom part, because the only bottom-part edge that
+touches it is the single vertical below it.  The union is a corner-to-corner
+walk exactly when every row-$m$ vertex ends at degree $0$ or $2$ and the
+fragments link into one chain with no leftover cycle.  The first of those is
+what ``the same slots hold loose ends'' says, because the bottom state has no
+slot at degree two, and the second is what the alternating walk checks: a
+leftover cycle would have to cross row $m$ twice, its crossing slots hold a
+loose end on both sides, and the alternating walk never reaches them, so the
+pair is rejected.  Each side counts every partial drawing once, so the sum
+counts every walk once.  The half turn is what lets one sweep serve both parts,
+because it carries the bottom part's edges exactly onto the top part's edges
+less the horizontal edges of row $m$, which is the snapshot $w$.
+
+Cutting between two rows, which is available when the grid has an odd number of
+cells per side, is the same statement with both vectors equal to $u$ and the two
+boundary states one row apart, and there the vertical edges across the cut are
+forced at exactly the slots holding a loose end.  We have checked both forms
+against the published terms at the sizes the prototype reaches: 3 to 11
+vertices per side for the form above, and 4 to 10 for the cut between rows.
+\todo{write the full proof of Lemma~\ref{lem:glue}.  The outline above is its
+skeleton, and
+it has been through one adversarial external review, but a sketch is not a
+proof and the paper should not ship with only a sketch.}
 
 The reason we do not use it is arithmetic.  Joining pairs of boundary states
 within one class of matching loose-end sets is quadratic in the size of the
@@ -139,7 +184,7 @@ appear in both.  The mitigation is external: every size we can reach at all is
 checked against an independently computed published value.
 Table~\ref{tab:variant-checks} says how far that reaches for the two
 Hamiltonian rule changes.  It covers every published corner-to-corner path
-count and leaves three published cycle counts unchecked.  A second mitigation
+count and leaves two published cycle counts unchecked.  A second mitigation
 is the closed form of equation~\eqref{eq:statespace}: the number of reachable
 states is predicted before the run and checked after it, which catches a wide class of rule errors.
 The mistake reported in Section~\ref{sec:variants} was caught this way and not
@@ -152,8 +197,8 @@ two because Hamiltonian cycles exist only at an even number of vertices per side
 and corner-to-corner Hamiltonian paths only at an odd one.  ``Exact value''
 compares the whole integer, ``one residue'' compares the count modulo a single
 61-bit prime against the published value reduced the same way, and ``all
-residues'' compares a value reconstructed from ten residues.  The three
-unchecked cycle sizes are published values our runs have not reached.}
+residues'' compares a value reconstructed from ten residues.  The two unchecked
+cycle sizes are published values our computations have not reached.}
 \label{tab:variant-checks}
 \small
 \setlength{\tabcolsep}{4pt}
@@ -186,7 +231,8 @@ trusting a wall-clock extrapolation from a workstation.
 
 \paragraph{Construct.}
 The detection cost we report is the cost of the mechanisms we implemented, at
-the sampling rate we chose, on runs of a size we could repeat four times.  It
+the sampling rate we chose, on a term small enough to recompute under six
+configurations.  It
 is not the cost of detecting an arbitrary fault, and it does not extrapolate to
 a different sampling rate by simple scaling, because the sample resolution
 depends on how many units the memory budget produces.  We report the unit count

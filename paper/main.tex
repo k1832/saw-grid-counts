@@ -31,6 +31,11 @@
 %%   phase               one half of a row under the disk schedule.
 %%   bucket              all states agreeing on the grouping bits on one side
 %%                       of the split column.
+%%   prefix key          the grouping bits of the slots left of the split
+%%                       column.  NEVER "left-hand key".
+%%   suffix key          the grouping bits of the slots from the split column
+%%                       on.  NEVER "right-hand key".
+%%   prefix bucket       all states sharing one prefix key.
 %%   unit                the block of the count array held in memory and
 %%                       computed as one item of work.
 %%   span                one contiguous positioned read or write inside a
@@ -59,6 +64,8 @@
 %%     "every") only where literally true.
 %%   - INDEXING: a(n) is the published index, n = VERTICES per side; N = n - 1
 %%     is cells per side.  Every grid size names its unit.
+%%   - "window" means the window of suffix keys a unit covers, and nothing
+%%     else.  The kernel setting is the "read-ahead size", never a window.
 %%
 %% WRITING RULES carried over from notes/paper-writing-checklist.md:
 %%   numbers go in tables rather than prose; no artifact, log or source

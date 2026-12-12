@@ -195,9 +195,9 @@ inflate its own coverage.  Finally the sampling is invisible in the result:
 runs at rates $0$, $1/8$ and $1$ produce one hash, one residue, one byte count
 and one transition count.
 
-The unit is the resolution of this mechanism, and that caveat deserves emphasis.
-The fraction of computation repeated equals the sampling rate whatever the
-memory budget.  What the budget changes is whether the sample is non-empty.
+The unit is the resolution of this mechanism, which has a consequence worth
+spelling out.  The fraction of computation repeated equals the sampling rate
+whatever the memory budget.  What the budget changes is whether the sample is non-empty.
 With a budget large enough to hold the whole array a pass is one unit per
 phase, and a rate of $1/64$ then samples nothing.  A sampling rate quoted
 without its unit count is meaningless, and the verifier fails a run whose rate
@@ -279,18 +279,25 @@ explicitly.
 \subsection{What the layer costs}
 \label{sec:integrity-cost}
 
-Table~\ref{tab:cost} is four passes of $\sawcount{20}$ on the desktop that
-differ only in which mechanisms were switched on.  Re-derived digests are free.
-Sampling at the default rate costs 2.0\% of wall clock.  In each case the cost
-of re-execution is the sampled fraction of the time the pass spends computing
-rather than moving bytes.  Every configuration produced the same hash and the
-same residue, so the instrument does not move the measurement.
+Table~\ref{tab:cost} is six passes of $\sawcount{20}$ on the desktop that
+differ in which mechanisms were switched on and in the memory budget.
+Re-derived digests are free.  Sampling at the default rate costs 2.0\% of wall
+clock.  In each case the cost of re-execution is the sampled fraction of the
+time the pass spends computing rather than moving bytes.  Every configuration
+produced the same hash and the same residue, so the instrument does not move
+the measurement.
+
+That is a controlled measurement on one machine at one size.  The campaign
+figure is separate and smaller: each of the ten passes that reconstruct
+$\sawcount{26}$ spent 1.2 to 1.4\% of its wall clock re-executing sampled
+units, at the same sampling rate, because a larger term spends a larger share
+of its time moving bytes.  Table~\ref{tab:exposure} carries it.
 
 \begin{table}[t]
-\caption{Cost of the integrity layer.  Four passes of $\sawcount{20}$ on the
-desktop, identical except for which mechanisms were on, at a memory budget that
-divides the pass into 320 units.  The bottom two rows show what happens at a
-budget large enough that a phase is a single unit: the sampled fraction of
+\caption{Cost of the integrity layer.  Six passes of $\sawcount{20}$ on the
+desktop.  The first four are identical except for which mechanisms were on, at
+a memory budget that divides the pass into 320 units.  The bottom two show what
+happens at a budget large enough that a phase is a single unit: the sampled fraction of
 computation is unchanged, but at the default rate the sample is empty, which
 the verifier reports as a run that is consistent but not covered.}
 \label{tab:cost}
@@ -384,7 +391,8 @@ covers least.
 \begin{table}[t]
 \caption{The exposure that produced a zero.  Every figure is the total over the
 ten passes that reconstruct $\sawcount{26}$, one pass per rented machine, and
-the counts of checks are what the ten verifier reports list.  The one warning
+the counts of checks are what the ten verifier reports list.  The one figure
+that is per pass rather than a total says so.  The one warning
 is the pass resumed onto a rebuilt program.  The rented machines carry
 error-correcting memory, which is a property of the platform rather than a
 measurement of ours, so this exposure says least about the fault class the
@@ -399,6 +407,7 @@ Passes, one per machine & 10 \\
 Machine hours, eight cores each & 468.6 \\
 Written to network SSD & 231.5\,TB \\
 Units recomputed and compared & 4\,060 of 266\,240 \\
+Wall clock spent recomputing them, per pass & 1.2 to 1.4\% \\
 Phases whose input was checked against its digest & 520 of 520 \\
 Checks that failed & 0 \\
 Checks that warned & 1 \\

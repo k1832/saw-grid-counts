@@ -14,8 +14,8 @@ The program stores a frontier state as a code of two bits per slot and
 addresses the count array by ranking that code, using the half-split minimal
 perfect hash of Iwashita et al.  Ranking is a base offset plus one table lookup
 per half of the string, and the lookup tables are small next to the array.  At
-the record width they occupy 3.5\,GB of address space and about 245\,MB of
-resident memory, because they are allocated zeroed and written only at the
+the record width they occupy 3.4\,GiB of address space and about 245\,MiB
+of resident memory, because they are allocated zeroed and written only at the
 codes that are valid.
 
 Arithmetic is modular.  A pass carries either one 61-bit residue per 64-bit
@@ -29,17 +29,20 @@ by those bits outside the two columns the current layer touches.  No transition
 leaves a group.  The only writes are at the two active columns, plus at most one
 change at the far end of a pair between a left and a right end, which does not
 change the bit.  Groups are therefore independent, and the result is identical
-bit for bit to a single-threaded sweep at any thread count.  Measured
+bit for bit to a single-threaded sweep at every thread count we tested, which
+are 1, 2, 4, 10 and 20.  Measured
 throughput is in Table~\ref{tab:engine-perf}.  The profile is bound by memory
 latency rather than by bandwidth: halving the width of an array entry does not
 double the rate.
 
 \begin{table}[t]
 \caption{In-memory performance on the desktop of Table~\ref{tab:hardware}, 20
-threads, two residues per array entry, one pass per row.  ``Transitions''
-counts edge decisions applied to individual states.  The last row uses the
-variant that updates one array in place, which is the only way that size fits.
-Every residue in this table was checked against the published term.}
+threads, one pass per row.  ``Transitions'' counts edge decisions applied to
+individual states.  The first three rows carry two 31-bit residues in each
+eight-byte array entry.  The last row carries one 31-bit residue in a four-byte
+entry and updates a single array in place, which is the only way that size
+fits, and it is the fastest configuration this engine has run.  Every residue
+in this table was checked against the published term.}
 \label{tab:engine-perf}
 \small
 \begin{tabular}{@{}rrrrr@{}}
@@ -49,7 +52,7 @@ Cells $\Ncells$ & Term & Array entries & Transitions/s & Peak memory \\
 20 & $\sawcount{21}$ & $3.499 \times 10^{8}$ & $1.15 \times 10^{9}$ & 5.2\,GiB \\
 21 & $\sawcount{22}$ & $9.872 \times 10^{8}$ & $1.15 \times 10^{9}$ & 14.7\,GiB \\
 22 & $\sawcount{23}$ & $2.792 \times 10^{9}$ & $1.12 \times 10^{9}$ & 41.7\,GiB \\
-23 & $\sawcount{24}$ & $7.914 \times 10^{9}$ & \tbd & 42.6\,GiB \\
+23 & $\sawcount{24}$ & $7.914 \times 10^{9}$ & $1.47 \times 10^{9}$ & 41.6\,GiB \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -75,12 +78,11 @@ bucket at a time with no traffic between buckets.
 One layer resists the division, and an earlier version of this design was wrong
 because of it.  The layer whose two active columns straddle the split touches
 both sides and belongs to neither phase.  The fix is to run the first phase
-over \emph{pairs} of buckets whose keys differ only in the bit at the split
-column.  That layer writes only that one slot on the right-hand side, so a pair
-is closed under it.  With the array ordered by the left-hand key, then the
-right-hand key, then the rank within a bucket, the first phase reads aligned
-ranges of right-hand keys across all buckets and the second phase reads whole
-buckets in order.  No reshuffling pass exists anywhere in the schedule.  The alternative we did
+over \emph{pairs} of buckets whose suffix keys differ only in the bit at the
+split column.  That layer writes only that one slot of the suffix key, so a pair is closed
+under it.  With the array ordered by the prefix key, then the suffix key, then
+the rank within a bucket, the first phase reads aligned ranges of suffix keys
+across all buckets and the second phase reads whole prefix buckets in order.  No reshuffling pass exists anywhere in the schedule.  The alternative we did
 not need is the standard one from the external-search literature, which
 scatters states into memory-sized partitions by a hash and pays roughly twice
 the input and output for it~\citep{korf2004frontier}.
@@ -210,7 +212,8 @@ $2\nverts$ phases, and each writes on average the fraction $(1+\rho)/2$ of the
 larger set of states.  At $\nverts = 25$ that fraction is $0.870$.  The program
 checks its own byte counter against this closed form at the end of every run.
 
-Table~\ref{tab:budget} holds the measurements and the extrapolation from them.
+Table~\ref{tab:budget} holds the measurements and the two sizes computed from
+equation~\eqref{eq:iobudget}.
 One pass of $\Ncells = 24$ cells carrying two residues wrote 7.82\,TB.  That is
 $0.870$ of the naive figure of $2\nverts$ traversals of the larger set of
 states, and it agrees with equation~\eqref{eq:iobudget} to three digits.  Both
@@ -221,8 +224,8 @@ a row.  Flatness is what makes extrapolation to a record size credible.
 \begin{table}[t]
 \caption{Cost of one pass carrying two residues.  The first two rows are
 measured, the first on the desktop and the second as the ten passes of
-Table~\ref{tab:a26-passes}.  The last row scales the measurement by the closed
-form of equation~\eqref{eq:iobudget}.  ``Files'' is peak occupancy, both array
+Table~\ref{tab:a26-passes}.  The last two rows are the closed form of
+equation~\eqref{eq:iobudget} evaluated at those sizes, not measurements.  ``Files'' is peak occupancy, both array
 files at once.  The wall clock of the second row is a range because some of
 those machines are interruptible, meaning the provider may reclaim one and the
 pass then resumes elsewhere.}
@@ -234,13 +237,14 @@ Term & Cells & Array entries & Files & Written & Wall clock & Status \\
 \midrule
 $\sawcount{25}$ & 24 & $2.248\times10^{10}$ & 313\,GB & 7.82\,TB & 6.28\,h & measured \\
 $\sawcount{26}$ & 25 & $6.396\times10^{10}$ & 890\,GB & 23.15\,TB & 45.2--50.3\,h & measured \\
-$\sawcount{27}$ & 26 & $1.824\times10^{11}$ & \tbd & \tbd & \tbd & \tbd \\
-$\sawcount{28}$ & 27 & $5.207\times10^{11}$ & 7.3\,TB & $\approx 200$\,TB & \tbd & predicted \\
+$\sawcount{27}$ & 26 & $1.824\times10^{11}$ & 2.54\,TB & 68.5\,TB & \tbd & computed \\
+$\sawcount{28}$ & 27 & $5.207\times10^{11}$ & 7.3\,TB & 203\,TB & \tbd & computed \\
 \bottomrule
 \end{tabular}
 \end{table}
 
 \subsection{Overlapping the reading with the computing}
+\label{sec:overlap}
 
 The first version of the disk sweep read a unit, computed it, and wrote it, one
 after the other on a single thread of control.  On the measured pass of
@@ -255,8 +259,9 @@ The campaigns found four separate causes of slow input and output, none of
 which appears on the desktop.  They are worth reporting together, because each
 one on its own leaves most of the loss in place, and because all four are
 properties of the storage rather than defects in the schedule.
-Table~\ref{tab:ioclass} is the measurement.  None of the four fixes was in the
-program that ran the ten passes of $\sawcount{26}$ in
+Table~\ref{tab:ioclass} is the measurement: the rate of each stream before and
+after each fix, and the time the affected phase took.  None of the four fixes
+was in the program that ran the ten passes of $\sawcount{26}$ in
 Table~\ref{tab:a26-passes}, so the wall clock reported there is what a pass
 costs without them.
 
@@ -264,11 +269,11 @@ costs without them.
 A unit in the first phase reads one span per bucket, and the first version of
 the reader issued those reads one after another.  Span length falls as the split
 column rises and as the memory budget falls, and Table~\ref{tab:spans} shows how
-far.  At the larger campaign size a span is about 32\,KB and a unit is eight
-thousand of them.  Eight thousand unrelated reads of that size, with one request
-outstanding at a time, ask a network volume for latency rather than for
-bandwidth.  Both classes of volume answered far below the rate at which they
-stream, and the reads starved the writer sharing the phase.
+far.  At the larger campaign size a span is about 32\,KB, and a unit reads one
+from each of eight thousand buckets.  Thousands of unrelated reads of that size,
+with one request outstanding at a time, ask a network volume for latency rather
+than for bandwidth.  Both classes of volume answered far below the rate at which
+they stream, and the reads starved the writer sharing the phase.
 
 The fix is queue depth, not a redesign.  A unit's spans are spread over sixteen
 reader threads on their own pool, each with its own staging buffer and its own
@@ -278,30 +283,27 @@ no bucket is split across threads and each still receives one ascending range
 of bytes per unit.  Moving the split one column coarser doubles the span at the
 same memory budget, and we did that as well.
 
-\paragraph{The read-ahead window is fixed when the file is opened.}
+\paragraph{The read-ahead size is fixed when the file is opened.}
 Even with deep queues and long spans, a buffered sequential read of an array
 file ran at about 25\,MB/s on both classes of volume.  The request size made no
 difference, which is the signature of a different cause.  The kernel copies the
-block device's read-ahead window into each file when the file is opened, and it
-then advances a sequential read by one window per round trip to the volume.  At
-the default window of 128\,KB and a round trip near 5\,ms that is about
-25\,MB/s, whatever the program asks for.  We confirmed the diagnosis two ways:
-the system call in flight and the kernel stack behind it were both waiting on
-the next window, and the same read of the same file with a 16\,MB window ran ten
-times faster.  The fix is to widen the window on the device before the program
-starts, because a window set afterwards does not reach a file that is already
-open.
+block device's read-ahead size into each file when the file is opened, and it
+then advances a sequential read by that much per round trip to the volume.  At
+the default of 128\,KB and a round trip near 5\,ms that is about 25\,MB/s,
+whatever the program asks for.  We confirmed the diagnosis two ways: the system
+call in flight and the kernel stack behind it were both waiting on the next
+read-ahead, and the same read of the same file at 16\,MB ran ten times faster.
+The fix is to widen the setting on the device before the program starts,
+because a value set afterwards does not reach a file that is already open.
 
 \paragraph{These two compound, and neither moves the answer.}
 The two causes compound, so fixing either alone leaves the other in place.  With
 both fixed, a first phase on the slower volume class streams at the throughput
-the volume is rated for, reading and writing at the same time.  The same phase
-had taken 13.7 hours before the fixes; with both fixed it takes 2.7 hours, on
-either class of rented volume, at the throughput the disk is rated for.
-Neither change can move a result: the concurrent reader
-reproduces a pinned run hash with records identical byte for byte, and the
-read-ahead window is a property of the operating system rather than of the
-program.
+the volume is rated for, reading and writing at the same time.  The phase that had
+run 13.7 hours without finishing then took 2.7 hours.  Neither change can move a result:
+the concurrent reader reproduces a pinned run hash with records identical byte
+for byte, and the read-ahead size is a property of the operating system rather
+than of the program.
 
 \paragraph{Write whole pages, or the drive is asked to read them back first.}
 A phase writes one span per bucket, and the first version of the writer issued
@@ -312,11 +314,11 @@ a page boundary.  The first time a pass writes an array file that costs
 nothing, because the file has no pages there yet.  Every later phase writes into
 a file whose pages already exist, and then the file system has to read each end
 page back before it can change part of it.  It does that one page at a time and
-waits for each one.  On the slower volume class the drive showed about eighty
-random 4\,KB reads per second against about a hundred writes per second of
-about 79\,KB, the writer thread was inside the kernel path that prepares a page
-for a partial write whenever we looked, and the phase was on course for about 47
-hours where it should take under three.  The faster class paid the same cost.
+waits for each one.  The signature was unmistakable on the slower volume class.
+The drive reported a stream of small random reads that the phase had never asked
+for.  The writer thread was inside the kernel path that prepares a page for a
+partial write whenever we looked.  And the phase was on course for about 47
+hours where it should take under three.
 
 The fix is a carry per bucket.  The writer holds back the bytes of a span past
 its last 4\,KB boundary and puts them in front of that bucket's next span, which
@@ -327,37 +329,33 @@ bucket receives in a phase.  A run at 16 cells per side with many units touches
 of Section~\ref{sec:integrity} sees moves: the bytes on the drive, the digests,
 the record and the run hash are the same, which we checked by comparing arrays
 and records against the previous version of the program, and by resuming a run
-across the two versions in both directions.
-On the faster volume class the phase that overwrites then took 1.9 hours.  On
-the slower class the reads streamed again and the phase finished in 8.0 hours
-rather than the projected 47.  Those 8.0 hours are what exposed the fourth
-cause.
+across the two versions in both directions.  The slower class then finished that
+phase in 8.0 hours, and what was left of it there exposed the fourth cause.
 
-\paragraph{The wide window is wrong for the phase that reads out of order.}
-The read-ahead window that makes sequential reading fast is 16\,MB, and it
+\paragraph{A large read-ahead is wrong for the phase that reads out of order.}
+The read-ahead size that makes sequential reading fast is 16\,MB, and it
 belongs to the file rather than to a request.  A first phase reads one span per
 bucket, which is a read here and a read there rather than a walk through the
-file.  With the wide window every 64\,KB span request became a device read of
-about 230\,KB, measured as an average request of 227\,KB, so the phase moved
-three to four times the bytes it used.  Counting only the bytes the phase used,
-the rates are the ones in Table~\ref{tab:ioclass}, and neither moved when the
-number of outstanding requests went from sixteen to sixty-four.  That is what
-said the queue was not the limit this time.
+file.  With that setting in force, every 64\,KB span request reached the device
+as a read of about 230\,KB, so the phase moved three to four times the bytes it
+used.  Counting only the bytes the phase used, the rates are the ones in
+Table~\ref{tab:ioclass}, and neither moved when the number of outstanding
+requests went from sixteen to sixty-four.  That is what said the queue was not
+the limit this time.
 
 The fix is one advisory call.  The program tells the kernel that the file a
-first phase reads is read at random, which switches the window off for that file
-alone.  The file a second phase reads keeps the window, and so does the re-read
+first phase reads is read at random, which switches the read-ahead off for that
+file alone.  The file a second phase reads keeps it, and so does the re-read
 that a resume performs to check a digest.  The call changes the size and the
 order of the requests that reach the device and no byte of the file.  On the
-faster volume class the phase then read 1.08\,TB at the rate in
-Table~\ref{tab:ioclass} and became bound by the processor, at 4\,726 seconds of
-which 3\,768 were computing.  On the slower class the average device read fell
-to 40\,KB, which is what the phase asks for, and writing ran at 222\,KB a
-request.  The same phase on that class then took 4.3\,h (15\,454\,s), reading
-1.08\,TB at 77\,MB/s while writing 1.46\,TB, and did not change when the number
-of outstanding requests was raised from sixteen to sixty-four: the two streams
-together sit at the volume's combined read-and-write ceiling of roughly
-210\,MB/s, which is the floor for that class.
+faster volume class the phase then became bound by the processor: of its
+4\,726 seconds, 3\,768 were computing.  On the slower class the average device
+read fell to about 40\,KB, which is close to the size of a span.  That phase
+took 4.3 hours.  Its read stream held 77\,MB/s while its write stream ran
+alongside, and neither moved when the number of outstanding requests was raised
+from sixteen to sixty-four.  The two streams together sit at roughly
+210\,MB/s, which is the most that class of volume gives to a mixed load and the
+floor for that class.
 
 None of the four causes appears on the desktop drive.  Its page cache holds the
 pages a phase has just written, so no page has to be read back before a write
@@ -368,23 +366,24 @@ from the system call the reader or the writer was sitting in.  None of them
 appears in the program's own logs, which reported only that a phase was slow.
 None of them changed a byte of output either: one fix moves bytes with more
 threads, one widens a setting on the device, one changes where a write starts,
-and one is advice to the kernel.  The
-lesson for anyone renting storage is that queue depth, the alignment of a
-request and the width of the read-ahead window decide throughput before the
-bandwidth of the volume does.  The window has no single right setting, because
-the width that a phase reading in file order needs is the width that a phase
-reading a span here and a span there has to be protected from, so each shape of
-phase has to be measured on its own.
+and one is advice to the kernel.  The lesson for anyone renting storage is that
+queue depth, the alignment of a request and the read-ahead size decide
+throughput before the bandwidth of the volume does.  The read-ahead setting has
+no single right value.  A phase that reads in file order wants it large.  A
+phase that reads a span here and a span there wants it off.  Each shape of phase
+has to be measured on its own.
 
 \begin{table}[t]
 \caption{Read and write rates on the two classes of rented volume, before and
-after each of the four fixes, in megabytes per second.  All figures are from
-passes at 26 cells per side.  The two read-ahead rows are a plain sequential
-read of one array file.  Every other row is a phase of a pass, and where a write
-row follows a read row the two are the same phase measured at the same time.
-The last block counts the bytes a phase used rather than the bytes the drive
-moved, and those differ when the drive reads ahead.  A dash marks a measurement
-the campaign did not take on that volume class.}
+after each of the four fixes.  Rates are in megabytes per second, and the rows
+that report a phase time or a request size name their own unit.  All figures are
+from passes at 26 cells per side.  The two sequential-read rows are a plain read
+of one array file, and every other row is a phase of a pass.  A write row names
+the read that ran beside it, because the two streams of a phase share the volume
+and the last block measured the two reader settings in different phases.  The
+last block counts the bytes a phase used rather than the bytes the drive moved,
+and those differ when the drive reads ahead.  A dash marks a measurement the
+campaign did not take on that volume class.}
 \label{tab:ioclass}
 \small
 \setlength{\tabcolsep}{4pt}
@@ -392,24 +391,33 @@ the campaign did not take on that volume class.}
 \toprule
 Measurement & Network HDD & Network SSD \\
 \midrule
-\multicolumn{3}{@{}l}{\emph{Queue depth and read-ahead window, before}} \\
+\multicolumn{3}{@{}l}{\emph{Queue depth and read-ahead size, before}} \\
 Phase read, 32\,KB spans, one request outstanding & 30 & 280 \\
 Phase write, at the same time & --- & 46 \\
-Sequential read, 128\,KB read-ahead window & 24 & --- \\
-\multicolumn{3}{@{}l}{\emph{Queue depth and read-ahead window, after}} \\
-Sequential read, 16\,MB read-ahead window & 249 & --- \\
+Sequential read, 128\,KB read-ahead size & 24 & --- \\
+Time for that phase, in hours & over 13.7 & 1.6 \\
+\multicolumn{3}{@{}l}{\emph{Queue depth and read-ahead size, after}} \\
+Sequential read, 16\,MB read-ahead size & 249 & --- \\
 Phase read, 64\,KB spans, sixteen requests outstanding & 193 & 574 \\
 Phase write, at the same time, into a file that still has holes & 152 & 903 \\
+Time for that phase, in hours & 2.7 & 1.0 \\
 \midrule
 \multicolumn{3}{@{}l}{\emph{Writing where the file already has pages, before and
 after}} \\
 Spans at any offset & 5 & 46 \\
-Spans starting on a page boundary & --- & 782 \\
+Spans starting on a page boundary & 72 & 782 \\
+Time for that phase before, in hours & 47, projected & --- \\
+Time for that phase after, in hours & 8.0 & 1.9 \\
 \midrule
 \multicolumn{3}{@{}l}{\emph{Reading spans out of order, before and after}} \\
-Phase read with a 16\,MB window & 46 & 175 \\
-Phase read with random-access advice & 77 & 973 \\
-Phase write, at the same time & 184 & --- \\
+Phase read with a 16\,MB read-ahead size & 46 & 175 \\
+Average device read then, in kilobytes & 230 & --- \\
+Phase read with random-access advice, sixteen requests outstanding & 70 & --- \\
+Phase read with random-access advice, sixty-four requests outstanding & 77 & 973 \\
+Phase write, beside the sixteen-request read & 184 & --- \\
+Phase write, beside the sixty-four-request read & --- & 625 \\
+Average device read with the advice, in kilobytes & 40 & --- \\
+Time for that phase, in hours & 4.3 & 1.3 \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -463,6 +471,6 @@ request size decides which of these problems the volume is being given.
 %% optimisation.  The differential test against the independent reference
 %% implementation; the rule that every change must reproduce a pinned run hash
 %% before it is deployed mid-campaign; continuous integration against the
-%% published terms a(1) to a(13); test counts; and the pointer to the
+%% published terms a(2) to a(14); test counts; and the pointer to the
 %% reproducibility appendix.  Numbers go in a table, not here.
 \fixme{outline only, see the comment in the source}

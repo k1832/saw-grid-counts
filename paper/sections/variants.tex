@@ -32,10 +32,11 @@ change, so no further test is needed.
 
 \subsection{Hamiltonian cycles, and a wrong answer that looked right}
 
-Cycles need three changes.  There are no terminal vertices, the start height of
-a frontier state is zero rather than one, and the answer is the weight of the
-empty state after the final edge decision.  The third change is the delicate
-one.  Closing a pair of adjacent loose ends into a cycle is allowed only on the
+Cycles need a third change to the rule, and different bookkeeping around it.
+The bookkeeping is that there are no terminal vertices, that the start height of
+a frontier state is zero rather than one, and that the answer is the weight of
+the empty state after the final edge decision.  The rule change is the delicate
+part.  Closing a pair of adjacent loose ends into a cycle is allowed only on the
 sweep's last layer.
 
 Our first version allowed it anywhere.  The reasoning was that the requirement
@@ -73,28 +74,31 @@ exist only when the number of vertices per side is even.
 The state set is smaller for cycles than for paths, because a cycle has no
 loose end tied to a terminal.  Its size is $\Motz{\nverts} + \Motz{\nverts-1}$
 against $\Motz{\nverts+1} - \Motz{\nverts-1}$ for paths.
-Table~\ref{tab:variant-states} gives both, with the fraction of entries that
-are ever non-zero, which differs sharply between the two problems and decides
-which of them is worth attacking at record size.  The path variant leaves the
-array almost empty at large sizes, which is a known inefficiency of the flat
-layout and not a property of the problem.
+Table~\ref{tab:variant-states} gives both.  The fraction of array entries that
+is ever non-zero differs sharply between the two problems, and it decides which
+of them is worth attacking at record size.  We measured it at two sizes: 41\% of
+the cycle array at width 16, and 3.5\% of the corner-to-corner path array at
+width 15.  The path variant leaves the array almost empty at large sizes, which
+is a known inefficiency of the flat layout and not a property of the problem.
 
 \begin{table}[t]
 \caption{Reachable frontier states by problem, at even frontier widths.  The
-last column is the fraction of the array entries that are ever non-zero, which
-falls steeply for corner-to-corner paths and slowly for cycles.  The counts are
-measured; the array sizes are the closed forms named in the text.}
+counts are measured; the array sizes they are compared against are the closed
+forms named in the text.  A dash marks a size we did not run.  The fraction of
+the array that is ever non-zero was measured at two sizes: 41\% for cycles at
+width 16, and 3.5\% for corner-to-corner paths at width 15.  It falls steeply
+with width for the paths and slowly for the cycles.}
 \label{tab:variant-states}
 \small
-\begin{tabular}{@{}rrrrl@{}}
+\begin{tabular}{@{}rrrr@{}}
 \toprule
-Width $\fw$ & Cycles & Corner-to-corner paths & Free-ended paths & Occupancy \\
+Width $\fw$ & Cycles & Corner-to-corner paths & Free-ended paths \\
 \midrule
-8  & 341     & 513       & 4\,919   & \tbd \\
-10 & 2\,120   & 3\,333     & 43\,930  & \tbd \\
-12 & 13\,943  & 22\,659    & 395\,176 & \tbd \\
-14 & 95\,660  & 159\,435   & ---      & \tbd \\
-16 & 677\,909 & 1\,152\,447 & ---      & \tbd \\
+8  & 341     & 513       & 4\,919   \\
+10 & 2\,120   & 3\,333     & 43\,930  \\
+12 & 13\,943  & 22\,659    & 395\,176 \\
+14 & 95\,660  & 159\,435   & ---      \\
+16 & 677\,909 & 1\,152\,447 & ---      \\
 \bottomrule
 \end{tabular}
 \end{table}

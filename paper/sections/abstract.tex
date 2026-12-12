@@ -9,18 +9,20 @@ computed in 2013 on a server with 1.5\,TB of memory.  It was never published
 outside a table of values, and no one has recomputed it since.
 
 We report the first independent reproduction of the term at 26 vertices per
-side, reconstructed from twenty prime moduli.  We also report
-\todo{a(28) and the reproduction of a(27), if the campaigns land; otherwise
-delete this sentence and retitle}.  The machines are a 20-core desktop with
-64\,GB of memory and rented machines of the same class.  Two things make that
-possible.  The first is a
-sweep that keeps its array of counts on disk.  Each grid row is processed in
-two phases over groups of states that no transition can leave, so every read
-and write is sequential and a row costs two traversals of the array.  The
-volume written follows a closed form that we confirm to three digits at every
-size measured.  The second is an integrity layer with a stated fault model and
-a measured detection cost.  It chains a hash per phase, re-derives digests when
-data is read back, re-executes randomly sampled units of work at 2.0\% of wall
-clock, and carries redundant residues that locate one faulty modulus.  We state
-plainly what the layer does not establish.  The same program counts
-Hamiltonian paths and cycles under two changes to one rule.
+side, reconstructed from twenty prime moduli.  That is the result this paper
+delivers.  The reproduction of the next term, at 27 vertices per side, is still
+running.
+\todo{report a(28) and the finished reproduction of a(27) here if the campaigns
+land; otherwise delete this sentence and retitle}.  The machines are a 20-core
+desktop with 64\,GB of memory and rented machines with eight physical cores
+each.  Two things make that possible.  The first is a sweep that keeps its
+array of counts on disk.  Each grid row is processed in two phases over groups
+of states that no transition can leave, so every read and write is sequential
+and a row costs two traversals.  The volume written follows a closed form that
+we confirm to three digits at every size measured.  The second is an integrity
+layer with a stated fault model and a measured detection cost.  It chains a
+hash per phase, re-derives digests on read-back, re-executes randomly sampled
+units of work at about 1 to 2\% of wall clock, and carries redundant residues
+that locate one faulty modulus.  We state plainly what the layer does not
+establish.  The same program counts Hamiltonian paths after two changes to one
+rule, and Hamiltonian cycles after a third.

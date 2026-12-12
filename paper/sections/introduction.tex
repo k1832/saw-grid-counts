@@ -57,8 +57,8 @@ The terms up to $\sawcount{20}$ are due to the series-analysis
 line~\citep{bousquetmelou2005saw}, the next five to an independent program that
 was never written up~\citep{spaans2013}, and the last two to Iwashita et al.\
 in 2013~\citep{iwashita2013grid,ggcount}.  Their machine was a four-socket server
-with 1.5\,TB of memory, and the larger of the two runs is roughly a thousand
-core-days and 1.4\,TB of resident data.  Their technical report describes the
+with 1.5\,TB of memory, and the larger of their two computations is roughly six
+hundred core-days and 1.4\,TB of resident data.  Their technical report describes the
 smaller computation and projects the larger one.  The larger term reached the
 sequence database seven months later, and as far as we can determine it was
 never written up anywhere.  Its stated correctness argument is that earlier
@@ -66,12 +66,12 @@ terms were recomputed and matched.  The released driver adds one mechanism the
 report does not mention: it keeps adding moduli until the reconstruction stops
 changing, which is one spare modulus, enough to notice a bad residue but not to
 say which one.  There is no second implementation, no independent
-recomputation, and no artifact.  The public evidence for the current record is
+recomputation, and no reproducibility artifact for the record run.  The public evidence for the current record is
 a 164-digit decimal number in a table of values.
 
 This is the state of practice rather than an oversight, and
 Section~\ref{sec:comparison} shows the same pattern across neighbouring
-records.  What makes it worth changing is scale.  A run of this size streams
+records.  What makes it worth changing is scale.  A computation of this size streams
 hundreds of terabytes through memory without error-correcting codes over
 several weeks.  Fleet studies of silent data corruption report processors that
 compute wrong answers occasionally and reproducibly, at rates that make a fault
@@ -102,8 +102,8 @@ has no analogue.
   and we are equally explicit about what the layer leaves open.
 \item \textbf{New and reproduced terms} (Section~\ref{sec:results}) for
   \seq{A007764} and for the Hamiltonian path and cycle sequences that the same
-  program computes after two changes to one transition rule
-  (Section~\ref{sec:variants}).
+  program computes after two changes to one transition rule for paths and a
+  third for cycles (Section~\ref{sec:variants}).
 \item \textbf{A costed account of the half-grid alternative}
   (Section~\ref{sec:discussion}).  Cutting the grid in half and joining two
   boundary vectors is a construction the record-holders considered and rejected
@@ -115,12 +115,16 @@ has no analogue.
 
 We report the first independent reproduction of $\sawcount{26}$
 (Section~\ref{sec:results}), \todo{and of $\sawcount{27}$ once its ten
-passes attest (expected 2026-09-20)}, \todo{together with $\sawcount{28}$,
-the first new term of \seq{A007764} since 2013, if the record run lands;
-otherwise delete this clause and retitle}.  To our knowledge this is also the first combinatorial
+passes attest, projected for about 25 September 2026}, \todo{together with
+$\sawcount{28}$, the first new term of \seq{A007764} since 2013, if the record
+attempt lands; otherwise delete this clause and retitle.  With a new term in
+hand, add here: to our knowledge this is also the first combinatorial
 enumeration record accompanied by an in-computation integrity layer with a
-stated fault model and a measured detection cost.
-Section~\ref{sec:comparison} is the evidence for the second sentence.
+stated fault model and a measured detection cost}.  To our knowledge it is also
+the first reproduction of a term of \seq{A007764} accompanied by an
+in-computation integrity layer with a stated fault model and a measured
+detection cost.  Section~\ref{sec:comparison} is the evidence for that second
+sentence.
 
 We do not prove that our answer is correct.  The integrity layer detects faults
 with high probability under a random-fault model.  It is not a proof and not a
@@ -143,7 +147,7 @@ This paper tracks several axes at once: two ways of indexing a grid, exact
 arithmetic against arithmetic modulo a set of primes, a count array that is
 sometimes in memory and sometimes on disk, and claims that are variously
 proven, measured, or predicted.  Table~\ref{tab:scoreboard} fixes them in one
-place.  Every later claim in the paper is a row of it.
+place.  Every result this paper reports has a row in it.
 
 \begin{table}[t]
 \caption{Scoreboard.  Each row is a quantity this paper reports, with the grid
@@ -164,7 +168,7 @@ Number of frontier states, eq.~\eqref{eq:statespace}
   & either & --- & --- & proven & --- \\
 Bytes written per pass, eq.~\eqref{eq:iobudget}
   & either & --- & disk & proven, measured & desktop \\
-$\sawcount{1}$ to $\sawcount{13}$, on every build
+$\sawcount{2}$ to $\sawcount{14}$, on every build
   & $\nverts$ & exact & memory & measured & desktop \\
 $\sawcount{24}$
   & $\nverts$ & residues & memory & measured & desktop \\
@@ -176,7 +180,7 @@ $\sawcount{27}$, reproduction
   & $\nverts$ & residues & disk & \tbd & rented \\
 $\sawcount{28}$
   & $\nverts$ & residues & disk & \tbd & rented \\
-Size of $\sawcount{28}$, 176.039 digits
+Size of $\sawcount{28}$, $\log_{10} = 176.039$, so 177 digits
   & $\nverts$ & --- & --- & predicted & --- \\
 New \seq{A001184} terms
   & $\nverts$ & residues & memory & measured, two of three confirmed & desktop \\
@@ -184,10 +188,18 @@ New \seq{A001184} terms
   & $\nverts$ & residues & memory & measured, matches the published value & desktop \\
 Location of one faulty residue
   & --- & residues & --- & proven, conditional & --- \\
-Detection cost, 2.0\% of wall clock
-  & $\nverts$ & residues & disk & measured & desktop \\
+Detection cost, 1 to 2\% of wall clock
+  & $\nverts$ & residues & disk & measured & desktop, rented \\
+Joining condition for two half-grids, Lemma~\ref{lem:glue}
+  & $\nverts$ & --- & --- & stated and argued, checked at small sizes & --- \\
 Cost of joining two half-grids
   & $\nverts$ & --- & --- & derived & --- \\
+Read and write rates per phase, Table~\ref{tab:ioclass}
+  & $\Ncells$ & residues & disk & measured & rented \\
+Reading overlapped with computing, Sec.~\ref{sec:overlap}
+  & $\Ncells$ & residues & disk & measured & desktop \\
+Injected faults caught, Table~\ref{tab:tamper}
+  & $\nverts$ & residues & disk & measured & desktop \\
 \bottomrule
 \end{tabular}
 \end{table}

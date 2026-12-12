@@ -16,7 +16,7 @@ We report two kinds of number and never mix them.  Campaign figures come from
 the record attempts themselves.  Those ran on several machines, with different
 builds between passes, and with resumes after interruption, and every one of
 those facts is recorded in the run's own record.  We report passes, exact bytes
-written, wall clock as a range with its operational caveats, and money spent.
+written, and wall clock as a range with its operational caveats.
 Performance figures come only from controlled runs of one tagged build on one
 documented machine, re-measured before submission.  A campaign timing never
 appears as a performance measurement.
@@ -28,8 +28,10 @@ each.  Some of them are interruptible, which is why the campaign wall-clock
 figures are ranges.  ``Cores'' counts physical cores, and each rented machine
 presents twice that many hardware threads.  The two rented rows are also the two
 volume classes of Table~\ref{tab:ioclass}.  The provider offers rented machines
-in families, and the ten passes of $\sawcount{26}$ used two of them, named C3D
-and C2D in Table~\ref{tab:a26-passes}.}
+in families.  The ten passes of $\sawcount{26}$ used two of them, C3D and C2D,
+both on network SSD; the input and output measurements of
+Table~\ref{tab:ioclass} come from C3D machines on network SSD and C2D machines
+on network HDD.}
 \label{tab:hardware}
 \small
 \setlength{\tabcolsep}{4pt}
@@ -40,9 +42,9 @@ Machine & Cores & Memory & Storage & Used for & Cost \\
 Desktop & 20 & 64\,GB & 2\,TB local NVMe
   & performance figures, and terms that fit in memory & --- \\
 Rented, network SSD & 8 & 64\,GB & 1.2 or 2.6\,TB
-  & the ten passes of $\sawcount{26}$ & \tbd \\
+  & the ten passes of $\sawcount{26}$, on C3D and C2D machines & \tbd \\
 Rented, network HDD & 8 & 64\,GB & 2.6\,TB
-  & input and output measurements & \tbd \\
+  & input and output measurements, on C2D machines & \tbd \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -50,8 +52,10 @@ Rented, network HDD & 8 & 64\,GB & 2.6\,TB
 \subsection{Terms of \seq{A007764}}
 
 \begin{table}[t]
-\caption{Terms computed.  ``Moduli'' counts the primes used, including the two
-redundant ones.  ``Agreement'' says what the result was checked against: the
+\caption{Terms computed.  ``Moduli'' counts the primes used.  The
+$\sawcount{26}$ row includes two redundant moduli; the single $\sawcount{25}$
+pass carried two moduli and no redundancy, so agreement with the published value
+is the whole of its check.  ``Agreement'' says what the result was checked against: the
 published value for a reproduction, and the fitted growth law for a new term.
 Every row is one complete set of passes, and ``Written'' is the total over them.
 Table~\ref{tab:budget} gives the same quantity for a single pass.}
@@ -105,8 +109,11 @@ we say so before reporting the number.}
 $25 \times 25$ cells.  Each pass carried two 31-bit moduli, written here as
 $2^{31}-c$ for the constant $c$ in the second column.  C3D and C2D are the two
 machine families of Table~\ref{tab:hardware}.  An interruptible machine is one
-the provider may reclaim, after which the pass resumes, which is why two passes
-ran longer than the rest.  Bytes written, transitions and units recomputed are identical across all
+the provider may reclaim, after which the pass resumes.  Wall clock varies with
+the machine family and with whether the provider reclaimed the machine.  Seven
+passes lie between 45.2 and 45.7 hours.  The three longest are the one pass on
+the slower family, which was never interrupted, and two interruptible passes
+that were.  The spread from shortest to longest is 11\%.  Bytes written, transitions and units recomputed are identical across all
 ten passes, so those three columns are also a check that the schedule is
 deterministic across machines and builds.  The last column is the number of
 verifier checks that failed.  One pass also drew a warning, which the text below
@@ -137,14 +144,14 @@ All & 20 moduli & 10 machines & 468.6\,h & 231.5\,TB & 4\,060 of 266\,240 & 0 \\
 \subsection{Hamiltonian paths and cycles}
 
 The same program computes Hamiltonian counts after the rule changes of
-Section~\ref{sec:variants}.  Table~\ref{tab:results-ham} reports four of them.
-All four fit in the memory of the desktop, which changes what evidence they
+Section~\ref{sec:variants}.  Table~\ref{tab:results-ham} reports five of them.
+All five fit in the memory of the desktop, which changes what evidence they
 carry.  They do not use the disk schedule of Section~\ref{sec:engine}, so they
 have no chained record, no read-back digests and no sampled re-execution.  The
 one mechanism of Section~\ref{sec:integrity} that still applies is the redundant
 moduli.
 
-Three of the four are new terms of \seq{A001184}, whose published values stop at
+Three of the five are new terms of \seq{A001184}, whose published values stop at
 17 vertices per side.  We give their digit counts here and leave the decimal
 values in the artifact.  Our second implementation, written from the same rules
 around a different data structure, reproduces two of the three: the 19-vertex
@@ -166,10 +173,10 @@ under one modulus and the caveat applies equally.
 \begin{table}[t]
 \caption{Hamiltonian results from the same program under the rule changes of
 Section~\ref{sec:variants}.  \seq{A001184} counts corner-to-corner Hamiltonian
-paths and is indexed by vertices per side.  \seq{A003763} counts Hamiltonian
-cycles and is indexed by half the vertices per side.  ``Method'' is where the
-count array lived: all four runs held it in the desktop's memory and updated one
-array in place.  ``Margin'' is how far the reconstructed value sits below the
+paths and is indexed by $n$, with $2n+1$ vertices per side.  \seq{A003763}
+counts Hamiltonian cycles and is indexed by $n$, with $2n$ vertices per side.
+``Method'' is where the count array lived: all five computations held it in the
+desktop's memory and updated one array in place.  ``Margin'' is how far the reconstructed value sits below the
 product of the moduli less the two redundant ones, so a margin under 31 bits is
 under one modulus.  ``Reproduction'' marks a term that was already published,
 which serves as a check on the rule changes, and ``new'' a term this work adds.
@@ -200,7 +207,7 @@ Sequence & Object & Vertices per side & Digits & Moduli & Margin & Method & Stat
 \begin{figure}[t]
 \centering
 \begin{tikzpicture}[
-  x=5.4mm, y=1mm,
+  x=5.2mm, y=1mm,
   meas/.style={draw=figblue!85, line width=0.45pt, fill=figblue!30},
   proj/.style={draw=black!55, line width=0.45pt,
                pattern=north east lines, pattern color=black!35},
@@ -219,22 +226,22 @@ Sequence & Object & Vertices per side & Digits & Moduli & Margin & Method & Stat
 \draw[figblue!85, line width=0.45pt] (7.08,32) -- (7.08,38.4);
 \node[tny, anchor=west] at (7.25,35) {all ten attested, 7 Sept};
 
-\filldraw[meas] (5.08,22) rectangle (7.49,26);
-\filldraw[proj] (7.49,22) rectangle (24.0,26);
+\filldraw[meas] (5.08,22) rectangle (9.0,26);
+\filldraw[proj] (9.0,22) rectangle (25.0,26);
 \node[tny, anchor=south west] at (5.08,26.8)
   {\sawcount{27}: four machines on the slower (HDD) volume class, passes 0 to 5};
 \draw[black!55, line width=0.35pt] (16.0,21.7) -- (16.0,26.3);
 \node[tny, fill=white, inner sep=1pt] at (16.0,24) {single pass, 16 Sept (proj.)};
-\node[tny, fill=white, inner sep=1pt] at (21.7,24) {two passes, 24 Sept (proj.)};
+\node[tny, fill=white, inner sep=1pt] at (21.9,24) {two passes, 25 Sept (proj.)};
 \draw[ax] (6.0,21.3) -- (6.0,26.7);
 
-\filldraw[meas] (6.0,11) rectangle (7.49,15);
-\filldraw[proj] (7.49,11) rectangle (20.0,15);
+\filldraw[meas] (6.0,11) rectangle (9.0,15);
+\filldraw[proj] (9.0,11) rectangle (20.0,15);
 \node[tny, anchor=south west] at (6.0,15.8)
   {\sawcount{27}: two machines on the faster (SSD) volume class, passes 6 to 9};
 \draw[black!55, line width=0.35pt] (14.0,10.7) -- (14.0,15.3);
 \node[tny, fill=white, inner sep=1pt] at (14.0,13) {first pass, 14 Sept (proj.)};
-\node[tny, fill=white, inner sep=1pt] at (18.6,13) {second, 20 Sept (proj.)};
+\node[tny, fill=white, inner sep=1pt] at (18.4,13) {second, 20 Sept (proj.)};
 \draw[ax] (7.0,10.3) -- (7.0,15.7);
 
 \filldraw[meas] (6.26,0) rectangle (7.4,4);
@@ -247,14 +254,14 @@ Sequence & Object & Vertices per side & Digits & Moduli & Margin & Method & Stat
   {first two input fixes\\ deployed, 6--7 Sept};
 
 %% ---- time axis ----------------------------------------------------------
-\draw[ax] (0,-3) -- (24.6,-3);
+\draw[ax] (0,-3) -- (25.4,-3);
 \foreach \d/\lab in {0/{31 Aug}, 3/{3 Sept}, 6/{6 Sept}, 9/{9 Sept},
                      12/{12 Sept}, 15/{15 Sept}, 18/{18 Sept}, 21/{21 Sept},
                      24/{24 Sept}} {
   \draw[ax] (\d,-3) -- (\d,-4.4);
   \node[tny, anchor=north] at (\d,-5.0) {\lab};}
-\draw[black!60, densely dashed, line width=0.45pt] (7.49,-3.4) -- (7.49,26.6);
-\node[tny, anchor=north, align=center, text width=44mm] at (7.49,-9.6)
+\draw[black!60, densely dashed, line width=0.45pt] (9.0,-3.4) -- (9.0,26.6);
+\node[tny, anchor=north, align=center, text width=44mm] at (9.0,-9.6)
   {measured up to here; the hatched bars are projections};
 
 %% ---- key ---------------------------------------------------------------
@@ -271,19 +278,23 @@ machines from 2 September, and the last of them attested early on 7 September.
 The $\sawcount{27}$ campaign is still running: four machines on the slower
 class of rented volume carry passes 0 to 5 and two on the faster class carry
 passes 6 to 9, the first pair starting on 5 September and the last machine on 7
-September, at the ticks inside those two bars.  The Hamiltonian terms were computed on the desktop, in memory, on 6
-and 7 September.  The hatched parts of the two $\sawcount{27}$ bars are not
-measurements: they extend each group at the measured per-pass pace once all the
-fixes of Section~\ref{sec:ioclass} were deployed: on the faster (SSD) volume
-class, about 6.2 days a pass (span phases about 2.5 h, bucket phases about 3.0
-h, compute-bound), projecting the first pair of passes to finish about 14
-September and the second pair about 20 September; on the slower (HDD) volume
-class, about 8 days a pass (span phases about 4.3 h, at the volume's combined read and write ceiling, bucket phases about 2.8 h), projecting the two
-single-pass machines to finish about 16 September and the two two-pass
-machines about 24 September.  The $\sawcount{27}$ reconstruction as a whole is
-therefore projected to complete about 24 September.  Money is not shown
-here, because the campaign accounts are not yet reconciled; cost per machine is
-reported in Table~\ref{tab:hardware} when it is known.}
+September, at the ticks inside those two bars.  The Hamiltonian terms were
+computed on the desktop, in memory, on 6 and 7 September.  The hatched parts of
+the two $\sawcount{27}$ bars are projections and not measurements.  They start
+on 9 September, after the last of the four fixes of Section~\ref{sec:ioclass}
+reached the whole fleet on 8 September.  They extend each group at the pace
+measured since that point.  On the faster volume class that pace is about 6.2
+days a pass, with span phases of about 2.5 hours and bucket phases of about 3.0,
+both bound by the processor.  On the slower class it is about 9 days a pass,
+with span phases of about 4.3 hours at the volume's combined read and write
+ceiling and bucket phases of about 3.6.  The two faster machines are projected
+to finish their first pass about 14 September and their second about 20
+September.  The four slower machines are projected to finish about 16 September
+where they carry one pass and about 25 September where they carry two.  The
+$\sawcount{27}$ reconstruction as a whole is therefore projected to complete
+about 25 September.  Money is not shown here, because the campaign accounts are
+not yet reconciled; cost per machine is reported in
+Table~\ref{tab:hardware} when it is known.}
 \label{fig:timeline}
 \end{figure}
 
