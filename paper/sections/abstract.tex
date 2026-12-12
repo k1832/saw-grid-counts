@@ -3,28 +3,29 @@
 %% proven.  The word "certified" must not appear.  No \todo here: it is
 %% front matter.  The second-program check of A001184(11) was stopped
 %% unfinished twice, so "two ... and two" is final.  The 1.5 TB server is
-%% attributed to the smaller
-%% term only: the 2013 report documents that computation, and of the larger
-%% only a trial run on the same machine.
+%% attributed to the smaller term only: the 2013 report documents that
+%% computation, and of the larger only a trial computation on the same machine.
+%% "Out-of-core" is the title's word, glossed here as in Section 4.
 Counting the self-avoiding walks between opposite corners of a square grid is
 a standard test of exact enumeration.  The last two terms of this sequence,
-entry \seq{A007764} of the On-Line Encyclopedia of Integer Sequences, were
-computed in 2013, the smaller on a server with 1.5\,TB of memory.
+\seq{A007764} in the On-Line Encyclopedia of Integer Sequences, were computed
+in 2013, the smaller on a server with 1.5\,TB of memory.
 
 To our knowledge, we report the first independent reproductions of both, at 26
 and 27 vertices per side.  Each, computed modulo twenty primes, matches the
-published value.  We used a 20-core desktop with 64\,GB of memory, rented
-8-core machines, and two rented 16-core servers with 128\,GB.  One technique
-is a sweep that keeps its count array on disk.  Building on an invariant of
-earlier in-memory programs, it processes each grid row in two phases in which
-every read and write is contiguous.  The bytes written follow a closed form,
-confirmed to three digits at every size measured.  The other is an integrity
-layer with a stated fault model and a measured detection cost.  It chains a
-hash per phase, re-derives digests on read-back, re-executes randomly sampled
-work units at 1 to 2\% of wall clock, and uses redundant moduli, which locate
-one faulty residue if enough moduli were fixed in advance.
+published value.  We used a 20-core desktop with 64\,GB, rented 8-core
+machines and two 16-core servers with 128\,GB.  Our first technique, an
+out-of-core sweep, builds on an invariant of earlier in-memory programs.  It
+keeps its array of counts on disk and processes each grid row in two phases
+in which every read and write is contiguous.  Its bytes written agree with a
+formula to three digits at every measured size.  The second is an integrity
+layer with a stated fault model and a measured detection cost.  It chains hashes of
+what each phase writes, rechecks them on read-back, re-executes randomly
+sampled work units at 1 to 2\% of wall clock, and computes modulo two more
+primes than the value needs.  These locate one wrong residue, a remainder
+modulo one prime, if enough primes were fixed in advance.
 
-With small changes, our sweep also counts Hamiltonian paths between opposite
-corners and Hamiltonian cycles.  It gives four terms that are new to our
-knowledge.  A separately written program confirms two of
-them modulo two primes, and two rest on the sweep alone.
+After small changes, the sweep also counts Hamiltonian paths between opposite
+corners and Hamiltonian cycles, giving four terms new to our knowledge.
+A separately written Hamiltonian program confirms two of them modulo two
+primes, and two rest on the engine alone.

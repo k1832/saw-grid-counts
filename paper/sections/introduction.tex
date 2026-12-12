@@ -1,340 +1,291 @@
 %% INTRODUCTION
-%% Order fixed by the writing checklist: worked example first, then the gap,
-%% then the contributions (five items in the order of the headline results,
-%% each with a forward pointer), then the headline sentence exactly as the
-%% wording rules give it, then what we do not claim, then the scoreboard table
-%% that fixes the paper's axes.  a(28) is the next term, which the paper sizes
-%% but does not compute; nothing here may promise it.
-%% Rules applied here: no coined names, one gloss per specialist term, short
-%% sentences, numbers in the table rather than in the prose where possible.
-%% Status: real prose.
+%% Order: worked example, the gap, contributions (each with a pointer), claims
+%% and non-claims, summary table.  a(28) is sized, not computed; nothing here
+%% may promise it.  Facts kept in full elsewhere (glossary F1) appear here as
+%% one clause and a pointer.
 \section{Introduction}
 \label{sec:intro}
 
 \subsection{A three-by-three grid, and why listing walks does not scale}
 
 Take a grid of $3 \times 3$ vertices.  A self-avoiding walk from the
-top-left corner to the bottom-right corner is a path along grid edges that
-never visits a vertex twice.  There are twelve of them, and one can draw all
-twelve on a napkin.  On a grid of $27 \times 27$ vertices, the largest on which
+top-left corner to the bottom-right corner (the start corner and the end
+corner) is a path along grid edges that never visits a vertex twice.  There are
+twelve of them.  On a grid of $27 \times 27$ vertices, the largest on which
 they have been counted, their number has 164 digits, so no method that touches
-one walk at a time can ever finish.
+one walk at a time can finish.
 
-What does scale is to sweep the grid and forget the past.  Visit the vertices
-in row-major order.  At any moment the visited part and the unvisited part are
-separated by a boundary of vertices, which we call the \emph{frontier}.  On the
-$3 \times 3$ grid the frontier is three vertices wide.  Everything the
-unvisited part needs to know about the visited part is which frontier vertices
-are loose ends of a partial path, and which loose end is joined to which.  It
-does not need to know the route between two joined ends, only that they are
-joined.  That summary is a \emph{frontier state}.  We call the set of edges
-decided so far a \emph{partial drawing}: it has no cycle and no vertex of
-degree above two (Table~\ref{tab:vocabulary} gives the full definition).  Two
-different partial drawings with the same frontier state can be completed in
-exactly the same ways.  Their counts can therefore be added, and the drawings
-themselves thrown away.
+A sweep of the grid does scale.  It visits the vertices row by row, left to
+right, and decides the grid edges as it goes.  The vertices that separate the
+visited part from the unvisited part form the \emph{frontier}, three vertices
+wide on the $3 \times 3$ grid.  The edges taken so far form a \emph{partial
+drawing}, with no cycle and no vertex of degree above two
+(Table~\ref{tab:vocabulary}).  Each connected piece of it with an edge is a
+\emph{partial path}, and a frontier vertex at the end of one is a \emph{loose
+end}.
+
+The unvisited part needs to know which frontier vertices are loose ends and
+which loose end is \emph{joined} to which, as the two ends of one partial
+path.  That summary, with one detail that Section~\ref{sec:background} adds,
+is a \emph{frontier state}.  Partial drawings with the same frontier state can be completed in the same ways, so
+their counts can be added and the drawings thrown away.
 
 On the $3 \times 3$ grid there are seven frontier states against twelve
-walks, which is no gain at all.  On the $27 \times 27$ grid there are
-$1.8 \times 10^{11}$ frontier states against about $1.7 \times 10^{163}$ walks.  Counting
-walks becomes counting how many partial drawings land in each frontier state,
-and the work per edge decision is one traversal of that count array.  Two
-questions remain hard at that size: where to keep a count array of terabytes,
-and how to know that the arithmetic on it is right.  They are the subject of
-this paper.
+walks, little gain.  On the $27 \times 27$ grid there are
+$1.8 \times 10^{11}$ frontier states against about $1.7 \times 10^{163}$ walks.
+The counts, one per frontier state, form the \emph{count array}.  Applying one
+edge decision to every frontier state is a \emph{layer}, and each layer reads
+the whole count array once.  Two questions remain hard at that size: where to
+keep a count array of terabytes, and how to know that the arithmetic on it is
+right.  They are the subject of this paper.
 
 \subsection{Why reproduce the last term, and why the evidence behind it is thin}
 
-The counts form entry \seq{A007764} of the On-Line Encyclopedia of Integer
-Sequences \citep{oeis:A007764}.  We write $\sawcount{\nverts}$ for the term at $\nverts$ vertices
-per side.  Exact terms of this sequence matter for two reasons.  First, they
-are the data for a fitted growth law.  The counts are believed to grow like $\growth^{\Ncells^2+b\Ncells+c}\Ncells^{g}$, where
-$\Ncells = \nverts - 1$ is the number of cells per side,
-$\growth = 1.7445498$, and $b$, $c$ and $g$ are three further constants.  That
-shape and its constants were fitted to the known terms by series
-analysis~\citep{guttmann2022domain}.  The fit gives an estimate of each term's
-size that does not depend on computing the term.  For a new term of this
-sequence, the provisioning rule of Section~\ref{sec:integrity} would take its
-size bound from that estimate.  Second, the
-sequence has not gained a term in thirteen years, and as far as we can
-determine, before this work its largest term had been computed only once.  Recomputing it on modest current
-hardware shows how far such hardware can push this kind of exact enumeration,
-and gives the published value an independent check.
+The walk counts form sequence \seq{A007764} of the On-Line Encyclopedia of
+Integer Sequences, the sequence database~\citep{oeis:A007764}.  We write
+$\sawcount{\nverts}$ for the term at $\nverts$ vertices per side.  Exact terms
+are the data for a fitted growth law: the counts are believed to grow like
+$\growth^{\Ncells^2+b\Ncells+c}\Ncells^{g}$, where $\Ncells = \nverts - 1$ is
+the number of cells per side, and the shape and its constants,
+$\growth = 1.7445498$ and three more, $b$, $c$ and $g$, were fitted to the
+known terms~\citep{guttmann2022domain}.  The
+fit estimates the bit length of a term before it is computed, which
+Section~\ref{sec:integrity} uses to size a computation of a new term.
 
-The program that computes these terms, which we call the \emph{engine}, also
-counts Hamiltonian paths and cycles on the same grid after small changes to its
-rule~\citep{oeis:A001184,oeis:A003763}, and we report new terms of both.
-Other variants, such as all simple cycles~\citep{oeis:A140517} and the
-gerrymander sequence~\citep{guttmann2023gerrymander}, are possible with the
-same method but were not attempted here (Section~\ref{sec:variants}).
+The sequence has not gained a term in thirteen years, and as far as we
+can determine, before this work its largest term had been computed only once.
+Recomputing it on modest current hardware shows how far such hardware can push
+exact enumeration, and gives the published value an independent check.  Our
+program, the \emph{engine}, also counts Hamiltonian paths and cycles, those
+that visit every vertex~\citep{oeis:A001184,oeis:A003763}, after small changes
+to its \emph{transition rule}, the rule that gives each frontier state's
+successors, and
+we report new terms of both.
 
-According to the sequence entry~\citep{oeis:A007764}, the terms up to
+According to the database entry~\citep{oeis:A007764}, the terms up to
 $\sawcount{12}$ were computed by Van Rosendale in 1981 and $\sawcount{13}$ by
 Knuth in 1995, and \citet{bousquetmelou2005saw} extended the sequence to
-$\sawcount{20}$.  Iwashita, Kawahara and Minato computed
-$\sawcount{21}$ and $\sawcount{22}$ in 2012~\citep{iwashita2012zdd}.  Spaans
-computed $\sawcount{23}$ to $\sawcount{25}$ with an independent program that
-was never written up~\citep{spaans2013}.  The last two, $\sawcount{26}$ and
+$\sawcount{20}$.  Iwashita, Kawahara and Minato computed $\sawcount{21}$ and
+$\sawcount{22}$ in 2012~\citep{iwashita2012zdd}.  Spaans computed
+$\sawcount{23}$ to $\sawcount{25}$ with an independent program that was never
+written up~\citep{spaans2013}.  The last two, $\sawcount{26}$ and
 $\sawcount{27}$, were computed by \citet{iwashita2013grid} with a program they
-released~\citep{ggcount}.  Their technical report describes the smaller
-computation, which ran on 30 cores of a server with 1.5\,TB of memory, and
-projects the larger one.  One trial run of the larger computation, on the same
-machine, used 1.4\,TB of resident data, and the whole was projected at roughly
-six hundred core-days.  The larger term reached the sequence database seven
-months after the report, and as far as we can determine it was never written
-up anywhere.
+released~\citep{ggcount}.  Their technical report, the 2013 report,
+describes the smaller computation, on 30 cores of a server with 1.5\,TB of
+memory.  One trial computation of the larger term, on the same machine, used
+1.4\,TB of resident data, and the whole was projected at roughly six hundred
+core-days.  The larger term reached the sequence database seven months after
+the report, and as far as we can determine it was never written up.
 
-The report's only correctness argument is that earlier terms were recomputed
-and matched.  The released driver adds one mechanism the report does not
-mention: it runs one modulus beyond its size bound and prints the answer only
-if that extra modulus did not change it.  That is one spare modulus, enough to
-notice a bad residue but not to say which one.  To our knowledge, no other
-program had recomputed the larger term, and the record computation had no
-reproducibility artifact.  Before this work, the public
+The 2013 report's only correctness argument is that earlier terms were
+recomputed and matched.  As in the other work we surveyed, the released program
+computes each count modulo several primes, the \emph{moduli}, and rebuilds the
+value from the remainders, the \emph{residues}.  Its driver adds a mechanism
+the report does not mention: it computes one modulus more than its upper bound
+on the value needs and prints the value only if adding that redundant modulus
+leaves the reconstruction unchanged.  One redundant modulus can notice a wrong
+residue but not say which one.  To our
+knowledge, no other program had recomputed the larger term, and the record
+computation had no released data or logs for others to check.  Before this work, the public
 evidence for the current record was a 164-digit decimal number in a table of
 values.
 
-As far as we can determine, this is the state of practice rather than an oversight, and
-Section~\ref{sec:comparison} shows the same pattern across neighbouring
-records.  What makes it worth changing is scale.  On consumer hardware such
-as our desktop, a computation of this size would stream hundreds of terabytes
-through memory without error-correcting codes over several weeks, and a field
-study of a large server fleet found memory error rates orders of magnitude
-higher than previously reported~\citep{schroeder2009dram}.  Our computations
-of $\sawcount{26}$, $\sawcount{27}$ and the new Hamiltonian cycle count ran on
-rented machines that have error-correcting memory: by our own reading for the
-$\sawcount{27}$ server, and by the providers' statements for the others
-(Section~\ref{sec:integrity} gives the evidence for each).  Error-correcting
-memory does not protect against a faulty processor.  Fleet studies of silent
-data corruption report processors that compute wrong answers, sometimes
-reproducibly~\citep{dixit2021sdc,hochschild2021cores,wang2023sdc}, at rates
-that are not negligible at the scale of these computations.  Storage also
-corrupts data silently: a field study of 1.53 million hard disk drives over 41
-months found more than 400\,000 checksum
-mismatches~\citep{bairavasundaram2008corruption}.
+As far as we can determine, publishing a record with no data or logs is
+common practice rather than an oversight (Section~\ref{sec:comparison}).
+Scale is the reason to change it.  On
+consumer hardware such as our desktop, a computation of this size would stream
+hundreds of terabytes through memory without error-correcting codes over
+several weeks, and a field study of a large server fleet found memory error
+rates orders of magnitude higher than previously
+reported~\citep{schroeder2009dram}.  Our computations of $\sawcount{26}$,
+$\sawcount{27}$ and the new Hamiltonian cycle count ran on rented machines
+that have error-correcting memory, by our own reading for the $\sawcount{27}$
+server and by the providers' statements for the others (Table~\ref{tab:ecc}).
+That memory does not protect against processors that compute wrong results,
+sometimes reproducibly, at rates that are not negligible at this
+scale~\citep{dixit2021sdc,hochschild2021cores,wang2023sdc}, or against storage
+that corrupts data silently~\citep{bairavasundaram2008corruption}.
 
-One answer is to run the computation twice and compare.  The Great Internet
-Mersenne Prime Search (GIMPS), a distributed search for primes, worked this
-way: before 2018, a result needed two independent matching
-tests~\citep{gimps:math}.  Running twice doubles the cost.  On the same
-silicon it is also not sound, because two runs of the same program can agree
-and both be wrong.  GIMPS
-adopted an in-computation error check due to Gerbicz in late 2017 and used it
-for first-time tests from 2018~\citep{prime95:whatsnew,gimps:math}.  In 2020 it
-replaced double-checking with a proof of each result, built on an idea of
-Pietrzak~\citep{pietrzak2019vdf}, that is verified at a small fraction of the
-cost of a second test~\citep{gimps:math,gimps:news2020}.
+One remedy is to run the computation twice and compare.  That doubles the
+cost, and on the same hardware it is not sound, because two executions of the
+same program can agree and both be wrong.  Distributed prime searches such as
+the Great Internet Mersenne Prime Search (GIMPS) instead pair a cheap check
+inside the computation with a proof that is checked far faster than a second
+computation (\citealp{gimps:math}; Section~\ref{sec:integrity}).  We bring the
+in-computation half of that pattern to combinatorial enumeration.
 
-We bring the in-computation half of that pattern to combinatorial
-enumeration.  The Gerbicz check does not carry over.  It relies on modular
-exponentiation being multiplicative, so that one aggregate can be computed in
-two ways and compared, and a layer of our sweep has no such structure.  Each
-layer is, however, a linear map on the count array modulo a prime, so the
-checksums of algorithm-based fault tolerance apply~\citep{huang1984abft}.  A
-plain checksum costs about one addition per state and catches a wrong or
-corrupted count, but not a count added to the wrong state.  A randomized
-weighting~\citep{freivalds1977probabilistic} catches that as well, but
-evaluating it re-derives the successors of every state.  We implemented
-neither (Section~\ref{sec:integrity} gives the details).  Instead, we
-re-execute a random sample of the work and compare the two results, which we
-call \emph{spot-check re-execution}.
-
-Spot-check re-execution repeats work on the same silicon, so it shares the
-weakness of running twice.  Residues computed on different machines address
-that weakness, as for $\sawcount{26}$.  Residues all computed on one machine,
-as for $\sawcount{27}$ and the new Hamiltonian cycle count, do not.  For $\sawcount{27}$ the published value, which a different
-program computed on different hardware, is an external check.
+Their check does not carry over to our sweep, and we implemented none of the
+checksums that do (Section~\ref{sec:integrity} estimates their costs).
+Instead, we re-execute a random sample of the work and compare the two
+results, which we call \emph{spot-check re-execution}.  It runs on the same
+hardware, so it shares the weakness of running twice.  Residues computed on
+different machines, as for $\sawcount{26}$, address that weakness.  Residues
+all computed on one machine, as for $\sawcount{27}$ and the new Hamiltonian
+cycle count, do not.  For $\sawcount{27}$ the published value, which a
+different program computed on different hardware, is an external check.
 
 \subsection{Contributions}
 
-The list below uses a few words that Section~\ref{sec:notation} defines with
-the rest of the vocabulary.  A \emph{pass} is one sweep of the grid carrying one
-or two residues, a \emph{campaign} is the set of passes that together compute
-one term, and a \emph{transition} is one edge decision applied to one frontier
-state.  Phases, buckets and units are the pieces into which the disk schedule
-divides a row and the count array, and Section~\ref{sec:engine} defines them.
+A \emph{pass} is one sweep of the grid carrying one or two residues, a
+\emph{campaign} is the set of passes that compute one term, and a
+\emph{transition} is one edge decision applied to one frontier state
+(Section~\ref{sec:notation} lists all fixed terms).
 
 \begin{enumerate}
 \item \textbf{To our knowledge, the first independent reproductions of
-  $\sawcount{26}$ and $\sawcount{27}$} (Section~\ref{sec:results}).  Each term
-  was reconstructed from twenty prime moduli and matches the published value.
+  $\sawcount{26}$ and $\sawcount{27}$} (Section~\ref{sec:results}).
 \item \textbf{Four new terms of two Hamiltonian sequences}
   (Section~\ref{sec:results}): three of Hamiltonian paths between opposite
-  corners and one of Hamiltonian cycles.  The separately written Hamiltonian
-  program, which shares only the modular-arithmetic types with the engine,
-  confirms two of the four modulo two primes.  The other two rest on the engine
-  alone.  The engine computes the path counts after two changes to one
-  transition rule, and the cycle counts after a third change and different
-  bookkeeping (Section~\ref{sec:variants}).  At every published size we
-  computed, it matches the published value: exactly at small sizes, and modulo
-  one or more primes at larger ones.
+  corners and one of Hamiltonian cycles.  The engine computes the path counts
+  after two changes to its transition rule, and the cycle counts after a third
+  change and different bookkeeping (Section~\ref{sec:variants}).  At every
+  published size we computed, it matches the published value: exactly at small
+  sizes, and modulo one or more primes at larger ones.
 \item \textbf{A sweep that keeps its count array on disk}
   (Section~\ref{sec:engine}).  It builds on an invariant that earlier
   in-memory parallel programs
   use~\citep{jensen2003parallel,guttmann2022domain}: a layer can change whether
-  a slot is occupied, that is, holds a loose end, only at the slots its edge
-  touches.  Those programs process
-  each new column in two halves and redistribute the data between processors or
-  cores twice per column.  We process each grid row in two phases.  The first
-  covers the columns left of a fixed column, which we call the \emph{split
-  column}, and the second covers the rest.  Each phase works over sets of
-  states that no layer of that phase can leave.  The first phase
-  groups states by which of their slots from the split column on hold loose
-  ends, and takes the groups in pairs that differ only in the slot at the
-  split column, so that even the one layer whose two columns straddle the
-  split cannot leave a pair.  The array is ordered so that no redistribution
-  or reshuffling step is needed and every read and every write is one
-  contiguous span: the second phase reads its file in order, and the first
-  reads one span from each bucket, in file order.  The bytes written per pass follow a closed form that measurement
-  confirms to three digits.
+  a frontier vertex is a loose end only at the vertices its edge touches.  We
+  process each grid row in two \emph{phases}, over the columns left of a fixed
+  \emph{split column} and over the rest.  In each phase the states fall into
+  groups that no layer of the phase moves a state out of, and the array is ordered so that every read and
+  every write is contiguous and no reshuffling step is needed.  We call this
+  the \emph{disk schedule}.  The bytes written per pass follow a formula,
+  eq.~\eqref{eq:iobudget}, that agrees with measurement to three digits.
 \item \textbf{An integrity layer with a stated fault model and a measured
-  detection cost} (Section~\ref{sec:integrity}): chained hashes over each
-  phase, digests re-derived on read-back, spot-check re-execution of randomly
-  sampled units of work, and redundant moduli that locate a single faulty
-  residue under a stated hypothesis.  We give the table of which mechanism
-  catches which fault, and Section~\ref{sec:discussion} states what the
-  integrity layer leaves open.
+  detection cost} (Section~\ref{sec:integrity}).  Each pass keeps a
+  \emph{manifest}, a file of hash-chained lines that records \emph{digests},
+  cryptographic hashes, of the bytes each phase writes.  The phase that reads
+  those bytes recomputes their digests (\emph{read-back digests}).
+  Spot-check re-execution repeats randomly sampled units of work.  Redundant
+  moduli locate a single wrong residue under a stated hypothesis.
+  Table~\ref{tab:mechanisms} states which of these four mechanisms catches
+  which fault, and Section~\ref{sec:discussion} what the integrity layer leaves
+  open.
 \item \textbf{A costed account of the half-grid alternative}
-  (Section~\ref{sec:discussion}).  Cutting the grid in half and combining the
-  two boundary vectors, the count arrays at the cut, is a construction the record-holders considered and rejected
-  on running-time grounds without publishing numbers.  We supply the numbers.
-  The \emph{joining step}, which combines the two vectors, pairs top and bottom
-  frontier states whose loose ends sit in the same set of slots.  We state as
-  open whether it can be made faster than quadratic in the number of states
-  that share one such set (Section~\ref{sec:halfgrid}).
+  (Section~\ref{sec:discussion}).  It cuts the grid across the middle into a
+  top part and a bottom part and combines the two parts' count arrays at the
+  cut, the \emph{boundary vectors}.  \citet{iwashita2013grid} rejected it on
+  running-time grounds without publishing numbers, and we supply them.  The
+  \emph{joining step}, which combines the two vectors, pairs top and bottom
+  frontier states that hold loose ends in the same positions.  We state as open
+  whether it can be made faster than quadratic in the number of states that
+  share one such set of positions (Section~\ref{sec:halfgrid}).
 \end{enumerate}
 
 \subsection{What we claim}
 
-To our knowledge, we report the first independent reproductions of
-$\sawcount{26}$ and $\sawcount{27}$ (Section~\ref{sec:results}).  Both were
-reconstructed from twenty prime moduli and match the published values.  For
-$\sawcount{27}$ our moduli leave less than one modulus of slack above the
-value, so the size bound that the fault-location theorem assumes comes from
-the published value, as the provisioning rule provides for a reproduction
-(Section~\ref{sec:integrity}).  To our knowledge, no earlier computation of a
-term of \seq{A007764} carried an in-computation integrity layer with a stated
-fault model and a measured detection cost.  Section~\ref{sec:comparison} is the
-evidence for the integrity-layer claim.
+$\sawcount{26}$ and $\sawcount{27}$ were both reconstructed from residues
+modulo twenty primes and match the published values (Section~\ref{sec:results}).  For
+$\sawcount{27}$ the margin above the value was under one modulus, so the
+reconstruction tool warned.  As for every reproduced term, the bound on the
+value that Theorem~\ref{thm:rns} needs to locate a wrong residue comes from
+the published value (Section~\ref{sec:integrity}).  To our knowledge, no
+earlier computation of a term of \seq{A007764} carried an in-computation integrity layer with a stated
+fault model and a measured detection cost (Section~\ref{sec:comparison}).
 
-We also report four new terms of two Hamiltonian sequences
-(Section~\ref{sec:results}).  To our knowledge none of the four has been
-published before.  Three are terms of \seq{A001184}, which counts Hamiltonian
-paths between opposite corners, at 19, 21 and 23 vertices per side.  The
-separately written Hamiltonian program confirmed the first two modulo two
-primes.  The third rests on the engine alone, because both attempts at the same check
-were stopped before they finished.
-The fourth is \seq{A003763}(14), the number of Hamiltonian cycles on a grid of
+To our knowledge none of the four Hamiltonian terms has been published
+before.  Three are terms of \seq{A001184}, which counts Hamiltonian paths
+between opposite corners, at 19, 21 and 23 vertices per side.  The separately
+written Hamiltonian program (Table~\ref{tab:programs}) confirmed the first two
+modulo two primes.  The third rests on the engine alone, because both attempts
+at the same check were stopped before they finished.  The fourth is
+\seq{A003763}(14), the number of Hamiltonian cycles on a grid of
 $28 \times 28$ vertices.  It also rests on the engine alone, because the
-separately written Hamiltonian program cannot hold that grid in memory.
+separately written Hamiltonian program cannot hold that grid in memory.  For
+these two terms the evidence covers hardware faults confined to one pass, but
+neither a fault that the machine repeats nor a logic error in a Hamiltonian
+rule that shows only on grids wider than those checked
+(Section~\ref{sec:results}).  In the work we surveyed, each new record term
+likewise came from a single program.
 
-Section~\ref{sec:results} states what the checks on the two terms that rest
-on the engine alone cover: hardware faults confined to one pass, but neither a
-fault that the machine repeats nor a logic error in a Hamiltonian rule that
-shows only on grids wider than those checked.  In the work we surveyed, each
-new record term likewise came from a single program.
+We do not prove that our value is correct.  The integrity layer is built to
+detect, with high probability, a random fault that changes the value, mainly
+through the redundant moduli.  We measure its cost, not its detection probability
+(Section~\ref{sec:discussion}).  Some computational results come with a
+stronger guarantee: a proof that a separate, formally verified program
+checks~\citep{bryant2023cpog,bbchallenge2025bb5}.  Ours does not.
 
-We do not prove that our answer is correct.  The integrity layer detects, with
-high probability, a random fault that changes the answer, mainly through the
-redundant moduli.  We measure its cost, not its detection probability.  It
-is not a proof and not a certificate, and a machine that computes a wrong array and commits to it
-faithfully passes every hash check we make.  We therefore do not describe this
-work as certified.  In the satisfiability community that word means a checkable
-artifact plus a formally verified checker, and results of that kind
-exist~\citep{bryant2023cpog,bbchallenge2025bb5}.
+We claim no component of the integrity layer as new.  Chained hashes over checkpoints
+are folklore.  Computing with more moduli than the value needs, so that errors
+can be detected, has been studied since the 1960s as the redundant residue
+number system~\citep{watson1966selfchecked,mandelbaum1972residue,barsi1973rrns},
+and its theory is standard~\citep{krishna1992rrns}.  In the work we surveyed,
+moduli serve mainly for precision~\citep{clisby2012transfer}, and where redundant moduli appear, in
+\citet[Sec.~4]{pettersson2014hamiltonian} and in the released driver of the
+2013 program~\citep{ggcount}, they detect a wrong residue and do not locate one.
+Our claim is the systematic use of that redundancy: moduli fixed in advance
+from the bit length of the value, obtained independently before the campaign, a stated hypothesis
+under which a wrong residue is located, and a reconstruction tool that
+reports the verdict.  We also claim its combination with the other mechanisms,
+the cost measurement, and its application to a kind of computation in which,
+in the work we surveyed, no such combination or measurement has been reported.
 
-We also claim no component of the integrity layer as new.  Chained hashes over
-checkpoints are folklore.
-Redundant residue number systems have been studied as error-correcting codes
-since the 1960s~\citep{watson1966selfchecked,mandelbaum1972residue,barsi1973rrns},
-and the theory is standard~\citep{krishna1992rrns}.  Reconstruction from several
-moduli by the Chinese remainder theorem is universal in the work we surveyed, where
-it is used mainly for precision~\citep{clisby2012transfer}.  Conway notes in
-passing that a fault in one modulus will usually show up as a large
-inconsistency~\citep[Sec.~6.1]{conway2017design}, and
-\citet[Sec.~4]{pettersson2014hamiltonian} checked that a few extra moduli left
-his reconstruction unchanged.  Where spare moduli appear, as there and in the
-released driver of the incumbent program~\citep{ggcount}, they serve to detect
-a bad residue, and neither source locates one.  What we claim is the
-systematic use of that redundancy (moduli fixed in advance from an
-independently obtained size, a stated hypothesis under which a faulty residue
-is located, and a reconstruction tool that reports the verdict), its combination with the
-other mechanisms, the cost measurement, and the application to a class of
-computation in which, in the work we surveyed, no such combination or
-measurement has been reported.
+\subsection{Summary of claims}
 
-\subsection{A scoreboard for the reader}
-
-This paper tracks several axes at once: two ways of indexing a grid, exact
-arithmetic against arithmetic modulo a set of primes, a count array that is
-sometimes in memory and sometimes on disk, and claims that are variously
-proven, measured, or predicted.  Table~\ref{tab:scoreboard} fixes them in one
-place.
+Table~\ref{tab:scoreboard} gives, for each result, how the arithmetic was
+done, where the count array lived, and whether the claim is proven, measured
+or predicted.
 
 \begin{table}[t]
-\caption{Scoreboard.  Each row is a quantity this paper reports, with the grid
-convention it uses, how the arithmetic was done, where the count array lived,
-the status of the claim, and the machine.  In the Grid column, $\nverts$ means
-the size is given in vertices per side, the published index, and $\Ncells =
-\nverts - 1$ means cells per side.  ``Proven'' means a proof in this
-paper or in a cited source, and ``conditional'' that the proof assumes a
-stated hypothesis.  ``Measured'' means an instrumented run, ``predicted'' an
-extrapolation from the fitted growth law, and ``derived'' a figure computed
+\caption{Summary of claims.  Grid sizes are in vertices per side.
+``Proven'' means a proof here or in a cited source, ``conditional'' that it
+assumes a stated hypothesis, ``measured'' an instrumented execution, ``predicted''
+an extrapolation from the fitted growth law, and ``derived'' a figure computed
 from exact counts of frontier states without running the step it describes.
-``Matches the published value'' means that the computed value agrees with the
-published one, as an integer or modulo every prime used.  ``Two of three
-confirmed'' means that the separately written Hamiltonian program, which shares
-only the modular-arithmetic types with the engine, confirmed two of the three
-new \seq{A001184} terms modulo two primes, and that the third rests on the
-engine alone.  ``Single implementation'' means only the engine has computed the
-value.  ``CI runner'' is the hosted Linux machine on which the test suite runs
-on every push.  Section~\ref{sec:impl} names the programs.  The one
-$\sawcount{28}$ row is a size for the next term, which we do not compute.}
+``Matches the published value'' means as an integer or modulo every prime
+used.  ``Confirmed'' means that the separately written Hamiltonian program
+(Table~\ref{tab:programs}) computed the same value modulo two primes, and
+``engine alone'' that only the engine has computed it.  The test machine is
+the hosted machine that runs the test suite on every change pushed to the
+repository.  The $\sawcount{28}$ row sizes the next term, which we do not
+compute.}
 \label{tab:scoreboard}
 \footnotesize
 \setlength{\tabcolsep}{3pt}
-\begin{tabular}{@{}L{112pt}L{26pt}L{46pt}L{40pt}L{72pt}L{40pt}@{}}
+\begin{tabular}{@{}L{132pt}L{46pt}L{40pt}L{84pt}L{40pt}@{}}
 \toprule
-Quantity & Grid & Arithmetic & Array lives & Status & Machine \\
+Quantity & Arithmetic & Array lives & Status & Machine \\
 \midrule
-Number of frontier states, eq.~\eqref{eq:statespace}
-  & either & --- & --- & proven & --- \\
-Bytes written per pass, eq.~\eqref{eq:iobudget}
-  & either & --- & disk & proven, measured & desktop \\
-$\sawcount{2}$ to $\sawcount{14}$, on every push
-  & $\nverts$ & exact & memory & measured & CI runner \\
+Number of frontier states, the state-count formula, eq.~\eqref{eq:statespace}
+  & --- & --- & proven & --- \\
+Bytes written per pass, the write formula, eq.~\eqref{eq:iobudget}
+  & --- & disk & proven, measured & desktop \\
+$\sawcount{2}$ to $\sawcount{14}$, on every change pushed
+  & exact & memory & measured & test machine \\
 $\sawcount{24}$
-  & $\nverts$ & residues & memory & measured & desktop \\
+  & residues & memory & measured & desktop \\
 $\sawcount{25}$
-  & $\nverts$ & residues & disk & measured & desktop \\
+  & residues & disk & measured & desktop \\
 $\sawcount{26}$, reproduction
-  & $\nverts$ & residues & disk & measured, matches the published value & rented \\
+  & residues & disk & measured, matches the published value & rented \\
 $\sawcount{27}$, reproduction
-  & $\nverts$ & residues & disk & measured, matches the published value & rented \\
+  & residues & disk & measured, matches the published value & rented \\
 Size of the next term, $\sawcount{28}$, from the growth law
   of~\citet{guttmann2022domain}, $\log_{10} = 176.039$, so 177 digits
-  & $\nverts$ & --- & --- & predicted & --- \\
+  & --- & --- & predicted & --- \\
 New \seq{A001184} terms
-  & $\nverts$ & residues & memory & measured, two of three confirmed & desktop \\
+  & residues & memory & measured, two confirmed, one engine alone & desktop \\
 \seq{A003763} reproductions
-  & $\nverts$ & residues & memory & measured, matches the published value & desktop \\
+  & residues & memory & measured, matches the published value & desktop \\
 New \seq{A003763} term, 28 vertices per side
-  & $\nverts$ & residues & disk & measured, single implementation & rented \\
-Location of one faulty residue
-  & --- & residues & --- & proven, conditional & --- \\
+  & residues & disk & measured, engine alone & rented \\
+Location of one wrong residue
+  & residues & --- & proven, conditional & --- \\
 Detection cost, 1 to 2\% of wall clock
-  & $\nverts$ & residues & disk & measured & desktop, rented \\
-Joining condition for two half-grids, Lemma~\ref{lem:glue}
-  & $\nverts$ & --- & --- & proven, App.~\ref{app:glue}; a count read off the sweep relies on
-  property (S), checked per state at small sizes & --- \\
-Cost of combining two half-grids
-  & $\nverts$ & --- & --- & derived & --- \\
+  & residues & disk & measured & desktop, rented \\
+Joining lemma, Lemma~\ref{lem:glue}
+  & --- & --- & proven, App.~\ref{app:glue}; a count read off the sweep relies
+  on property (S) of the sweep, unproved and checked per state at small sizes
+  & --- \\
+Cost of the joining step
+  & --- & --- & derived & --- \\
 Read and write rates per phase, Table~\ref{tab:ioclass}
-  & $\Ncells$ & residues & disk & measured & rented \\
+  & residues & disk & measured & rented \\
 Reading overlapped with computing, Sec.~\ref{sec:overlap}
-  & $\Ncells$ & residues & disk & measured & desktop \\
+  & residues & disk & measured & desktop \\
 Injected faults caught, Table~\ref{tab:tamper}
-  & $\nverts$ & residues & disk & measured & desktop \\
+  & residues & disk & measured & desktop \\
 \bottomrule
 \end{tabular}
 \end{table}

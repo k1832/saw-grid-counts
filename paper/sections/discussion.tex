@@ -1,24 +1,20 @@
-%% DISCUSSION AND LIMITATIONS
-%% Three jobs: the half-grid alternative with its cost accounting and the open
-%% question; what the integrity layer does not establish; and a threats to
-%% validity subsection on the internal, external and construct axes, which the
-%% writing checklist requires as a real section rather than a paragraph.
-%% Status: real prose.
+%% DISCUSSION AND LIMITATIONS: the half-grid alternative, its cost and the open
+%% question; what the integrity layer does not establish; threats to validity
+%% as a real subsection (the writing checklist requires it).
 \section{Discussion and limitations}
 \label{sec:discussion}
 
 \subsection{The half-grid alternative, and what it costs}
 \label{sec:halfgrid}
 
-One way to halve the sweep is to sweep the top half of the grid, sweep the
-bottom half, and combine the two boundary vectors across the cut.
+One way to halve the sweep is to sweep the top part of the grid, sweep the
+bottom part, and combine the two boundary vectors across the cut.
 Lemma~\ref{lem:glue} gives the joining condition for the harder of the two
-cases: a grid with an odd number of vertices per side, which is an even number
-of cells, where no cut between two rows divides the work evenly.  There the cut
-runs along edges rather than between rows, and one sweep produces both
-vectors.
+cases: a grid with an odd number of vertices per side, where no cut between two
+rows divides the work evenly.  There the cut gives the horizontal edges of the
+middle row to the top part, and one sweep produces both vectors.
 
-\begin{lemma}[joining condition]
+\begin{lemma}[joining lemma]
 \label{lem:glue}
 Take a grid with an odd number $\nverts \geq 3$ of vertices per side.  Number
 its rows $0$ to $\nverts-1$ from the row holding the start corner, and let
@@ -56,33 +52,20 @@ conditions:
 \end{lemma}
 
 The lemma is about numbers of partial drawings, and it holds whatever computes
-them.  A sweep of the top part from the start corner computes both.  The count
-array taken after the last vertical edge into row $m$, before the horizontal
-edges of row $m$, gives $y$, and the count array taken after those horizontal
-edges gives $u$, once the counts of sweep states that differ only in what our
-frontier states do not record are added together.  This is property~(S) of
-Appendix~\ref{app:glue}.  It is the invariant the sweep is built to keep, and
-we do not prove it in general.  The drawing check enumerates the partial
-drawings directly from the definition and confirms~(S) state by state at 3 to
-7 vertices per side.  The counts it compares against come from the Python
-prototype's sweep, which it imports, so it checks that prototype and is not
-independent of it.  At 3 to 6 it also confirms that the legal pairs are
-exactly the pairs into which the walks split (Appendix~\ref{app:glue}).
+them.  A sweep of the top part from the start corner computes both $u$ and $y$.  Its count
+array after the last vertical edge into row $m$ gives $y$, and its count array
+after the horizontal edges of row $m$ gives $u$, once the counts of sweep
+states, the possibly richer states a program stores, that share one frontier
+state are added together.  This is property~(S) of Appendix~\ref{app:glue},
+which we do not prove in general.  The drawing check confirms~(S) state
+by state at 3 to 7 vertices per side against the Python prototype, which it
+imports, so it is not independent of that prototype (Appendix~\ref{app:glue}).
 
-The separately written lemma check (Table~\ref{tab:programs}) was written from
-the definitions of Appendix~\ref{app:glue} alone, during an external review
-of the proof, and it shares no code with the prototypes.  It confirms that the sum of the lemma
-equals the published term at 3, 5 and 7 vertices per side, and that the
-corresponding sum for the cut between rows (Proposition~\ref{prop:rowcut})
-does at 4 and 6.  It confirms Lemma~\ref{lem:app-turn}.  It decides~(J3) two
-ways, by following the alternating sequence and by testing whether the graph of
-joins defined there is connected, and the two agree on every
-pair.  At 3 to 5 vertices per side it confirms that the legal pairs are
-exactly the pairs whose union is a walk.  It also checks
-Lemma~\ref{lem:app-sequence} on every pair of pairings of up to nine loose
-ends, crossing ones included, which is 893\,025 pairs at nine.  It does not
-test~(S).  So the lemma itself is proved without conditions, and a half-grid
-count read off the sweep is correct whenever~(S) holds.
+The separately written lemma check (Table~\ref{tab:programs}) shares no code
+with the prototypes and tests the lemma and Proposition~\ref{prop:rowcut} at
+small sizes, but not~(S) (Appendix~\ref{app:glue} lists what it checks).  The
+lemma itself is proved without conditions, and a half-grid count read off the
+sweep is correct whenever~(S) holds.
 
 \begin{figure}[t]
 \centering
@@ -146,90 +129,74 @@ count read off the sweep is correct whenever~(S) holds.
 \end{scope}
 \end{tikzpicture}
 \caption{The joining condition of Lemma~\ref{lem:glue} on a grid of
-$5 \times 5$ vertices.  Row~0, which holds the start corner, is at the top,
-and the middle row $m = 2$ is shaded.  Column numbers are the slots.
-(a)~Solid edges form the top part and dotted edges the bottom part.  The
-sweep of the top part gives the count array $y$ once it has decided the thin
-solid edges, and $u$ once it has also decided the thick horizontal edges of
-row~$m$.  A half turn of the grid carries the dotted edges onto the thin solid
-ones.  (b) and~(c)~Two pairs of partial drawings that share the top drawing
-(solid, blue).  Its state joins slot~0 to the start corner and slot~1 to
-slot~4.  The ringed vertices are the loose ends, slots 0, 1 and~4 in every
-drawing shown, so both pairs hold loose ends in the same slots, condition
-(J1).  In~(b) the bottom drawing (dashed, orange) joins slot~0 to slot~1 and
-slot~4 to the end corner.  The alternating sequence goes from 0 to 1 by the
-bottom join, then to 4 by the top join, and stops there, having visited every
-loose end, and the union is a walk.  In~(c) the bottom drawing joins slot~0
-to the end corner and slot~1 to slot~4.  The sequence stops at slot~0, the
-union holds a cycle through slots 1 and~4, and the pair is rejected.  Both
-verdicts were checked with the joining test of the half-grid prototype.}
+$5 \times 5$ vertices.  Row~0, with the start corner, is at the top, the
+middle row $m = 2$ is shaded, and column numbers are the slots.  (a)~Solid
+edges form the top part and dotted edges the bottom part.  The sweep of the
+top part gives the count array $y$ after the thin solid edges and $u$ after
+also the thick edges of row~$m$.  A half turn carries the dotted edges onto
+the thin solid ones.  (b) and~(c)~Two pairs that share the top drawing (solid,
+blue), whose state joins slot~0 to the start corner and slot~1 to slot~4.  The
+ringed loose ends are slots 0, 1 and~4 in every drawing, so~(J1) holds.
+In~(b) the bottom drawing (dashed, orange) joins slot~0 to slot~1 and slot~4
+to the end corner.  The alternating sequence goes from 0 to 1 by the bottom
+join and to 4 by the top join, visiting every loose end, and the union is a
+walk.  In~(c) the bottom drawing joins slot~0 to the end corner and slot~1 to
+slot~4.  The sequence stops at slot~0, the union holds a cycle through slots 1
+and~4, and the pair is rejected.  The half-grid prototype's test of the
+joining condition gives both verdicts.}
 \label{fig:glue}
 \end{figure}
 
-The proof is in Appendix~\ref{app:glue}, where Lemma~\ref{lem:app-join} and
-its five steps carry the main argument.  In outline, for a top drawing and a
-bottom drawing:
-\begin{enumerate}
-\item \emph{Degrees off row $m$.}  A vertex in a row before $m$ has all of its
-  edges in the top part, so the top drawing alone fixes its degree.  The mirror
-  statement holds for a vertex in a row after $m$.  Only the vertices of row
-  $m$ remain open.
-\item \emph{Degrees on row $m$.}  There a vertex takes degree $0$, $1$ or $2$
-  from the top part, and $0$ or $1$ from the bottom part, whose only edge at
-  that vertex is the vertical edge below it.  So the union has degree $0$ or
-  $2$ at every vertex of row $m$ exactly when the two states hold loose ends
-  in the same slots, condition~(J1).
-\item \emph{How the partial paths meet.}  A partial path of the top drawing
-  and one of the bottom drawing can share only a loose end on row $m$, and
-  each partial path stands for one join of its state.
-\item \emph{The walk inside the union.}  The alternating sequence follows
-  these partial paths from the start corner to the end corner, and they link
-  into one walk.
-\item \emph{Cycles.}  Any partial path that the sequence does not reach lies
-  on a leftover cycle.  Such
-  a cycle crosses row $m$ at least twice, at slots that hold a loose end on
-  both sides and that the alternating sequence never reaches.  So~(J3)
-  rejects exactly the unions that contain a cycle.
-\end{enumerate}
-Condition~(J2) holds for the state of every partial drawing.  Since the two parts
-partition the edges, every walk splits into a top drawing and a bottom
-drawing in exactly one way, and by the five steps that pair is legal.  The
-union of every legal pair is a walk.  So the sum counts each walk once.
+The proof is in Appendix~\ref{app:glue}, built on Lemma~\ref{lem:app-join}.
+In outline, for a top drawing and a bottom drawing, the top drawing alone
+fixes the degree of every vertex in a row before $m$, and the bottom drawing
+that of every vertex in a row after $m$.  On row $m$ the union has degree $0$
+or $2$ everywhere exactly when~(J1) holds.  The alternating sequence links
+partial paths of the two drawings into one walk from the start corner to the
+end corner, and any partial path it misses lies on a cycle, which~(J3)
+rejects.  Condition~(J2) holds for the state of every partial drawing.  Since
+the two parts partition the edges, every walk splits into exactly one legal
+pair, and the union of every legal pair is a walk.  So the sum counts each
+walk once.
 
-The half turn is what lets one sweep serve both parts.  It carries the bottom
+The half turn lets one sweep serve both parts.  It carries the bottom
 part onto the top part less the horizontal edges of row $m$, and the end
 corner onto the start corner.  So the bottom drawings with state $\bar\tau$
 are exactly as many as the drawings that $y[\tau]$ counts.
 
-When the grid has an even number of vertices per side, an odd number of cells,
-the cut can run between two rows, and then the vertical edges across the cut
+When the grid has an even number of vertices per side, the cut can run between
+two rows, and then the vertical edges across the cut
 are forced: a walk uses exactly those at the slots holding a loose end.  The
 joining condition is then the same, with both vectors equal to $u$ and the two
-frontier states one row apart.  Proposition~\ref{prop:rowcut} states it, and
-Appendix~\ref{app:glue} proves it in full.  We have checked both forms
+frontier states one row apart.  Proposition~\ref{prop:rowcut} states it, with its
+proof in Appendix~\ref{app:glue}.  We have checked both forms
 against the published terms at the sizes the half-grid prototype reaches: 3 to
 11 vertices per side for the form of Lemma~\ref{lem:glue}, and 4 to 10 for the
 cut between rows.
 
 We do not use the half-grid alternative, because its joining step costs more
-than halving the sweep saves.  Combining pairs of frontier states within one
-class of matching loose-end sets is quadratic in the size of the class, and
-those classes are large on large grids.  Table~\ref{tab:glue} gives the
-counts.  At the next term, $\sawcount{28}$, the joining step would be $2.8 \times 10^{17}$
-operations, about nine processor-years at $10^9$ operations a second.  Halving
-the sweep would save roughly $3 \times 10^{14}$ transitions a pass.  The
-half-grid alternative loses by about three orders of magnitude.
+than halving the sweep saves.  The joining step combines every top state with
+every bottom state of the same occupancy pattern, so its cost is quadratic in
+the number of states with that pattern, which is large on large grids
+(Table~\ref{tab:glue}).  At the next term,
+$\sawcount{28}$, the joining step would be $2.8 \times 10^{17}$ operations,
+about nine core-years at $10^9$ operations a second.  Halving the sweep would
+save roughly $3 \times 10^{14}$ transitions a pass.  The half-grid alternative
+loses by about three orders of magnitude.  These counts put a number on a
+sentence in the 2013 report~\citep{iwashita2013grid}
+(Section~\ref{sec:halfgrid-origin}), which rejected the
+half-grid alternative because the joining step grew faster than the sweep,
+without saying by how much.
 
 \begin{table}[t]
-\caption{Cost of combining two half-grids.  A class is one set of $h$ loose
-ends, $h$ odd.  On each side it holds a Catalan number of frontier states, the
-one of index $(h+1)/2$: the ways to pair all but one of the loose ends without
-crossings, with the corner-linked end left outside every pair.  Pairs are
-counted exactly over all frontier states, class by class, and operations
-charge each pair one step per loose end of its class, the length of the
-alternating sequence the test follows.  ``Transitions saved'' is what a full
-pass spends on the rows after the cut, which the half-grid alternative never
-sweeps.  At 26 vertices per side it is measured, 58\% of the
+\caption{Cost of combining the two parts.  An occupancy pattern here is a set
+of $h$ slots holding loose ends, $h$ odd.  On each side it has a Catalan number
+of frontier states, the one of index $(h+1)/2$: the ways to pair all loose ends
+but the corner-linked one without crossings.  Pairs are counted exactly,
+pattern by pattern, and each pair costs one operation per loose end of its
+pattern, the length of the alternating sequence the test of the joining
+condition follows.  ``Transitions saved'' is what a full pass spends on the
+rows after the cut, which the half-grid alternative never sweeps.  At 26 vertices per side it is measured, 58\% of the
 $6.0 \times 10^{13}$ transitions of an $\sawcount{26}$ pass.  At 28 it is
 estimated as the same share of $5.7 \times 10^{14}$, the measured
 $1.85 \times 10^{14}$ of an $\sawcount{27}$ pass times the measured growth
@@ -248,105 +215,96 @@ $\nverts = 28$ & $1.3 \times 10^{16}$ & $2.8 \times 10^{17}$ & $\approx 3.3 \tim
 \end{tabular}
 \end{table}
 
-This puts a number on a sentence in the incumbent
-report~\citep{iwashita2013grid}, which rejected the same construction because
-the joining step grew faster than the sweep, without saying by how much.
+The open question is whether the joining step can be done faster than pair by
+pair.  Within one occupancy pattern, each of the two frontier states of a pair
+is a non-crossing near-perfect matching of the pattern's loose ends: a pairing
+in which no two pairs cross and exactly one loose end, the corner-linked one,
+is left unpaired.  The pair is legal when the union of the two matchings has
+no cycle.
 
-It also makes the open question precise.  Within one class, each of the two
-frontier states is a non-crossing near-perfect matching of the class's loose
-ends: a pairing in which no two pairs cross and exactly one loose end, the
-corner-linked one, is left unpaired.  The pair is legal when the union of the
-two matchings has no cycle.  Give every cycle of the union a weight $x$, the
-loop weight.  The sum, over the pairs of the class, of
-$u[\sigma]\, y[\tau]$ times $x$ raised to the number of cycles is then a
-bilinear form in the two count arrays and a polynomial in $x$, and its constant term is the quantity wanted.
-Each cycle uses at least two loose ends, so the degree is at most half the
-number of loose ends in the class, and the constant term can be recovered by
-interpolation, from the values at a few choices of $x$.  The question is
-whether that form can be evaluated faster than pair by pair.
+Give every cycle of the union a weight $x$, the loop weight.  The sum, over the
+pairs with that occupancy pattern, of $u[\sigma]\, y[\tau]$ times $x$ raised
+to the number of cycles is then a polynomial in $x$.  It is also a bilinear
+form in the two count arrays, a sum of products of one entry from each array.
+Its coefficient of $x^0$ is the quantity wanted.  Each cycle uses at least two
+loose ends, so the degree is at most half the number of loose ends in the
+pattern, and the coefficient of $x^0$ can be recovered by interpolation, from
+the values at a few choices of $x$.  So a fast way to evaluate the form at
+those values would give a fast joining step.
 
-Our attempts failed for a specific reason.  A left-to-right scan over both
-states at once needs the connectivity between two stacks of open arcs, which
-is itself a non-crossing matching, and its number of states is as large as the
-thing being summed.  We expect any solution to use the algebraic structure of
+Our attempts at one failed.  A scan from left to right over both states at
+once must track how their unfinished pairs connect.  That record is itself a
+non-crossing matching, and it has as many possible values as the quantity being summed.  We expect any solution to use the algebraic structure of
 the form, in particular the way the loop weight enters, and we do not know
 whether one exists.
 
 \subsection{What the integrity layer does not establish}
 
-This subsection collects in one place what the integrity layer does not
-establish.
-
-The integrity layer does not establish that our answer is correct.  It is
-built to detect, with high probability, a random fault of the class named in
-Section~\ref{sec:integrity} that changes the answer, mainly through the
+The integrity layer does not establish that the values we report are correct.
+It is built to detect, with high probability, a random fault of the class
+named in Section~\ref{sec:integrity} that changes the value, mainly through the
 redundant moduli.  We measure its cost and show that each mechanism fires on
-injected faults.  We do not measure its detection probability.  Faults outside
-that class pass through it.
+injected faults, but we do not measure its detection probability.  Faults
+outside that class go through it undetected.
 
-The manifest does not establish that the arithmetic was right.  It binds
-what was written.  A machine that computes a wrong array and commits to it
-faithfully passes every hash check, which is why spot-check re-execution and
-the redundant moduli exist.
+The manifest records what was written, not whether the arithmetic was right,
+which is why spot-check re-execution and the redundant moduli exist.
 
 Spot-check re-execution does not catch a repeatable fault.  Both executions
 run the same code on the same machine, so a mistake in the program and a
 processor that is reliably wrong in the same way both survive it.
 
-The location of a faulty residue is conditional on the value being smaller than
-the product $\rnsrange$ of the $\lanes - 2$ smallest moduli, and no arithmetic
-on the residues can establish that condition.  A fault-free campaign that fixed
-too few moduli may look exactly like a single fault.  We control this with the
-provisioning rule of Section~\ref{sec:integrity}, which fixes the number of
-moduli in advance from an independent bound.
+Locating a wrong residue assumes that the value is below the provisioned
+range $\rnsrange$, an assumption no arithmetic on the residues can check, and
+we control it with the provisioning rule of Section~\ref{sec:integrity}.
 
-Finally, nothing here is a proof that the sweep counts what we say it counts.
-That is a question about the algorithm.  We check it against published values
-at small sizes and against the Python prototype, the reference sweep the engine
-was ported from, and not by a machine-checked proof.  A
-machine-checked proof of the transition rule is the natural next step and is
+Finally, nothing here proves that the sweep counts what we say it counts.  We
+check that against published values
+at small sizes and against the Python prototype (Table~\ref{tab:programs}).  A machine-checked proof of the transition rule is the natural next step and is
 not in this paper.
 
 \subsection{A stronger guarantee, and why it is not in this paper}
 %% Sources: lit/review-2026-10-18-checks.md Q2 (VeriPB); the demonstration
 %% sizes are artifacts/repro/sumcheck-2026-10-18.log (sumcheck.py, honest runs at
 %% 2 to 9 vertices per side, one tampered run at 4).
-The integrity layer of Section~\ref{sec:integrity} detects faults.  It does not produce
-an object that convinces a reader who does not trust the machine.  Building one
-is a different problem, and it is not solved here.
+The integrity layer of Section~\ref{sec:integrity} detects faults, but it
+produces no object that convinces a reader who does not trust the machine.
 
 Large searches have shipped machine-checkable proofs: the satisfiability proofs
 for Pythagorean triples and for Schur number five split into independently
 checkable pieces~\citep{heule2016pythagorean,heule2018schur}, and verified
 model counting checks a compiled form of the formula with a verified
-checker~\citep{bryant2023cpog}.  Proof logging has recently been extended to
-enumeration.  The VeriPB proof system can now prove, with a formally verified
-checker, that a list of solutions is complete~\citep{mccreesh2026enumeration}.
-Its count, however, is the number of solutions logged, and counting without
-enumerating is left as a direction for future work.  VeriPB proofs for dynamic
-programs exist for optimisation problems.  There they cost a few lines of proof
-per state and transition, and they were checked at a little under a thousand
-states and transitions per second~\citep{demirovic2024dp}.  Our sweep performs
-on the order of $10^{15}$ transitions per term at the largest size we compute.
+checker~\citep{bryant2023cpog}.  Proof logging now reaches enumeration: the
+VeriPB proof system can prove, with a formally verified checker, that a list of
+solutions is complete~\citep{mccreesh2026enumeration}.  Its count, however,
+is the number of solutions logged, and counting without enumerating is left as
+future work.  VeriPB proofs for dynamic programs for optimisation problems cost
+a few lines of proof per state and transition and were checked at a little
+under a thousand states and transitions per second~\citep{demirovic2024dp}.
+Our sweep performs on the order of $10^{15}$ transitions per term at the
+largest size we compute.
 
-One machinery that would apply is the sum-check protocol~\citep{lund1992algebraic,
-goldwasser2015muggles}, with the repetition within a layer, the same rule
-applied to every frontier state, handled by known data-parallel
-technique~\citep{thaler2013timeoptimal}, the sparse transition
-handled by prover-assisted evaluation~\citep{setty2020spartan}, lookups into a
-transition table~\citep{setty2023lasso,arun2024jolt}, and the layers folded
-together~\citep{kothapalli2022nova}, in the manner already demonstrated for
-iterated automata at scale~\citep{angel2024reef}.  For that machinery the
-open question is cost rather than feasibility: whether the transition table
-decomposes in the way lookup arguments need, and what one layer costs to prove
-at a frontier width of 28, as in \seq{A003763}(14).
+One protocol that would apply is sum-check, an interactive proof in which a
+checker verifies a long computation by testing random combinations of
+it~\citep{lund1992algebraic,goldwasser2015muggles}.  Known techniques cover its
+parts: one for a computation that applies the same rule to every frontier state of
+a layer~\citep{thaler2013timeoptimal}, one for a sparse
+transition~\citep{setty2020spartan}, lookup arguments, which prove that each
+step's values appear in a fixed table~\citep{setty2023lasso,arun2024jolt}, and
+folding, which combines the claims about many layers into
+one~\citep{kothapalli2022nova}, as already demonstrated for iterated automata
+at scale~\citep{angel2024reef}.  For this
+machinery the open question is cost, not feasibility: whether the transition
+table decomposes in the way lookup arguments need, and what one layer costs to
+prove at a frontier width of 28, as in \seq{A003763}(14).
 
-Our own demonstration is at sizes far below $\sawcount{27}$.  The Python prototype's
-transition chain, run through a layer-by-layer sum-check modulo $2^{61}-1$,
-is accepted for honest runs at 2 to 9 vertices per side.  A run at 4 vertices
-per side with one corrupted entry is rejected at the layer that was corrupted.  Its checking side
-still reads each layer's sparse matrix to evaluate it, which is the cost a
-usable proof must avoid.
+Our own demonstration is at sizes far below $\sawcount{27}$.  The Python
+prototype's transition chain, run through a layer-by-layer sum-check modulo
+$2^{61}-1$, is accepted for honest executions at 2 to 9 vertices per side.  An
+execution at 4 vertices per side with one count of one layer corrupted is
+rejected at that layer.  The checker of this demonstration still
+reads each layer's sparse matrix to evaluate it, which is the cost a usable
+proof must avoid.
 
 \subsection{Threats to validity}
 \label{sec:threats}
@@ -354,34 +312,33 @@ usable proof must avoid.
 \paragraph{Internal.}
 The Python prototype, the engine and the separately written Hamiltonian program
 (Section~\ref{sec:impl}) all come from the same understanding of the
-transition rule, and the last two were written with the same AI tool
-(Section~\ref{sec:ai-use}), so an error in that understanding would
-appear in all of them.  The mitigation is external: every published size we
+transition rule.  The last two were written with the same AI tool
+(Section~\ref{sec:ai-use}).  An error in that understanding would therefore
+appear in all three.  The mitigation is external: every published size we
 computed is checked against its published value, which others computed
-independently of us.  Table~\ref{tab:variant-checks} says how far that reaches
-for the two Hamiltonian rule changes.  It covers every published count of
-Hamiltonian paths between opposite corners.  Two published cycle counts, at 16 and 26 vertices
-per side, are unchecked, because we never ran those two sizes.
+independently of us.  For the path rule and the cycle rule,
+Table~\ref{tab:variant-checks} shows that this covers every published count of
+Hamiltonian paths between opposite corners, and every published cycle count but
+those at 16 and 26 vertices per side, sizes we never ran.
 
 The cycle-rule mistake of Section~\ref{sec:variants} was caught the same way,
-by comparison with the published values at 4 and 6 vertices per side, and not
-by inspection.  For \seq{A007764} alone there is a second check: the closed form of
-equation~\eqref{eq:statespace} predicts the number of live states before the
-computation, and the measured number is compared with it afterwards, which
-catches a rule error that changes which states are reachable.
+by published values and not by inspection.  For \seq{A007764} alone there is a second check.  The
+state-count formula, equation~\eqref{eq:statespace}, predicts the number of
+live states before the computation, and the measured number is compared with
+it afterwards.  A rule error that changes which states are reachable would
+break that agreement.
 
 \begin{table}[t]
 \caption{How far the Hamiltonian rule changes of Section~\ref{sec:variants} are
-checked against published values.  Sizes are vertices per side, and they step by
-two because Hamiltonian cycles exist only at an even number of vertices per side
+checked against published values.  Sizes are vertices per side and step by two,
+because Hamiltonian cycles exist only at an even number of vertices per side
 and Hamiltonian paths between opposite corners only at an odd one.  ``Exact value''
 compares the whole integer, ``one residue'' compares the count modulo a single
 61-bit prime against the published value reduced the same way, and ``all
 residues'' compares a value reconstructed from ten residues at 22 vertices per
-side and from twelve at 24.  The two unchecked
-cycle sizes are published values we did not compute.  The last column lists the
-new terms of Section~\ref{sec:results}, which, to our knowledge, lie beyond
-every published size and so have no published value to be checked against.}
+side and from twelve at 24.  The last column lists the new terms of
+Section~\ref{sec:results}, which, to our knowledge, lie beyond every published
+size and so cannot be checked against one.}
 \label{tab:variant-checks}
 \small
 \setlength{\tabcolsep}{4pt}
@@ -399,63 +356,56 @@ Sequence & Exact value & One residue & All residues & Published, not checked
 \end{table}
 
 \paragraph{External.}
-Every performance number in this paper comes from the desktop, with one stated
-exception: the phase timings of Table~\ref{tab:ioclass} come from campaign
-passes on two classes of rented volume (Section~\ref{sec:results}).  We do not
-claim that the schedule's advantage holds on other
-storage.  The one result we expect to transfer is the closed form for write
-volume, because it counts bytes rather than time.  Some of the rented machines
-are interruptible, so their wall-clock figures are ranges rather than points,
-and they are not comparable with the desktop figures.
+Every performance number in this paper comes from the desktop, except the
+phase timings of Table~\ref{tab:ioclass}, which come from the abandoned cloud
+attempt at $\sawcount{27}$ on two classes of rented volume
+(Section~\ref{sec:ioclass}).  We do not claim that the
+disk schedule's advantage holds on other storage.  The one result we expect to
+transfer is the write formula, equation~\eqref{eq:iobudget}, because it counts
+bytes, not time.  Wall-clock figures from interruptible rented machines are
+ranges and not comparable with the desktop figures.
 
-Section~\ref{sec:ioclass} is the sharpest form of this threat that we met.  The
-same engine, unchanged, ran five to sixteen times slower on a rented volume than
-the desktop measurements predicted, for four reasons that are properties of the
-storage and not of the schedule.  We found and fixed all four, and the fixes
-change no answer.  What we cannot claim is that we have found
-every such cause.  A third storage class may hold a fifth one, and a reader
-porting this engine should measure read and write throughput per phase before
-trusting a wall-clock extrapolation from a workstation.
+Section~\ref{sec:ioclass} shows this threat in practice.  Before four fixes, the engine
+ran five to sixteen times slower on a rented volume than the desktop
+measurements predicted.  The causes lay in how its reads and writes met a
+network volume, none of them in the disk schedule.  We found and fixed all four without
+changing any result, but we cannot claim to have found every such cause.  A
+third class of volume may hold a fifth, and a reader porting this engine should measure read and write
+throughput per phase before extrapolating wall clock from a desktop machine.
 
 \paragraph{Construct.}
 The detection cost we report is the cost of the mechanisms we implemented, at
 the sampling rate we chose, on a term small enough to recompute under six
-configurations.  It
-is not the cost of detecting an arbitrary fault, and it does not extrapolate to
-a different sampling rate by simple scaling, because the sample resolution
-depends on how many units the memory budget produces.  We report the unit count
-beside every sampling rate for that reason.  The fault counts in
-Section~\ref{sec:integrity} are observations from our own campaigns and are not
-a fault-rate estimate for this hardware class.  The exposure is stated so that
-a reader can judge what they support.
+configurations.  It is not the cost of detecting an arbitrary fault.  Nor does
+it extrapolate to a different sampling rate by simple scaling.  Spot-check
+re-execution samples whole units, and the memory budget decides how many there
+are (Section~\ref{sec:integrity}), so we report the unit count beside every
+sampling rate.  The fault counts of Section~\ref{sec:faults-observed} are
+observations from our own campaigns, reported with their exposure, and not a
+fault-rate estimate for this hardware class.
 
 \paragraph{Resources.}
-The $\sawcount{26}$ campaign ran in desktop-class memory, 64\,GB, with both
-mechanisms on: reading overlapped with computing, and spot-check
-re-execution.  Its ten passes ran on 64\,GB cloud machines in that
-configuration, and each peaked at 44.4\,GB (41.4\,GiB) resident.  The
-$\sawcount{27}$ and \seq{A003763}(14) campaigns ran on rented servers with
-128\,GB.  For the new Hamiltonian-cycle term of Section~\ref{sec:variants} the
-sizing mode plans 42\,GB resident with both mechanisms on
-(Table~\ref{tab:sizing}).  Each of the seven passes of that campaign that ran
-without interruption peaked at 44.8\,GB (41.7\,GiB), about 6\% above the plan
-and below 64\,GB, but we did not run it on a 64\,GB machine.  Each of the eight passes of
-$\sawcount{27}$ that ran without interruption peaked at 64.4\,GB (60.0\,GiB)
-resident, at split column 13 with 64 reader threads
-(Table~\ref{tab:a27-passes}).  None of the passes that reconstruct
-$\sawcount{27}$ ran on a 64\,GB machine.  The abandoned cloud attempt at
-$\sawcount{27}$ did run on 64\,GB machines, with smaller units, but none of
-its passes finished (Table~\ref{tab:hardware}).  Any claim in this paper that
-the method runs on desktop-class memory should therefore be read with two
-exceptions: $\sawcount{27}$, for which no finished pass shows that 64\,GB is
-enough, and $\sawcount{28}$.
+The ten passes of the $\sawcount{26}$ campaign ran in desktop-class memory, on
+64\,GB cloud machines with both reading overlap and spot-check re-execution
+on, and each peaked at 44.4\,GB (41.4\,GiB) resident.  The $\sawcount{27}$ and \seq{A003763}(14) campaigns
+ran on dedicated servers with 128\,GB.  The new Hamiltonian-cycle term of
+Section~\ref{sec:variants} was planned and measured to fit 64\,GB, but we did
+not run it on a 64\,GB machine (Section~\ref{sec:rambound}).
 
-For the next term, $\sawcount{28}$, the plan does not fit desktop-class memory
-with both mechanisms on.  Section~\ref{sec:rambound} plans 128\,GB for it, or
-64\,GB with spot-check re-execution off, which would give up the spot-check
-coverage of Section~\ref{sec:integrity}.  Under the provisioning rule of
-Section~\ref{sec:integrity}, a campaign for it would carry 21 moduli, 19 for
-the value and 2 redundant (Table~\ref{tab:notation}).  At two moduli a pass,
+Any claim in this paper that the method runs on desktop-class memory should
+be read with two exceptions.  The first is $\sawcount{27}$, for
+which no finished pass shows that 64\,GB is enough.  Each of the eight passes
+of $\sawcount{27}$ that ran without interruption peaked at 64.4\,GB
+(60.0\,GiB) resident (Table~\ref{tab:a27-passes}), and none of the passes
+that reconstruct it ran on a 64\,GB machine.  The abandoned cloud attempt at
+$\sawcount{27}$ did run on 64\,GB machines, with smaller units, but none of
+its passes finished (Table~\ref{tab:hardware}).  The second is the next term,
+$\sawcount{28}$, whose plan fits 64\,GB only with spot-check re-execution off
+(Section~\ref{sec:rambound}).
+
+Under the provisioning rule of Section~\ref{sec:integrity}, a campaign for
+$\sawcount{28}$ would carry 21 moduli, 19 for the value and 2 redundant
+(Table~\ref{tab:notation}).  At two moduli a pass,
 that is eleven passes of 203\,TB each (Table~\ref{tab:budget}), about
 2.2\,PB written in all.
 %% 21 = 19 + 2 from tab:notation; 11 passes = ceil(21 / 2); 11 x 203 TB =
@@ -465,8 +415,7 @@ that is eleven passes of 203\,TB each (Table~\ref{tab:budget}), about
 %% a(27) server; the furthest any cloud pass got was phase 33 of 54.
 
 \paragraph{Generalisation not established.}
-We do not claim that the two-phase schedule applies to frontier computations in
-general.  It rests on a specific property of this transition rule, that a layer
-can change whether a slot is occupied only at the slots its edge touches.  Whether an
-analogous property holds for other frontier problems is future work, not a
-claim of this paper.
+We do not claim that the disk schedule applies to frontier computations in
+general.  It rests on a property of this transition rule
+(Section~\ref{sec:inmemory}), and whether other frontier problems have an
+analogue is future work.

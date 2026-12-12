@@ -1,88 +1,80 @@
-%% INTEGRITY LAYER
-%% The claim here is narrow and must stay narrow: a stated fault model, four
-%% mechanisms, a measured cost, and an explicit statement of what is not
-%% established.  The word "certified" must not appear.  Every guarantee names
-%% its hypothesis in the same sentence.  Numbers live in Tables 8-10.
-%% Status: real prose, except the last subsection.
+%% INTEGRITY LAYER.  Keep the claim narrow: a stated fault model, four
+%% mechanisms, a measured cost, and what is not established.  Never
+%% "certified".  Every guarantee names its hypothesis in the same sentence.
+%% Numbers live in the tables of this section.
 \section{An integrity layer with a stated fault model}
 \label{sec:integrity}
 
 \subsection{The fault model}
 
-We defend against random hardware faults: a processor that computes a wrong
-result occasionally, a memory word that flips, a byte that changes on disk
-between the phase that wrote it and the phase that reads it.  Fleet studies of
-processors find cores that return wrong answers, sometimes
-reproducibly~\citep{dixit2021sdc,hochschild2021cores,wang2023sdc}.  One of them
-found hundreds of such processors among hundreds of thousands of
-machines~\citep{dixit2021sdc}.  Those studies are about processors.  For memory,
-a field study of a large server fleet found more than 8\% of memory modules
-affected by errors per year~\citep{schroeder2009dram}.  For storage, a field
+We defend against random hardware faults: a processor that occasionally
+computes a wrong result, a memory word that flips, a byte that changes on disk
+between the phase that writes it and the phase that reads it.  Fleet studies
+find processor cores that return wrong answers, sometimes
+reproducibly~\citep{dixit2021sdc,hochschild2021cores,wang2023sdc}.  In a large server fleet, more than 8\% of
+memory modules were affected by errors per year~\citep{schroeder2009dram}.  A
 study of 1.53 million hard disk drives over 41 months found more than
-400\,000 checksum mismatches, that is, data the drive returned changed without
-reporting an error~\citep{bairavasundaram2008corruption}.  That study is of
-hard disks, not of the solid-state drives we used.
-At campaign scale such faults are not negligible.  The ten passes that
-reproduce $\sawcount{27}$, the largest known term of \seq{A007764}, took
-34.7 days of wall clock, $1.85 \times 10^{15}$ transitions and 685.5\,TB of
-writes (Section~\ref{sec:results}).  On consumer hardware such as our desktop those writes would pass
-through memory without error-correcting codes.  The campaigns that reconstruct
-$\sawcount{26}$, $\sawcount{27}$ and \seq{A003763}(14) ran on rented machines
-with error-correcting memory (Section~\ref{sec:faults-observed}).  The
-desktop computed $\sawcount{25}$ and the Hamiltonian terms held in memory
-without it (Section~\ref{sec:results}).
+400\,000 checksum mismatches, data the drive returned changed without
+reporting an error~\citep{bairavasundaram2008corruption}.  Those were hard
+disks, not the solid-state drives we used.
 
-We do not defend against a dishonest prover, that is, whoever runs the
-computation and wants a wrong answer accepted.  Every digest we check is one the
-computing process itself produced, so a process that wanted to lie could
-produce a consistent manifest of a wrong computation.  We also do not defend
-against a deterministic mistake in the program.  Two executions of the same
-wrong code agree, and no mechanism here will say otherwise.
-Section~\ref{sec:discussion} returns to both boundaries: what the integrity
-layer does not establish, and the threats to validity
-(Section~\ref{sec:threats}).
+Such faults matter at campaign scale.  The ten passes that reproduce
+$\sawcount{27}$, the largest known term of \seq{A007764}, took 34.7 days of
+wall clock, $1.85 \times 10^{15}$ transitions and 685.5\,TB of writes
+(Section~\ref{sec:results}).  The campaigns that reconstruct $\sawcount{26}$,
+$\sawcount{27}$ and \seq{A003763}(14) ran on rented machines with
+error-correcting memory (Section~\ref{sec:faults-observed}).  Our desktop, a
+consumer machine without it, computed $\sawcount{25}$ and the Hamiltonian terms
+held in memory (Section~\ref{sec:results}).
 
-Three older lines of work stand behind the mechanisms below.  Fault tolerance
-built into an algorithm rather than around it dates to checksum-carrying matrix
-operations~\citep{huang1984abft}.  Checking that a memory returns what was
-stored in it, at a cost far below re-reading everything, is the memory-checking
-line~\citep{blum1994memories}.  And the general pattern of a computation that
-emits something a reader can check is the certifying-algorithms
-programme~\citep{mcconnell2011certifying}.
+We do not defend against a dishonest operator, one who runs the computation
+and wants a wrong value accepted.  Every digest we check comes from the computing
+process, which could therefore produce a consistent manifest of a wrong
+computation.  Nor do we defend against a deterministic mistake in the
+program, since two executions of the same wrong code agree.
+Section~\ref{sec:discussion} returns to both.
 
-The nearest prior work in practice is distributed primality search.  That
-community has argued that a second, independent computation of every result
-is too expensive, and replaced it with a cheap check inside the computation and
-a certificate that is checked far faster than the computation itself.  GIMPS
-adopted the in-computation check, due to Gerbicz, in late 2017 and used it for first-time tests from
-2018~\citep{prime95:whatsnew,gimps:math}.  In 2020 it replaced double-checking
-with a proof of each result, built on Pietrzak's verifiable delay
-function~\citep{pietrzak2019vdf}, that is verified at a small fraction of the
+Three older lines of work bear on the mechanisms below.  Algorithm-based fault
+tolerance builds checksums into the algorithm itself, starting with matrix
+operations~\citep{huang1984abft}.  Memory checking tests that a memory returns
+what was stored in it, at far less cost than re-reading
+everything~\citep{blum1994memories}.  Certifying algorithms emit something a
+reader can check~\citep{mcconnell2011certifying}.
+
+The nearest prior work in practice is distributed primality search, which
+replaced a second, independent computation of every result, judged too
+expensive, with a cheap check inside the computation and a certificate
+checked far faster than the computation.  GIMPS adopted the
+in-computation check, due to Gerbicz, in late 2017 and used it for the first
+test of each candidate from 2018~\citep{prime95:whatsnew,gimps:math}.  In 2020
+it replaced the second test of each result with a proof, based on a scheme of
+Pietrzak~\citep{pietrzak2019vdf}, that is verified at a small fraction of the
 cost of a second test~\citep{gimps:math,gimps:news2020}.  PrimeGrid, another
 distributed prime search, deployed a generalization of the proof scheme to
 other exponents~\citep{li2022modexp}.
-The Gerbicz check does not carry over to our computation.  It relies on the multiplicative structure of modular
-exponentiation: a product of checkpoint values can be computed two ways and
-compared.  Our layer transition has no such structure.  It is linear, however:
-each layer is a linear map on the count array modulo $p$.  So the checksums
-of algorithm-based fault tolerance~\citep{huang1984abft} apply.
 
-In its plain form such a checksum compares the sum of the counts a layer writes
-with the sum predicted from the counts it reads, each weighted by its number of
-legal successors.  That costs about one addition per state and, because the
-arithmetic is exact, needs no rounding tolerance.  It detects a wrong count, a
-count corrupted in memory or on disk between writing and reading, and a lost
-write.  It does not detect weight added to the wrong state, since that leaves
-the sum unchanged.  Stencil computations use a checksum of this kind with
-about one extra addition per point~\citep{cavelan2019stencil}.  A randomized
-weighting in the manner of Freivalds~\citep{freivalds1977probabilistic}
-detects misrouted weight as well, but evaluating it re-derives the successor of
-every state, which is the index work of the layer itself.  Sparse checksum
-schemes make this affordable by computing the weighted column vector once per
-matrix and reusing it across iterations~\citep{scholl2016sparse}.  Our layer
-matrix is never stored and differs from layer to layer.  We implemented
-neither checksum, and we have not measured what either would cost in the
-engine.  We sample re-executions instead.
+The Gerbicz check relies on the multiplicative structure of modular
+exponentiation, which lets a product of checkpoint values be computed two ways
+and compared.  Our sweep has no such structure, so the check does not carry
+over.  Each layer of the sweep is, however, a linear map on the count array
+modulo $p$, so the checksums of algorithm-based fault
+tolerance~\citep{huang1984abft} apply.  In its plain form such a checksum
+compares the sum of the counts a layer of the sweep writes with the sum
+predicted from the counts it reads, each weighted by its number of allowed
+successors.  It costs about one addition per state, as in stencil
+computations~\citep{cavelan2019stencil}, and exact arithmetic needs no
+rounding tolerance.  It detects a wrong count, a count corrupted in memory or
+on disk between writing and reading, and a lost write.  It misses a count
+added to the wrong state, which leaves the sum unchanged.
+
+A randomized weighting in the manner of
+Freivalds~\citep{freivalds1977probabilistic} also detects misrouted counts, but
+evaluating it re-derives the successor of every state, repeating the index
+computation of the layer itself.  Sparse checksum schemes afford this by
+computing the weighted column vector once per matrix and reusing it across
+iterations~\citep{scholl2016sparse}, but our sweep has a different matrix for
+each layer and stores none.  We implemented neither checksum, have not
+measured their cost in the engine, and sample re-executions instead.
 
 \begin{figure}[t]
 \centering
@@ -107,29 +99,27 @@ engine.  We sample re-executions instead.
   inner sep=1pt] {writes} (fb.east);
 
 %% ---- the manifest -----------------------------------------------------
-\node[link] (l1) at (76,62) {phase $r$};
-\node[link] (l2) at (94,62) {phase $r{+}1$};
-\node[link] (l3) at (112,62) {phase $r{+}2$};
+\node[link] (l1) at (76,62) {this phase};
+\node[link] (l2) at (94,62) {next phase};
+\node[link] (l3) at (112,62) {$\cdots$};
 \draw[arrowto] (l1) -- (l2);
 \draw[arrowto] (l2) -- (l3);
 \draw[arrowto] (ph.north east) -- (l1.west);
-\node[cat, anchor=north, text width=62mm] at (94,58)
-  {one manifest entry per phase, each carrying the hash of the one before and a digest
-   of every bucket the phase wrote: this binds what was written, not that it
+\node[cat, anchor=north, text width=62mm] at (101,58)
+  {one manifest line per phase, with the previous line's hash and a digest of
+   each bucket the phase wrote: it records what was written, not whether it
    was computed correctly};
 
-%% ---- digests re-derived on read-back ------------------------------------
+%% ---- read-back digests --------------------------------------------------
 \node[ins] (rb) at (98,45)
-  {the phase that reads those bytes back re-derives their digest and compares
-   it with what the writing phase committed};
+  {the phase that reads those bytes re-derives their digest and compares};
 \draw[arrowto] (ph.east) -- (rb.west);
 \node[cat, anchor=north] at (98,39.5) {catches a byte that changed on disk};
 
 %% ---- spot-check re-execution --------------------------------------------
 \node[ins] (au) at (98,30)
-  {one unit in 64, drawn from a seed the manifest names, is computed a second
-   time from a copy of its input taken first, and the two results are compared
-   entry by entry};
+  {one unit in 64, drawn from a recorded seed, is recomputed from a copy of its
+   input and compared entry by entry};
 \draw[arrowto] (ph.south east) -- (au.west);
 \node[cat, anchor=north] at (98,23) {catches a transient compute fault};
 
@@ -144,53 +134,38 @@ engine.  We sample re-executions instead.
 \draw[arrowto] (other.east) -- (crt.south west);
 \draw[arrowto] (crt.east) -- (67,16);
 \node[font=\tiny, black!65, anchor=west, align=left, text width=58mm] at (68.5,13)
-  {below the range of the other 18 moduli: consistent.  Above it: the one
-   wrong residue is named and the value still comes back.  Two wrong:
-   detected, usually reported as unattributable};
+  {below the provisioned range, the product of the 18 smallest moduli:
+   consistent.  Above it: the one wrong residue is named and the value still
+   comes back.  Two wrong: detected, usually reported as unattributable};
 
 %% ---- the verifier --------------------------------------------------------
 \node[bx, densely dashed, draw=black!55, text width=120mm, fill=black!3]
   (ver) at (65,3)
-  {afterwards the verifier reads the manifest, the arrays and the residues, and
-   prints one attestation: thirteen checks, plus one more if the engine
-   version changed during the pass, and one verdict};
+  {afterwards the verifier reads the manifest, arrays and residues and prints an
+   attestation: thirteen checks (fourteen if the engine version changed) and a
+   verdict};
 \end{tikzpicture}
 \caption{How the mechanisms of the integrity layer fit around one phase of a
-pass.  A phase reads one array file and writes the other, and three instruments
-watch it.  Every phase folds a digest of each bucket it wrote into the
-manifest, an append-only file whose every entry carries the hash of the entry
-before.  The
-phase that later reads those bytes re-derives their digest and compares it with
-what the writing phase committed to.  And one unit in sixty-four, drawn from a
-seed the manifest names, is computed a second time from a copy of its input
-and compared entry by entry.  The manifest binds what was written and nothing
-more.  The read-back digest covers what happens to those bytes on disk, and
-spot-check re-execution covers a sample of the arithmetic.  Along the bottom, the residues of this
-pass are combined with those of the other passes, and the reconstruction is read as an
-error-correcting code rather than only as a number: two moduli beyond what the
-size of the answer needs turn a wrong residue from something noticed into
-something located.  The sampling rate is that of all three campaigns of
-Table~\ref{tab:exposure}.  The count of moduli is that of the $\sawcount{26}$
-and $\sawcount{27}$ campaigns, and the \seq{A003763}(14) campaign used sixteen.
-The fault classes beside the arrows are the
-claims of Table~\ref{tab:mechanisms}, and Table~\ref{tab:tamper} is the
-measurement that each one fires.}
+pass, which reads one array file and writes the other.  The phase folds a
+digest of each bucket it writes into the manifest, an append-only file whose
+every line carries the hash of the line before.  Along the bottom, the value is reconstructed from the
+residues of all passes, and two redundant moduli let the reconstruction name a
+wrong residue, not only notice it.  The sampling rate is that of all
+three campaigns of Table~\ref{tab:exposure}, and the count of moduli that of
+the $\sawcount{26}$ and $\sawcount{27}$ campaigns (the \seq{A003763}(14)
+campaign used sixteen).}
 \label{fig:integrity}
 \end{figure}
 
 \subsection{Four mechanisms}
 
 Figure~\ref{fig:integrity} shows how the four mechanisms fit around one phase
-of a pass.  Table~\ref{tab:mechanisms} states what each mechanism catches and
-what it cannot.  The rest of this subsection is the detail the table cannot
-carry.
+of a pass, and Table~\ref{tab:mechanisms} states what each catches and what it
+cannot.
 
 \begin{table}[t]
-\caption{The four mechanisms and the boundary of each.  The manifest binds
-what was written and says nothing about whether it was computed correctly.
-Read-back digests cover the bytes on disk between writing and reading,
-spot-check re-execution covers a sample of the arithmetic, and the redundant
-moduli cover the final residues.}
+\caption{The four mechanisms of the integrity layer and the boundary of
+each.}
 \label{tab:mechanisms}
 \small
 \setlength{\tabcolsep}{4pt}
@@ -200,7 +175,7 @@ Mechanism & Catches & Does not catch \\
 \midrule
 Manifest of a pass & a manifest that disagrees with itself, or is damaged,
   truncated or reordered & anything about the arithmetic \\
-Digests re-derived on read-back & a byte changing on disk between the
+Read-back digests & a byte changing on disk between the
   phase that wrote it and the phase that reads it & a fault inside memory or
   the processor \\
 Spot-check re-execution & a transient compute fault, within the sampled
@@ -214,155 +189,146 @@ Redundant moduli & one wrong residue among $\lanes$, located and corrected,
 \end{table}
 
 \paragraph{The manifest.}
-Every run of a pass appends to the pass's manifest, a plain-text file that is
-flushed to disk as it grows.  Each line ends with a value chaining a cryptographic hash over the
-previous line's value and this line's text, so a later edit to any line is
-visible.  The entries record the pass's parameters, one entry per phase
-carrying that phase's digests folded into a \emph{running hash}, every resume
-and the point it rewound to, and the residues the pass produced.  The running
-hash after the last phase is the pass's \emph{final hash}.
+Every run of a pass appends to the pass's manifest, a plain-text file flushed
+to disk as it grows.  Each manifest line ends with a \emph{chaining value}, a
+cryptographic hash of the previous line's chaining value and this line's text,
+so a later edit to any line is visible.  The lines record the pass's
+parameters, every resume and the point it rewound to, the residues the pass
+produced, and one line per phase carrying that phase's digests folded into a
+\emph{running hash}.  The running hash after the last phase is the pass's
+\emph{final hash}.
 
-\paragraph{Digests re-derived on read-back.}
-Each phase re-derives the digest of the array it reads, bucket by bucket, in
-the same canonical order the writing side used, and compares it against what
-the writing phase committed to.  The comparison happens at the end of the
-phase, before anything has been committed.  In the first phase that is the
-earliest moment at which a bucket has been read in full, because every unit
-reads one span from each bucket.  A resume therefore reads the same damaged
-input and stops again.  This mechanism is free in wall clock
-(Table~\ref{tab:cost}), because the bytes are already passing through memory on
-their way into the unit buffer and the digest machinery is the writing side's,
-reused.  A separate verification read would read every array file a second
-time.
+\paragraph{Read-back digests.}
+Each phase re-derives the digest of the array it reads, bucket by bucket in
+the writing side's order, and compares it with what the writing phase
+committed to.  It compares at the end of the phase, before the phase commits
+anything, so a resume reads the same damaged input and stops again.  The mechanism costs
+no wall clock (Table~\ref{tab:cost}): the bytes already flow through memory
+into the unit buffer.  A separate
+verification read would read every array file a second time.
 
 \paragraph{Spot-check re-execution.}
-With probability $1/64$ a unit is recomputed from a copy of its input made
+With probability $1/64$ a unit is recomputed from a copy of its input taken
 before the first execution, and the two results are compared entry by entry.
-Four properties matter.  The copy is made first, so a disagreement is a compute
-fault rather than an artifact of scheduling.  The sample is drawn from a
-recorded seed, so a reader of the manifest can say which units were checked, and
-a resume re-checks exactly the units the interrupted run would have.  The count
-is therefore recomputable rather than merely reported, and the verifier
-(Section~\ref{sec:verifier}) redraws it for every phase entry, including entries a resume superseded.  A pass cannot
-inflate its own coverage.  Finally the sampling is invisible in the result:
-passes at rates $0$, $1/8$ and $1$ produce one final hash, one residue, one byte count
+The copy is taken first, so a disagreement is a compute fault and cannot come
+from the input changing between the two executions.  The sample is drawn from a seed, the number that fixes the
+random choice, recorded in the manifest.  A reader can therefore say which
+units were re-executed, a resume re-executes exactly the units the interrupted
+run would have, and the verifier (Section~\ref{sec:verifier}) redraws the
+count for every phase line, including lines a resume superseded, so a pass
+cannot inflate its own coverage.  Sampling does not change the result: passes
+at rates $0$, $1/8$ and $1$ produce one final hash, one residue, one byte count
 and one transition count.
 
-The unit is the resolution of this mechanism.  The expected fraction of
-computation repeated equals the sampling rate whatever the memory budget.  What
-the budget changes is whether the sample is non-empty.
-With a budget large enough to hold the whole array a pass is one unit per
-phase, and a rate of $1/64$ then samples nothing.  A sampling rate therefore
-says nothing without its unit count.  The verifier fails a pass whose positive
-rate sampled nothing, rather than let it pass as covered.
+Spot-check re-execution samples whole units.  The expected fraction of
+computation repeated equals the sampling rate at any memory budget, but the
+budget decides whether the sample is non-empty.  With a budget that holds the
+whole array, each phase is a single unit, and a rate of $1/64$ samples
+nothing.  A sampling rate therefore means nothing without its unit count, and
+the verifier fails a pass whose positive rate sampled nothing.
 
 \paragraph{Redundant moduli.}
-The computation is done modulo $\lanes$ primes and the answer is reconstructed
+The computation is done modulo $\lanes$ primes, and the value is reconstructed
 from the residues by the Chinese remainder theorem, which recovers an integer
-from its remainders as long as the integer is smaller than the product of the
-moduli.  Working this way is universal in the work we surveyed, where it is used
-mainly to fit large numbers into machine
-words~\citep{clisby2012transfer,iwashita2013grid}.  Conway notes in passing that
-it also offers some redundancy, because a fault in one modulus will usually
-produce a large inconsistency~\citep[Sec.~6.1]{conway2017design}.  Our part is
-to make that systematic: two moduli beyond what precision needs are fixed in
-advance from an independently obtained size, the result is read as an
-error-correcting code under a stated hypothesis, and the reconstruction tool
-reports the verdict.
-Redundant residue number systems have been studied as error-correcting codes
-since the 1960s~\citep{watson1966selfchecked,mandelbaum1972residue,barsi1973rrns},
-and the decoding below is standard~\citep{krishna1992rrns}.  Let $\rnsrange$ be the product of the
-$\lanes - 2$ smallest moduli.  Reconstruct from all $\lanes$ residues.  If the
-result is below $\rnsrange$ the set is consistent.  Otherwise reconstruct from
-each subset of $\lanes - 1$ residues: exactly one omission lands below
-$\rnsrange$, the residue it leaves out is the faulty one, and the reconstruction is
-the answer.
+from its remainders whenever the integer is below the product of the moduli.
+All the work we surveyed computes this way, mainly to fit large numbers into
+machine words~\citep{clisby2012transfer,iwashita2013grid}.  Conway notes in
+passing that it also gives some redundancy, because a fault in one modulus
+usually produces a large inconsistency~\citep[Sec.~6.1]{conway2017design}.
+Redundant residue number systems, which use more moduli than the value needs so
+that errors can be detected, have been studied as error-correcting codes since
+the 1960s~\citep{watson1966selfchecked,mandelbaum1972residue,barsi1973rrns}.
 
-\begin{theorem}[location of a single faulty residue]
+Our part is to make that redundancy systematic.  Two redundant moduli are fixed
+in advance by the provisioning rule below, the result
+is read as an error-correcting code under a stated hypothesis, and the
+reconstruction tool reports the verdict.  The decoding is
+standard~\citep{krishna1992rrns}.  Let $\rnsrange$, the \emph{provisioned
+range}, be the product of the $\lanes - 2$ smallest moduli.  If the
+reconstruction from all $\lanes$ residues is below $\rnsrange$, the set is
+consistent.  Otherwise reconstruct from each subset of $\lanes - 1$ residues:
+exactly one omission lands below $\rnsrange$, the residue it leaves out is the
+wrong one, and that reconstruction is the value.
+
+\begin{theorem}[location of a single wrong residue]
 \label{thm:rns}
 Suppose the true value $\truevalue$ satisfies $\truevalue < \rnsrange$, and at
 most one of the $\lanes$ residues is wrong.  Then reconstructing from all
 $\lanes$ residues lands below $\rnsrange$ if and only if no residue is wrong.
 If one is wrong, then exactly one omission lands below $\rnsrange$, the omitted
-index is the faulty one, and that reconstruction equals $\truevalue$.
+index is the wrong one, and that reconstruction equals $\truevalue$.
 \end{theorem}
 
 The argument is exact, not probabilistic.  A reconstruction from a set of
 residues is the unique integer from zero up to the product of those moduli that
 has those residues.  If no residue is wrong, the reconstruction from all of them
-is $\truevalue$, which is below $\rnsrange$.  Suppose one residue is wrong.  The
-reconstruction from all $\lanes$ residues agrees with $\truevalue$ on the
-$\lanes - 1$ correct moduli but is not $\truevalue$, so it equals
-$\truevalue + tP$, where $P$ is the product of those moduli and $t$ is a
-non-zero integer.  Omitting the faulty index leaves only correct residues, and
-their reconstruction is $\truevalue$, because $\truevalue$ is below $\rnsrange$
-and so below the product of their moduli.  Omitting any other index leaves the
-faulty residue in play, and that reconstruction is again $\truevalue + tP$,
-now with $P$ the product of the $\lanes - 2$ correct moduli that remain.  In
-both cases $P \geq \rnsrange$, because $\rnsrange$ is the product of the
-$\lanes - 2$ \emph{smallest} moduli.  So $t \geq 1$ puts the reconstruction at
-or above $\rnsrange$, and $t \leq -1$ puts it below zero, which a
-reconstruction cannot be.
+is $\truevalue$, which is below $\rnsrange$.
 
-The same counting covers two wrong residues only in part.  The reconstruction
-from all $\lanes$ residues still agrees with $\truevalue$ on $\lanes - 2$ correct
-moduli, so it lands at or above $\rnsrange$ and the set is reported as
-inconsistent.  An omission now leaves at least one wrong residue in play, so
-the set is usually reported as unattributable, but an omission of a correct
-residue can land below $\rnsrange$ and name the wrong one.  Three or more wrong
-residues may be missed or mislocated.  Both residues of one pass are computed
-together, so a fault inside one pass can corrupt both of them, for example by
-sending a count to the wrong state.  Such a fault is detected but not located.
+Suppose one residue is wrong.  The reconstruction from all $\lanes$ residues
+agrees with $\truevalue$ on the $\lanes - 1$ correct moduli but is not
+$\truevalue$, so it equals $\truevalue + tP$, where $P$ is the product of those
+moduli and $t$ is a non-zero integer.  Omitting the wrong index leaves only
+correct residues, whose reconstruction is $\truevalue$, because $\truevalue$ is
+below $\rnsrange$ and so below the product of their moduli.  Omitting any other
+index leaves the wrong residue in play, and that reconstruction is again
+$\truevalue + tP$, now with $P$ the product of the $\lanes - 2$ correct moduli
+that remain.  In the reconstruction from all $\lanes$ residues and in each
+omission of a correct index, $P \geq \rnsrange$, because $\rnsrange$ is the
+product of the $\lanes - 2$ \emph{smallest} moduli.  So $t \geq 1$ puts the
+reconstruction at or above $\rnsrange$, and $t \leq -1$ puts it below zero,
+which a reconstruction cannot be.
+
+For two wrong residues the same counting works only in part.  The
+reconstruction from all $\lanes$ residues still agrees with $\truevalue$ on
+$\lanes - 2$ correct moduli, so it lands at or above $\rnsrange$ and the set is
+reported as inconsistent.  Every omission leaves a wrong residue in play, so
+the set is usually reported as unattributable, but omitting a correct residue
+can land below $\rnsrange$ and name the wrong one.  Three or more wrong residues
+may be missed or mislocated.  Both residues of one pass are computed together,
+so a fault inside one pass, such as a count sent to the wrong state, can
+corrupt both of them.  Such a fault is detected but not located.
 
 \paragraph{What the residues cannot establish.}
-Two situations produce identical residues.  In the first, the value is below
-$\rnsrange$ and one modulus carries a wrong residue.  In the second, nothing is
-wrong and the value is larger than the set of moduli was provisioned for.  No
-arithmetic on the residues separates them.  A located fault therefore reads
-literally as: \emph{if} the value is below $\rnsrange$, the faulty residue is
-the one named.  A fault-free campaign that fixed too few moduli may be reported
-as a located fault.
+The same residues arise when the value is below $\rnsrange$ and one modulus
+carries a wrong residue, and when nothing is wrong but the value is larger than
+the set of moduli was provisioned for.  No arithmetic on the residues separates
+the two.  A located fault therefore means only: \emph{if} the value is below
+$\rnsrange$, the wrong residue is the one named.  A fault-free campaign that
+fixed too few moduli may be reported as a located fault.
 
-We therefore fix the number of moduli in advance by a rule, which we call the
-provisioning rule.  The rule derives the number from a size obtained
-independently, before the campaign starts.  When we reproduce a term, that size is the published
-term.  For a new term it is an
-estimate.  For \seq{A003763}(14) it came from the ratio of consecutive
-published terms, which put the new term at 387 to 391 bits against the 434 bits
-of range that sixteen moduli give.  For a new term of \seq{A007764} it would
-come from the fitted growth law.  The bound itself is that $\lanes - 2$ must exceed $\log_2\truevalue$
-divided by $\log_2$ of the smallest modulus, which for our moduli, all just
-below $2^{31}$, is slightly less than 31.  Choosing the number of moduli after
-seeing the reconstruction would be circular.  The reconstruction tool prints the
-size of $\rnsrange$ beside the size of the reconstruction on every verdict and
-warns when the margin is under one modulus.
+We therefore fix the number of moduli in advance by the \emph{provisioning
+rule}: $\lanes - 2$ must exceed $\log_2\truevalue$ divided by $\log_2$ of the
+smallest modulus, which for our moduli, all just below $2^{31}$, is slightly
+less than 31.  The rule takes the bit length of the value, obtained independently before
+the campaign starts: from the published value when we reproduce a term, from an
+estimate for a new term.  For \seq{A003763}(14) the estimate came from the ratio of
+consecutive published terms, which put the new term at 387 to 391 bits against
+the 434 bits of provisioned range that sixteen moduli give.  For a new term of
+\seq{A007764} it would come from the fitted growth law.
+
+Choosing the number of moduli after seeing the reconstruction would be
+circular.  Instead, on every verdict the reconstruction tool prints the bit lengths of $\rnsrange$ and of the
+reconstruction, and it warns when the \emph{margin}, the number of bits by
+which the reconstruction sits below $\rnsrange$, is under one modulus.
 
 \subsection{The verifier}
 \label{sec:verifier}
 
-One command, the verifier, reads the manifest of a pass and prints a one-page
-attestation.  Table~\ref{tab:checks} lists its thirteen checks.  A pass whose
-manifest names more than one version of the engine gets a fourteenth, which
-reports that change as a warning.  The verifier runs in 0.14 seconds on a pass
-of $\sawcount{20}$.
-
-On a campaign pass two of the thirteen are skipped by design, and the
-attestation reports each as skipped.  The check of the retained array file has
-nothing to read, because campaign passes do not keep their arrays.  The check
-of the redundant moduli needs the residues of every pass, so it runs once,
-over all of them, when the term is reconstructed.
+The verifier reads the manifest of a pass and prints a one-page attestation
+of the thirteen checks of Table~\ref{tab:checks}.  A pass whose manifest names
+more than one engine version gets a fourteenth check, which warns.  The
+verifier runs in 0.14 seconds on a pass of $\sawcount{20}$.  On a campaign pass
+it reports checks 11 and 12 as skipped by design.  Check 12 instead runs once,
+over the residues of all passes, when the term is reconstructed.
 
 \begin{table}[t]
-\caption{The thirteen checks of the verifier, in the order the attestation
-prints them.  A check that fails makes the verdict ``FAILED''.  With no
-failure and no warning, the verdict says that the record ``is internally
-consistent and matches the artifacts on disk''.  Check~6 can warn instead of
-failing: a pass run with sampling switched off passes it with a warning, and a
-positive sampling rate that drew no unit fails it.  The fourteenth check, which
-a pass gets only when its manifest names more than one engine version, also
-warns.  Either warning gives the same verdict, ``consistent, BUT NOT FULLY
-COVERED''.  ``Skipped'' marks the two checks that have nothing to check on a
-single campaign pass.}
+\caption{The thirteen checks of the verifier.  A failed check makes the verdict ``FAILED''.  With no failure and
+no warning, the verdict says that the pass's record is internally consistent
+and matches the artifacts on disk.  Check~6 warns for a pass run with sampling
+switched off and fails for a positive sampling rate that drew no unit.  The
+fourteenth check, for a manifest naming more than one engine version, also
+warns.  Either warning gives the verdict ``consistent, BUT NOT FULLY
+COVERED'', the not-fully-covered verdict.}
 %% Verdict strings: Report::verdict in engine-rs/src/m3check.rs.  The version
 %% warning's verdict: artifacts/a26/p0/pass0.attestation.
 \label{tab:checks}
@@ -372,24 +338,24 @@ single campaign pass.}
 \toprule
 & Check & What it compares \\
 \midrule
-1 & manifest chain & every entry's chaining value against the hash of the
-  previous value and the entry's text \\
-2 & running hash & each phase entry's running hash against the hash of the
-  previous one and that phase's digest, and each resume against the state it
+1 & manifest chain & each line's chaining value against the hash of the
+  previous one and the line's text \\
+2 & running hash & each phase line's running hash against the hash of the
+  previous one and that phase's digest, and each resume against the point it
   rewound to \\
-3 & pass finished & the phase entries present against the number of phases
-  the grid size implies, and the presence of the final entry \\
+3 & pass finished & the phase lines against the number of phases the grid
+  size implies, and the final line's presence \\
 4 & no fault injected & the manifest's declaration that the pass injected no
   fault \\
-5 & read-back on & the manifest's declaration that every phase re-derived the
+5 & read-back digests on & the manifest's declaration that every phase re-derived the
   digest of the array it read \\
 6 & sample non-empty & the number of units re-executed, which must be positive
   when the sampling rate is \\
-7 & sample redrawn & each phase entry's count of re-executed units against the
+7 & sample redrawn & each phase line's count of re-executed units against the
   count the recorded seed draws for that phase \\
 8 & array geometry & the number of entries in each of the two array files
   against the number recomputed from the grid size and the split column \\
-9 & bytes in total & the byte counter against the closed form of
+9 & bytes in total & the byte counter against the write formula,
   equation~\eqref{eq:iobudget} \\
 10 & bytes per phase & each phase's bytes written against the size of the
   set of states it writes \\
@@ -397,45 +363,38 @@ single campaign pass.}
   digest (skipped: campaign passes keep no array) \\
 12 & redundant moduli & the residues of every pass of the term, read as one
   redundant set (skipped on a single pass) \\
-13 & residue binding & the residue file, in which the pass writes its final
-  residues, against the residues the final entry commits to \\
+13 & residue binding & the residue file against the residues the final line
+  commits to \\
 \bottomrule
 \end{tabular}
 \end{table}
 
-Four of those checks exist because a manifest can flatter the pass it
-describes.  A pass can be run with its own instruments off, so checks 4 and 5
-read the manifest's declarations instead of assuming them.  A pass can report
-re-executions it did not perform, so check 7 redraws the counts from the seed.
-The residue file lies outside every chain, so check 13 binds it to the manifest
-explicitly.
+Checks 4, 5, 7 and 13 exist because a manifest can overstate what its pass
+did.  Checks 4 and 5 read the manifest's declarations instead of assuming them,
+check 7 redraws the re-execution counts from the seed, and check 13 ties the
+residue file, which no chain covers, to the manifest.
 
 \subsection{What the integrity layer costs}
 \label{sec:integrity-cost}
 
-Table~\ref{tab:cost} is six passes of $\sawcount{20}$ on the desktop that
-differ in which mechanisms were switched on and in the memory budget.
-Re-derived digests are free.  Sampling at the default rate costs 2.0\% of wall
-clock.  In each case the cost of re-execution is the sampled fraction of the
-time the pass spends computing rather than moving bytes.  Every configuration
-produced the same final hash and the same residue, so the instrument does not move
-the measurement.
-
-That is a controlled measurement on one machine at one size.  The campaign
-figures are separate and smaller.  At the same sampling rate, each pass of the
-three campaigns spent 1.2 to 1.5\% of its wall clock re-executing sampled
-units: 1.2 to 1.4\% for $\sawcount{26}$, 1.5\% for $\sawcount{27}$ and 1.2
-to 1.3\% for \seq{A003763}(14) (Table~\ref{tab:exposure}).
+Table~\ref{tab:cost} compares six passes of $\sawcount{20}$ on the desktop
+that differ in which mechanisms were on and in the memory budget.  Read-back
+digests cost no wall clock.  Sampling costs the sampled fraction of the time
+the pass spends computing rather than moving bytes, 2.0\% of wall clock at the
+default rate.  Every configuration produced the same final hash and the same
+residue.  These are controlled measurements on one machine at one grid size.
+In the campaigns, at the same rate, each pass spent less, 1.2 to 1.5\% of its
+wall clock, re-executing sampled units (Table~\ref{tab:exposure}).
 
 \begin{table}[t]
-\caption{Cost of the integrity layer.  Six passes of $\sawcount{20}$ on the
-desktop.  The first four are identical except for which mechanisms were on, at
-a memory budget that divides the pass into 320 units.  The bottom two show what
-happens at a budget large enough that a phase is a single unit.  The expected
-fraction of computation repeated is unchanged, but at the default rate the
-sample is empty, and the verifier fails such a pass.  A pass run with
-sampling switched off, at rate $0$, instead gets the verdict ``consistent,
-BUT NOT FULLY COVERED'' (Table~\ref{tab:checks}).}
+\caption{Cost of the integrity layer: six passes of $\sawcount{20}$ on the
+desktop.  The first four differ only in which mechanisms were on, at a memory
+budget that divides the pass into 320 units.  The bottom two use a budget at
+which a phase is a single unit, so at the default rate the sample is empty and
+the verifier fails the pass.  A pass at rate $0$ gets the not-fully-covered verdict
+instead (Table~\ref{tab:checks}).  ``Read-back'' is read-back digests,
+``sampling'' is spot-check re-execution, and ``Budget'' is the memory
+budget.}
 \label{tab:cost}
 \small
 \begin{tabular}{@{}llrrr@{}}
@@ -454,24 +413,20 @@ read-back, sampling $1/8$ & 4\,GiB & 76.0\,s & 4 of 40 & 7.2\,s (9.4\%) \\
 
 \subsection{What fires when}
 
-Table~\ref{tab:tamper} lists an injected fault per row and the mechanism that
-caught it.  Every row is also a regression test.  Rows (a), (b) and (e) stop
-the pass before the offending phase is committed, so they leave the manifest
-short rather than wrong, and the verifier then fails four or five of its
-thirteen (or fourteen, when the engine version changed) checks on what
-survives.
-
-Row (f) needed no tampering at all.  A pass
-stopped and resumed with a different sampling seed keeps an intact chain,
-finishes, and is still caught, because the sample counts are redrawn rather
-than believed.  Such a resume is a plausible operator mistake.  Row (h) is a
-disclosure: a pass run with sampling off gets the verdict ``consistent, BUT
-NOT FULLY COVERED'', and the verifier exits successfully.
+Table~\ref{tab:tamper} lists injected faults and the mechanism that caught
+each, and every row is also a test in the suite.  Rows (a), (b) and (e) stop the
+pass before the offending phase is committed, so the manifest ends early with
+no wrong line, and the verifier fails four or five of its checks on what
+survives.  Row (f), a pass resumed with a different sampling seed, keeps an
+intact chain and finishes, yet is caught because the verifier redraws the
+sample counts.  Row (h) is a
+disclosure: a pass run with sampling off gets the
+not-fully-covered verdict, and the verifier exits successfully.
 
 \begin{table}[t]
 \caption{What fires when.  Each row is one injected fault and the mechanism
-that caught it.  Rows (f) and (h) involve no corruption of any kind: they are a
-mistaken resume and a pass run with one mechanism switched off.}
+that caught it.  Rows (f) and (h) corrupt nothing: they are a mistaken resume
+and a pass run with one mechanism off.}
 \label{tab:tamper}
 \small
 \setlength{\tabcolsep}{4pt}
@@ -485,71 +440,60 @@ mistaken resume and a pass run with one mechanism switched off.}
   digest \\
 (c) & one residue of twelve, altered & the reconstruction, which named the
   modulus and the correct residue, and the corrected value matched the
-  published term \\
-(d) & one character of an entry of the manifest, its chaining value left alone &
+  published value \\
+(d) & one character of a manifest line, its chaining value left alone &
   the chain, which broke at that line \\
 (e) & one entry of the second execution of a sampled unit & the comparison,
   which named the phase, row, unit and first differing entry \\
 (f) & \emph{nothing}: a resume given a different sampling seed & the redrawn
-  sample, which disagreed with eleven phase entries \\
+  sample, which disagreed with eleven phase lines \\
 (g) & one digit of the residue file, which no chain covers & the check binding
   the residue file to the manifest \\
-(h) & \emph{nothing}: a pass run with sampling switched off & the verdict,
-  ``consistent, BUT NOT FULLY COVERED'' \\
+(h) & \emph{nothing}: a pass run with sampling switched off & the
+  not-fully-covered verdict \\
 \bottomrule
 \end{tabular}
 \end{table}
 
 \subsection{Faults observed during the campaigns}
 \label{sec:faults-observed}
-%% A zero, reported with the exposure that produced it, which is what makes it
-%% a measurement rather than a silence.  Keep both halves: the numbers, and
-%% the two readings the zero admits.  A fault detected by a later campaign
-%% belongs here with the mechanism that caught it, the machine and the point in
-%% the pass.
-No check failed in the ten passes that reconstruct $\sawcount{26}$, in the ten
-that reconstruct $\sawcount{27}$, or in the eight that reconstruct
-\seq{A003763}(14).  Table~\ref{tab:exposure} is the
-exposure that produced that zero.  One pass of $\sawcount{26}$ drew a warning
-rather than a failure.  It was resumed onto a rebuilt engine, so its manifest
-names two versions of the code.  The verifier gives the same verdict for every
-warning (Table~\ref{tab:checks}), so that pass reads ``consistent, BUT NOT
-FULLY COVERED'', although every mechanism ran in it.  The warning is in the
-table for the same reason the zero is: a pass that hides its own
-irregularities is worth less than one that does not.  Two passes of
+%% A zero with its exposure is a measurement: keep the numbers and the two
+%% readings of the zero.  A fault a later campaign detects goes here, with its
+%% mechanism, machine and point in the pass.
+No verifier check failed in the ten passes that reconstruct $\sawcount{26}$,
+the ten for $\sawcount{27}$ or the eight for \seq{A003763}(14), and
+Table~\ref{tab:exposure} gives the exposure behind that zero.  One pass of
+$\sawcount{26}$ drew a warning.  It was resumed on a new engine version, so its
+manifest names two versions and it gets the not-fully-covered verdict
+(Table~\ref{tab:checks}), although every mechanism ran in it.  Two passes of
 $\sawcount{27}$ and one of \seq{A003763}(14) were also interrupted and
-resumed, but on the same build of the engine, so each manifest names one
-version and the verifier has nothing to warn about.
+resumed, but on the same engine version, so the verifier had nothing to warn
+about.
 
-A zero means something only with its exposure beside it, and even then it
-admits two readings.  Either no fault occurred in these passes, or one occurred
-below what the integrity layer detects.  The second reading is not a remote
-one.  Spot-check re-execution repeats one unit in 64, the read-back digests
-cover bytes on disk and not bytes in memory, and no mechanism here sees a fault
-that repeats.  The redundant moduli narrow the second reading.  Provided the
-value is below $\rnsrange$, a fault that changed one final residue would have
-been located, and one that changed two would have been detected.  An
-undetected fault therefore left every final residue unchanged, or changed
-three or more of them consistently.
+A zero is informative only together with its exposure, and even then it
+admits two readings: no fault occurred in these passes, or one occurred below
+what the integrity layer detects.  The second is plausible, since spot-check re-execution repeats one
+unit in 64, read-back digests cover bytes on disk but not in memory, and no
+mechanism here sees a fault that repeats.  The redundant moduli narrow it.
+Provided the value is below $\rnsrange$, a fault that changed one final residue
+would have been located, and one that changed two would have been detected.  An undetected
+fault therefore left every final residue unchanged, or changed three or more
+of them consistently.
 
-The rented machines are the favourable case for the fault model of this
-section, because they have error-correcting memory: by our own reading for one
-server, and by the providers' statements for the others.
-Table~\ref{tab:ecc} gives the evidence per machine.  The reading is fault data
-in its own right.  On the server that ran the $\sawcount{27}$ campaign, the
-kernel's memory-error driver counted zero corrected and zero uncorrected errors
-over 34.8 days, from the boot before the campaign's first pass to a reading
-after its last.  The server was not rebooted in between, so the count covers
-the whole campaign.  Its two drives reported zero media errors at a reading
-during pass 8 and again after pass 9.
+The rented machines have error-correcting memory, by our own reading for one
+server and by the providers' statements for the others (Table~\ref{tab:ecc}),
+which makes them the easier case for this fault model.  On the $\sawcount{27}$ server, the kernel's memory-error driver
+counted zero corrected and zero uncorrected errors from the boot before the
+first pass to a reading after the last, with no reboot in between.  Its two
+drives reported zero media errors at a reading during pass 8 and again after
+pass 9.
 
 \begin{table}[t]
-\caption{Evidence that the campaign machines have error-correcting memory.  Only
-the first row is a reading of ours.  SECDED is the mode that corrects one wrong
-bit per word and detects two.  ``Multi-bit ECC'' is the type string the
-server's firmware reports.  A virtual machine cannot read the host's correction
-counters, and the server of the second row was returned before we read its
-counters.}
+\caption{Evidence that the campaign machines have error-correcting memory.
+Only the first row is our own reading.  SECDED corrects one wrong bit per word
+and detects two.  ``Multi-bit ECC'' is the type string the server's firmware
+reports.  A virtual machine cannot read the host's correction counters, and
+the server of the second row was returned before we read its counters.}
 \label{tab:ecc}
 \footnotesize
 \setlength{\tabcolsep}{4pt}
@@ -562,7 +506,8 @@ the $\sawcount{27}$ server & firmware: ``Multi-bit ECC''; the kernel's
   and zero uncorrected errors in 3\,004\,584\,s (34.8 days), from the boot
   before the first pass to after the last, with no reboot between
   & our readings, 17 and 23 October 2026 \\
-the \seq{A003763}(14) server & the order confirmation lists ECC memory, and so
+the \seq{A003763}(14) server & the order confirmation lists error-correcting
+  memory, and so
   does the provider's page for the model this auction configuration comes
   from~\citep{hetzner:ax101} & the provider \\
 the $\sawcount{26}$ cloud machines & a general statement, given as an example
@@ -572,23 +517,20 @@ the $\sawcount{26}$ cloud machines & a general statement, given as an example
 \end{tabular}
 \end{table}
 
-The class of fault this section is most concerned with is the one our exposure
-covers least.  The desktop's memory has no error correction, and no campaign on
-it has yet written or run for anything close to the totals in the table.
+Our exposure says least about memory faults, the class the desktop is most
+open to.  Its memory has no error correction, and no campaign on it has yet
+written or run for anything close to the totals of Table~\ref{tab:exposure}.
 
 \begin{table}[t]
-\caption{The exposure that produced a zero.  Each column is the total over
-the passes of one campaign: the ten passes that reconstruct $\sawcount{26}$,
-on nine cloud machines, the ten that reconstruct $\sawcount{27}$, on the
-$\sawcount{27}$ server, and the eight that reconstruct \seq{A003763}(14), on
-the \seq{A003763}(14) server.  The counts of checks are taken from the verifier's reports.  The one
-figure that is per pass rather than a total says so.  For the interrupted
-passes of $\sawcount{27}$ and \seq{A003763}(14), only the run that finished
-each reports that figure.  The one warning is the $\sawcount{26}$ pass resumed
-onto a rebuilt engine.  For the $\sawcount{27}$ column, error-correcting
-memory rests on a reading of ours.  For the other two it rests on the
-providers' documentation (Table~\ref{tab:ecc}).  This exposure says least
-about the fault class the desktop is most open to.}
+\caption{The exposure behind the zero, totalled over the passes of each
+campaign: ten for $\sawcount{26}$ on nine cloud machines, ten for
+$\sawcount{27}$ on the $\sawcount{27}$ server, and eight for
+\seq{A003763}(14) on the \seq{A003763}(14) server.  One row is per pass and says so.  For the
+interrupted passes of $\sawcount{27}$ and \seq{A003763}(14), only the run that
+finished each reports that row.  The one warning is the $\sawcount{26}$ pass
+resumed on a new engine version.  Table~\ref{tab:ecc} gives the evidence for
+error-correcting memory.  Counts of checks come from the verifier's
+reports.}
 \label{tab:exposure}
 \footnotesize
 \setlength{\tabcolsep}{4pt}
@@ -601,12 +543,12 @@ Machines & 9 & 1 & 1 \\
 Physical cores per machine & 8 & 16 & 16 \\
 Machine hours & ${\geq}\,$469.7 & 833.9 & 689.7 \\
 Written & 231.5\,TB & 685.5\,TB & 876.4\,TB \\
-Written to & network SSD & local NVMe & local NVMe \\
+Written to & SSD-backed volume & local NVMe drives & local NVMe drives \\
 Units re-executed & 4\,060 of 266\,240 & 17\,230 of 1\,105\,920 & 56\,152 of 3\,670\,016 \\
 Wall clock spent re-executing them, per pass & 1.2 to 1.4\% & 1.5\% & 1.2 to 1.3\% \\
 Phases whose input was checked against its digest & 520 of 520 & 540 of 540 & 448 of 448 \\
-Checks that failed & 0 & 0 & 0 \\
-Checks that warned & 1 & 0 & 0 \\
+Verifier checks that failed & 0 & 0 & 0 \\
+Verifier checks that warned & 1 & 0 & 0 \\
 \bottomrule
 \end{tabular}
 \end{table}

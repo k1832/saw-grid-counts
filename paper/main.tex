@@ -10,165 +10,118 @@
 %%                       references or citations, and missing characters)
 %%
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
-%% TERMINOLOGY CONTRACT --- every section must use these words, and only
-%% these words, for these things.  Reviewers of the author's previous paper
-%% named inconsistent terminology and coined names as a decisive weakness, so
-%% this block is a hard constraint, not a preference.  The rendered version is
-%% Table 3 (Section 2).  Add a word here before using it anywhere.
+%% TERMINOLOGY CONTRACT (hard constraint: reviewers of the author's previous
+%% paper named inconsistent terms as a decisive weakness).  Definitions live
+%% in Table 3 (sections/notation.tex) and in the section that uses a word;
+%% this block holds the rules a table cannot.  Add a word to Table 3 or to
+%% its home section before using it elsewhere.  Updated 2026-12-02.
 %%
-%%   frontier            the boundary between the visited and the unvisited
-%%                       part of the grid, w vertices wide.
-%%   frontier state      one summary of the frontier, including the blocked
-%%                       position, if any.  NEVER "mate state", "signature",
-%%                       "profile", "boundary trace", "boundary state" or bare
-%%                       "configuration".
-%%   slot                one position of a frontier state.  A position of the
-%%                       count array is an "entry", never a slot.
-%%   loose end           a frontier vertex at degree one, an end of a partial
-%%                       path.
-%%   free                said of a slot that is not a loose end.
-%%   terminal vertex     a corner at which a path must end: two for a path,
-%%                       none for a cycle.
-%%   start height        the height at which the +-1 step sequence of a state's
-%%                       loose ends begins: one for paths, zero for cycles.
-%%   join                the pairing of the two loose ends of one partial path.
-%%                       Putting two states, drawings or vectors together is
-%%                       "combine"; the step that does it is the "joining
-%%                       step", and its test the "joining condition".
-%%   blocked position    the one slot, if any, inside a partial path that can
-%%                       take no edge to its right (the * of Figure 1).
-%%   layer               one edge decision applied to the whole state set.
-%%   transition          one edge decision applied to one frontier state.
-%%   row                 one grid row of the sweep, a fixed list of layers.
-%%   sweep               one traversal of the grid, row by row.
-%%   count array         the flat array of weights, one per frontier state.
-%%                       The "boundary vector" is the count array at the cut
-%%                       of the half-grid alternative (the only name for it).
-%%   live states         the reachable states, those with a non-zero count.
-%%   pass                one sweep carrying one or two residues.  NEVER use
-%%                       "run" and "pass" interchangeably: a run is an
-%%                       operating-system process, and several runs can
-%%                       execute one pass if it is resumed.  One read of the
-%%                       whole array is a "traversal", and the other steps
-%%                       are "steps" (reshuffling step, joining step).
-%%   campaign            the set of passes that together compute one term.
-%%   phase               one half of a row under the disk schedule: the
-%%                       "first phase" and the "second phase", never span or
-%%                       bucket phases.
-%%   split column        the column that divides each grid row into its two
-%%                       phases.  Name a split by its number, never "coarse"
-%%                       or "fine".
-%%   bucket              short for prefix bucket.  The suffix-side groups of
-%%                       the first phase are "key pairs".
-%%   prefix key          the grouping bits of the slots left of the split
-%%                       column.  NEVER "left-hand key".
-%%   suffix key          the grouping bits of the slots from the split column
-%%                       on.  NEVER "right-hand key".
-%%   prefix bucket       all states sharing one prefix key.
-%%   unit                the block of the count array held in memory and
-%%                       computed as one item of work.
-%%   window              the range of suffix keys a unit of the first phase
-%%                       covers (see the wording rule below).
-%%   span                one contiguous positioned read or write inside a
-%%                       unit: one bucket's share of it.
-%%   occupancy pattern   which slots of a state are not free.
-%%   segment             the contiguous stretch of an array file holding the
-%%                       states of one occupancy pattern (with or without the
-%%                       blocked position).  NEVER "block" in this sense.
-%%   sizing mode         the engine mode that computes, before a pass, the unit,
-%%                       memory budget and resident memory a split column and
-%%                       budget give.  NEVER the binary's flag name in prose.
-%%   spot-check re-execution  recomputing a sampled unit and comparing.  The
-%%                       only name for this mechanism (not "audit"); table
-%%                       headers say "Units re-executed".
-%%   manifest            the append-only, hash-chained file a pass writes; one
-%%                       line of it is an "entry".  NEVER "record": a record
-%%                       is an enumeration record and nothing else.
-%%   running hash        the hash a pass folds each phase's digests into;
-%%                       its value after the last phase is the "final hash".
-%%                       NEVER "run hash".
-%%   attestation         the verifier's report on a finished pass.
-%%   integrity layer     the four mechanisms of Section 5, together.  Always
-%%                       written in full, never "the layer".
+%% ONE NAME PER THING
+%%   grid size     "n vertices per side"; N = n - 1 cells only in the fitted
+%%                 growth law, the notation rows that define it, and a note
+%%                 where a table points to logs that count cells.
+%%   state         frontier state.  NEVER "mate state", "signature",
+%%                 "profile", "boundary trace", "boundary state", "summary",
+%%                 bare "configuration".  The richer states of a program are
+%%                 "sweep states" (Appendix A).
+%%   slot          a position of a state; an array position is an "entry".
+%%   holds a loose end   NEVER "occupied" or "not free".
+%%   corner-linked end   after its definition, never the long description.
+%%   join          pairing of loose ends; an edge "connects" two vertices.
+%%                 Vectors and drawings are "combined"; a value is
+%%                 "reconstructed" from residues.
+%%   layer         next to "integrity layer", write "layer of the sweep".
+%%   sweep         processing the grid row by row; one read of the whole
+%%                 array is a "traversal".
+%%   count array   counts, never "weights"; "array file" on disk.  The
+%%                 "boundary vector" is the count array at the half-grid cut.
+%%   formulas      "state-count formula" (eq:statespace), "write formula"
+%%                 (eq:iobudget); NEVER "closed form" or "Motzkin bound".
+%%   value         the integer a campaign computes (V); "answer" only for a
+%%                 faulty processor.  Its magnitude is a "bit length" or a
+%%                 "bound on the value", never its "size".
+%%   pass / run    a pass is one sweep with one or two residues; a run is an
+%%                 operating-system process; anything else is an "execution"
+%%                 or a "measurement".  As a verb, "succeeds"/"flows
+%%                 through", never "passes".
+%%   in memory / on disk   "out-of-core" only in the title, the abstract and
+%%                 its gloss in Section 4.
+%%   phase         "first phase", "second phase"; a position in a pass is
+%%                 "phase 0 of the pass".  The layer whose edge connects the
+%%                 split column to the column left of it: NEVER "straddling",
+%%                 never "active columns".  Name a split by its number.
+%%   keys          "prefix key", "suffix key", "key pair", "bucket" (=
+%%                 prefix bucket).  NEVER "left-hand"/"right-hand key".
+%%   unit, window, span, segment   never "block"; "window" only for suffix
+%%                 keys, the kernel setting is the "read-ahead size".
+%%   memory budget NEVER "budget flag"; a pass's peak RAM is its "peak
+%%                 resident memory".  No flag names in prose.
+%%   engine version a compiled revision of the engine; "build" only as a
+%%                 verb.  A git commit is a "repository revision", so
+%%                 "commit" keeps only the manifest's sense.
+%%   moduli        the primes; "modulo k primes" stays as a verb phrase.
+%%                 "redundant moduli", NEVER "spare", "extra" or "lane".
+%%   manifest line one line of a manifest ("phase line", "resume line",
+%%                 "final line").  NEVER "entry", NEVER "record": a record
+%%                 is an enumeration record only.
+%%   running hash  NEVER "run hash".
+%%   spot-check re-execution   NEVER "audit" or "instrument"; table headers
+%%                 say "Units re-executed".
+%%   verifier checks  the thirteen numbered checks; "check k" when others
+%%                 are near.
+%%   integrity layer  always in full.  Reading overlap is not one of its four
+%%                 mechanisms: "both reading overlap and spot-check
+%%                 re-execution", never "both mechanisms".
+%%   joining       "joining step" (the operation), "joining lemma" (Lemma
+%%                 lem:glue), "joining condition" ((J1)-(J3) only), "the
+%%                 test of the joining condition".  Lemma lem:app-join is
+%%                 "when the union is a walk".  "legal" only for pairs;
+%%                 transitions are "allowed".  "top part"/"bottom part",
+%%                 never "half".  "alternating sequence", never
+%%                 "alternating walk": a walk is corner to corner.
+%%   confirm       only for program-to-program agreement and checker
+%%                 results; a formula and a measurement "agree to three
+%%                 digits".  A value only the engine computed "rests on the
+%%                 engine alone" (label "engine alone").
 %%
-%% PROGRAMS, one name each: "the Python prototype" (the reference sweep),
-%% "the half-grid prototype", "the engine" (the production program, in memory
-%% or on disk), "the verifier", "the reconstruction tool", "the reconstruction
-%% re-check" (the separate program that repeats the reconstruction), "the
-%% separately written Hamiltonian program" (the hash-map program; it shares only the
-%% engine's modular-arithmetic types), "the drawing check" (it imports both
-%% prototypes, so never call it independent of them), "the separately written
-%% lemma check" (tools/glue_indep_check.py: it tests the joining lemma of
-%% Appendix A from the appendix's definitions alone and shares no code with
-%% the prototypes or the engine).
-%% STORAGE: "volume" for a network device, "drive" for a local drive, "disk"
-%% for storage in general.
+%% PROGRAMS, one name each: the Python prototype, the half-grid prototype,
+%% the engine, the verifier, the reconstruction tool, the reconstruction
+%% re-check, the separately written Hamiltonian program (shares only the
+%% engine's modular-arithmetic types), the drawing check (imports both
+%% prototypes, so never "independent" of them), the separately written lemma
+%% check (tools/glue_indep_check.py; shares no code with the prototypes or
+%% the engine).
+%% MACHINES: "the desktop", "cloud machines", "the dedicated servers" (the
+%% a(27) server, the A003763(14) server), "rented machines" for both kinds.
+%% STORAGE: "volume" (network; never "device"), "drive" (local; "local
+%% solid-state drive", not "NVMe", in prose), "disk" (in general).  GiB/MiB
+%% are defined in Section 4.1.
+%% SOURCES: "the sequence database", "database entry"; "the 2013 report"
+%% (document), "Iwashita et al." (authors), never "incumbent"; "the fitted
+%% growth law".
+%% BANNED COINAGES: "mate-encoded", "g-schedule", "ping-pong files",
+%% "residue packing", "layer-family array", "scoreboard".
 %%
-%% Four more words belong to the joining condition (Lemma lem:glue) and its
-%% proof in Appendix A.  The first two are also used from the introduction on.
-%%   walk                used alone: a corner-to-corner self-avoiding walk, identified with
-%%                       its set of edges.  "path" and "cycle" keep their
-%%                       graph-theory meaning.
-%%   partial drawing     a set of decided edges the sweep can still extend:
-%%                       degree at most two, no cycle, every vertex whose edges
-%%                       are all decided at degree 0 or 2 (1 at the corner it
-%%                       starts from).  Formal version: Definition def:app-drawing.
-%%   alternating sequence  the slots the joining test visits, following joins
-%%                       alternately in the bottom and the top state.  NEVER
-%%                       "alternating walk": a walk is corner to corner.
-%%   graph of joins      the graph on the loose-end slots and the two corners
-%%                       whose edges are the joins of both states (Appendix A).
-%%
-%% BANNED COINAGES (each was a working name in our notes and must not reach
-%% the paper): "mate-encoded", "g-schedule", "paired-bucket g-schedule",
-%% "ping-pong files" (write: the two array files, used alternately),
-%% "residue packing" (write: two residues per 64-bit array entry),
-%% "layer-family array" (write: the states a layer operates on),
-%% "Motzkin bound" (write: the closed form of eq. 1), "lane" (write:
-%% modulus).  If a plain phrase does the work, use the plain phrase.
-%%
-%% WORDING RULES (these are correctness claims, not style):
-%%   - NEVER call this work "certified".  In the satisfiability community that
-%%     word means a checkable artifact plus a formally verified checker.  Ours
-%%     is fault-DETECTING.  Write "integrity layer with a stated fault model
-%%     and measured detection cost".
-%%   - NEVER write "first certified enumeration record", "we prove our result
-%%     is correct", or "no prior record has any correctness assurance".
+%% WORDING RULES (correctness claims, not style):
+%%   - NEVER call this work "certified" (in the satisfiability community that
+%%     means a checkable artifact plus a formally verified checker).  Ours is
+%%     fault-detecting: an "integrity layer with a stated fault model and a
+%%     measured detection cost".  NEVER "first certified enumeration record"
+%%     or "we prove our result is correct".
 %%   - Absolute words ("exhaustive", "exact", "verified", "proven", "all",
 %%     "every") only where literally true.
-%%   - INDEXING: a(n) is the published index, n = VERTICES per side; N = n - 1
-%%     is cells per side.  Every grid size names its unit.
-%%   - "window" means the window of suffix keys a unit covers, and nothing
-%%     else.  The kernel setting is the "read-ahead size", never a window.
-%%
-%% WRITING RULES carried over from notes/paper-writing-checklist.md:
-%%   numbers go in tables rather than prose; no artifact, log or source
-%%   filenames in prose; no footnotes; sparing semicolons and dashes; short
-%%   sentences, each paragraph's point statable in one sentence; every
-%%   specialist term glossed in one line at first use; figure captions
-%%   readable on their own.
+%%   - Numbers in tables rather than prose; no filenames in prose; no
+%%     footnotes; short sentences; captions readable on their own.
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 
 \documentclass[pdflatex,sn-basic]{sn-jnl}
 
-%% sn-jnl loads amsthm, natbib (author-year; the class also selects the
-%% bibliography style sn-basic), hyperref and geometry itself.  The packages
-%% below are the ones acmart used to load and sn-jnl does not.
-%%
-%% Reference style: sn-basic, the Basic Springer Nature style, which the
-%% template's bst header names for computer science and which cites
-%% author-year by default.  The template's Math and Physical Sciences style
-%% (sn-mathphys-ay) was tried first and garbles this bibliography: it reduces
-%% article-number pages such as 27:1--27:64 to 27--12764, drops the url of
-%% journal articles and the arXiv number of conference papers, and prints
-%% ??? for every conference paper without an address.  Two edits in refs.bib
-%% keep sn-basic from losing data: arXiv preprints are @misc with the arXiv
-%% number in howpublished (sn-basic strips the periods from a journal name),
-%% and LNCS papers name Springer as publisher (sn-basic prints the series and
-%% volume of a conference paper only when it has a publisher).
-%%
-%% T1 because the class's default OT1 roman font has no underscore, and URLs
-%% in the references are set in that font.
+%% sn-jnl loads amsthm, natbib, hyperref and geometry itself.  Reference
+%% style sn-basic (Springer's computer-science style).  sn-mathphys-ay garbled
+%% this bibliography (article-number pages, lost urls and arXiv numbers).  For
+%% sn-basic, arXiv preprints are @misc with the number in howpublished, and
+%% LNCS papers name Springer as publisher, or it drops series and volume.
+%% T1 because the default OT1 roman font has no underscore for URLs.
 \usepackage[T1]{fontenc}
 \usepackage{amsmath,amssymb}
 \usepackage{graphicx}
@@ -223,6 +176,11 @@
 %% justified line ending in one is not underfull.
 \Urlmuskip=0mu plus 1mu
 
+%% PDF metadata: the class leaves the document title empty.
+\hypersetup{pdftitle={Reproducing A007764 and Extending Two Hamiltonian
+  Sequences: An Out-of-Core Frontier Sweep with an Integrity Layer},
+  pdfauthor={Keita Morisaki}}
+
 \begin{document}
 
 %% The optional short form is the short title; sn-jnl records it but prints no
@@ -231,10 +189,9 @@
       {Reproducing \seq{A007764} and Extending Two Hamiltonian Sequences: An
        Out-of-Core Frontier Sweep with an Integrity Layer}
 
-%% Author decision 2026-12-01: independent researcher, with this email on the paper.
-%% The name (and the country, if any) is still to be filled in.
-\author*[1]{\fnm{Author} \sur{Name}}\email{kmta1236@gmail.com}
-\affil*[1]{\orgname{Independent researcher}}
+%% Author block confirmed by the author 2026-12-01/02.
+\author*[1]{\fnm{Keita} \sur{Morisaki}}\email{kmta1236@gmail.com}
+\affil*[1]{\orgname{Independent researcher}, \orgaddress{\country{Japan}}}
 
 \abstract{\input{sections/abstract}}
 

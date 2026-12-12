@@ -1,30 +1,25 @@
 %% NOTATION AND TERMINOLOGY
-%% The single place where symbols and vocabulary are defined.  No other
-%% section may define a symbol.  Rules applied: one notation table, one name
-%% per object, every specialist term glossed in one line at first use, no
-%% coined names.  The terminology contract at the top of main.tex is the
-%% enforcement copy of Table 3.  Status: real prose.
+%% Symbols and vocabulary.  main.tex's terminology contract holds the naming
+%% rules a table cannot.  The vocabulary table lists only words used in more
+%% than one section; a word one section defines and uses is defined there.
 \section{Notation and terminology}
 \label{sec:notation}
 
-The sequence database counts \emph{vertices} per side and the engine counts \emph{cells}, so the same grid
-carries two numbers that differ by one.  We write $\sawcount{\nverts}$ for the
-published term, always with $\nverts$ vertices per side, and
-$\Ncells = \nverts - 1$ for the number of cells.  The current record
-$\sawcount{27}$ is a grid of $26 \times 26$ cells.  The next term,
-$\sawcount{28}$, which we size but do not compute, is $27 \times 27$ cells.
-Every grid size in this paper names its unit.
+We write $\sawcount{\nverts}$ for the published term at $\nverts$ vertices per
+side, the index the sequence database and this paper use.  The current record
+$\sawcount{27}$ is a grid of $27 \times 27$ vertices, and the next term,
+$\sawcount{28}$, which we size but do not compute, is a grid of
+$28 \times 28$ vertices.  The engine's size parameter is the number of
+\emph{cells} per side, $\Ncells = \nverts - 1$, and $\Ncells$ appears here only in the fitted growth
+law.
 
-Table~\ref{tab:notation} lists the symbols, and Table~\ref{tab:vocabulary}
-the words that this paper uses in one fixed sense.  Two terms from the sources
-need a plain gloss first.  A \emph{Motzkin number} $\Motz{\ell}$ counts the paths of $\ell$ steps
-that go up, down, or level, start and end at height zero, and never go below
-it.  They appear here because the frontier states of
-Section~\ref{sec:background} are counted by differences of Motzkin numbers.  A
-\emph{minimal perfect hash} is a map from a known finite set onto the integers
-$0, 1, \ldots$ up to one less than the size of the set, with no collisions and
-no gaps, which is what lets the count array be a flat array with no keys stored
-beside the values.
+Table~\ref{tab:notation} lists the symbols, and Table~\ref{tab:vocabulary} the
+words used in one fixed sense.  A \emph{Motzkin number} $\Motz{\ell}$ counts the
+paths of $\ell$ steps, each up, down or level, that start and end at height
+zero and never go below it.  Differences of Motzkin numbers count the frontier
+states (Section~\ref{sec:background}).  A \emph{minimal perfect hash} maps a
+known finite set onto $0, 1, \ldots$ up to one less than the size of the set,
+with no collisions and no gaps.
 
 \begin{table}[t]
 \caption{Symbols.  The last column gives the value at the next term,
@@ -41,22 +36,20 @@ $\Ncells$ & cells per side, $\Ncells = \nverts - 1$ & Sec.~\ref{sec:intro} & 27 
 $\fw$ & frontier width in slots, $\fw = \nverts$ & Sec.~\ref{sec:background} & 28 \\
 $\sawcount{\nverts}$ & term $\nverts$ of \seq{A007764} & Sec.~\ref{sec:intro} & 177 digits, predicted \\
 $\growth$ & growth constant of \seq{A007764} & Sec.~\ref{sec:intro} & $1.7445498$ \\
-$b$, $c$, $g$ & the further constants of the fitted growth law $\growth^{\Ncells^2+b\Ncells+c}\Ncells^{g}$ & Sec.~\ref{sec:intro} & --- \\
+$b$, $c$, $g$ & further constants of the fitted growth law & Sec.~\ref{sec:intro} & --- \\
 $\Motz{\ell}$ & the $\ell$th Motzkin number & Sec.~\ref{sec:notation} & --- \\
 $\statespace{\nverts}$ & states a single layer operates on & Sec.~\ref{sec:background} & $5.207 \times 10^{11}$ \\
 $\rho$ & ratio of the two state sets, eq.~\eqref{eq:iobudget} & Sec.~\ref{sec:engine} & $0.741$ \\
 $\splitcol$ & split column between the two phases & Sec.~\ref{sec:engine} & 13 or 14 \\
 $\lanes$ & prime moduli used for one term & Sec.~\ref{sec:integrity} & $19 + 2$ \\
-$\rnsrange$ & product of the $\lanes - 2$ smallest moduli & Sec.~\ref{sec:integrity} & --- \\
-$\truevalue$ & the term a computation reconstructs & Sec.~\ref{sec:integrity} & $\sawcount{28}$ \\
-$P$ & product of moduli in the proof of Theorem~\ref{thm:rns} & Sec.~\ref{sec:integrity} & --- \\
-$t$ & the integer multiple of $P$ in that proof & Sec.~\ref{sec:integrity} & --- \\
+$\rnsrange$ & the provisioned range, the product of the $\lanes - 2$ smallest moduli & Sec.~\ref{sec:integrity} & --- \\
+$\truevalue$ & the value a campaign reconstructs & Sec.~\ref{sec:integrity} & $\sawcount{28}$ \\
 $s$ & bytes per array entry & Sec.~\ref{sec:engine} & 4 or 8 \\
 $B$ & bytes written per pass, eq.~\eqref{eq:iobudget} & Sec.~\ref{sec:engine} & 203\,TB at $s = 8$ \\
 $m$ & middle row of the grid, Lemma~\ref{lem:glue} & Sec.~\ref{sec:discussion} & --- \\
-$u$, $y$ & numbers of partial drawings by frontier state in Lemma~\ref{lem:glue}; the sweep computes them, property (S) & Sec.~\ref{sec:discussion} & --- \\
+$u$, $y$ & numbers of partial drawings by frontier state, Lemma~\ref{lem:glue}; the sweep computes them under property (S) & Sec.~\ref{sec:discussion} & --- \\
 $x$ & loop weight given to each cycle in the joining step & Sec.~\ref{sec:discussion} & --- \\
-$h$ & number of loose ends in a class of the joining step & Sec.~\ref{sec:discussion} & --- \\
+$h$ & number of loose ends in one occupancy pattern of the joining step & Sec.~\ref{sec:discussion} & --- \\
 $\sigma$, $\tau$ & top state, and bottom state turned; $\bar\tau$ is its half turn & Sec.~\ref{sec:discussion} & --- \\
 $i$ & index of \seq{A001184} and of \seq{A003763} & Sec.~\ref{sec:variants} & --- \\
 $d$ & the constant in a modulus written $2^{31} - d$ & Sec.~\ref{sec:results} & --- \\
@@ -65,81 +58,70 @@ $d$ & the constant in a modulus written $2^{31} - d$ & Sec.~\ref{sec:results} & 
 \end{table}
 
 \begin{table}[tp]
-\caption{Vocabulary.  Each word is used in this sense and no other throughout
-the paper.  The first sixteen describe the algorithm, the next fourteen the
-passes and the schedule on disk, the next four the integrity layer, and the last
-two the
-joining condition of Section~\ref{sec:discussion} and its proof in
-Appendix~\ref{app:glue}.}
+\caption{Vocabulary: words used in one fixed sense throughout the paper.  The
+four groups describe the algorithm, the passes and the schedule on disk, the
+integrity layer, and the joining lemma of Section~\ref{sec:discussion}.}
 \label{tab:vocabulary}
 \footnotesize
 \setlength{\tabcolsep}{4pt}
-\begin{tabular}{@{}lL{280pt}@{}}
+\begin{tabular}{@{}L{82pt}L{278pt}@{}}
 \toprule
 Word & Meaning \\
 \midrule
-frontier & the boundary between the visited and the unvisited part of the
-  grid, $\fw$ vertices wide \\
-frontier state & one summary of the frontier: which of its vertices are loose
-  ends of a partial path, which loose end is joined to which, and the blocked
-  position, if any.  The loose end that runs back to the start corner has no
-  partner on the frontier \\
+frontier & the vertices between the visited and unvisited parts, $\fw$ wide \\
+partial drawing & a set of taken edges the sweep can still extend: no cycle, no degree above
+  two, and degree 0 or 2 (1 at the start corner) at each vertex whose edges are all decided \\
+partial path & a connected piece of a partial drawing with at least one edge \\
+loose end & a frontier vertex of degree one, an end of a partial path.  Its slot holds a loose end \\
+corner-linked end & the loose end whose partial path runs back to a corner \\
+frontier state & which frontier vertices are loose ends, which are joined, and the blocked position; ``state'' for short \\
 slot & one position of a frontier state, one per frontier vertex \\
-loose end & a frontier vertex at degree one, an end of a partial path \\
-free & said of a slot that is not a loose end \\
+free & said of a slot that does not hold a loose end \\
 join & the pairing of the two loose ends of one partial path \\
-blocked position & the one slot, if any, that is inside a partial path and so can
-  take no edge to its right: the \texttt{*} of Figure~\ref{fig:frontier} \\
-layer & one edge decision applied to the whole set of states \\
-transition & one edge decision applied to one frontier state \\
+blocked position & the one slot, if any, inside a partial path that can take no edge to its right (Fig.~\ref{fig:frontier}) \\
+layer & one edge decision applied to all states \\
+transition & one edge decision applied to one state \\
+transition rule & for one edge decision, maps a state to its successor states and their counts \\
 row & one grid row of the sweep, a fixed list of layers \\
-sweep & one traversal of the grid, row by row \\
-count array & the flat array of weights, one per frontier state \\
-walk & used alone, a self-avoiding walk from the start corner to the opposite corner,
-  identified with its set of edges.  ``Path'' and ``cycle'' keep their meaning
-  from graph theory \\
-partial drawing & a set of decided edges that the sweep can still extend: no
-  vertex of degree above two, no cycle, and every vertex whose edges are all
-  decided at degree 0 or 2, or 1 at the corner it starts from \\
-terminal vertex & a corner at which a path must end: two for a path, none for a cycle \\
-start height & where the $\pm 1$ steps of a state's loose ends start: one for paths, zero for cycles \\
-pass & one sweep carrying one or two residues.  A pass may be executed by
-  several operating-system runs if it is interrupted and resumed \\
-campaign & the set of passes that together compute one term \\
-phase & one half of a row: the first phase covers the columns left of the
-  split column, the second the columns from it on.  The one layer whose two
-  active columns straddle the split column runs in the first phase, which
-  therefore works in key pairs \\
-split column & the column $\splitcol$ that divides each grid row into its two
-  phases \\
-prefix key & the grouping bits of the slots left of the split column.  A
-  slot's grouping bit is one when it holds a loose end and zero otherwise
-  (Section~\ref{sec:inmemory}) \\
-suffix key & the grouping bits of the slots from the split column on \\
-prefix bucket & all states that share one prefix key.  It is the unit of work
-  of the second phase \\
-bucket & short for prefix bucket.  On the suffix side the first phase works in
-  key pairs: two suffix keys that differ only in the bit at the split column \\
-unit & the block of the count array held in memory and computed as one item of
-  work.  It is also the granularity of re-execution \\
-window & the range of suffix keys that one unit of the first phase covers \\
-span & one contiguous positioned read or write inside a unit: one bucket's
-  share of that unit \\
-occupancy pattern & which slots of a state are not free \\
-segment & the stretch of an array file that holds the states of one occupancy pattern \\
-sizing mode & the engine's mode that plans the unit and memory of a pass (Section~\ref{sec:rambound}) \\
-spot-check re-execution & recomputing a randomly sampled unit and comparing the
-  two results entry by entry \\
-manifest & the append-only, hash-chained file a pass writes about itself.  One
-  line of it is an entry \\
-attestation & the one-page report the verifier, a separate command
-  (Section~\ref{sec:verifier}), prints on a finished pass \\
-integrity layer & the four mechanisms of Section~\ref{sec:integrity}, together \\
-alternating sequence & the slots the joining test visits, starting at the top
-  state's corner-linked loose end, the one that runs back to its corner, and
-  following joins alternately in the bottom state and the top state \\
-graph of joins & the graph on the loose-end slots and the two corners whose
-  edges are the joins of the top state and of the bottom state \\
+sweep & processing the grid row by row, one layer at a time \\
+count array & the flat array of counts, one per state \\
+live states & the reachable states, those with a non-zero count \\
+walk & used alone, a self-avoiding walk from the start corner to the end corner \\
+state-count formula & equation~\eqref{eq:statespace}, the number of states a layer operates on \\
+write formula & equation~\eqref{eq:iobudget}, the bytes a pass writes \\
+\midrule
+pass & one sweep carrying one or two residues, executed by one or more operating-system runs \\
+campaign & the passes that together compute one term \\
+disk schedule & the two-phase method of Section~\ref{sec:engine} for an array on disk \\
+phase & a row's layers with edges left of $\splitcol$, plus the one crossing it (first phase), or the rest (second) \\
+split column & the column $\splitcol$ that divides each row into its two phases \\
+bucket & the states that share one prefix key, the loose-end bits left of $\splitcol$ \\
+unit & the part of the array in memory at one time; the item of work \\
+span & one contiguous read or write inside a unit: one bucket's share of it \\
+occupancy pattern & which slots of a state hold a loose end \\
+memory budget & the setting that caps the memory for unit buffers \\
+\midrule
+residue & the remainder of a count modulo one modulus \\
+modulus & one of the primes a campaign computes modulo \\
+redundant moduli & the two moduli beyond those the value needs \\
+provisioned range & $\rnsrange$, the product of the $\lanes - 2$ smallest moduli \\
+margin & how far, in bits, the value lies below $\rnsrange$ \\
+provisioning rule & the rule that fixes the number of moduli before a campaign starts \\
+reconstruction & rebuilding the value from its residues \\
+spot-check re-execution & recomputing a randomly sampled unit and comparing the results \\
+digest & a cryptographic hash of the bytes of one bucket a phase writes \\
+read-back digest & the digest a phase recomputes from the bytes it reads and compares \\
+manifest & the append-only, hash-chained file of a pass; one line is a manifest line \\
+running hash & the hash a pass folds each phase's digests into; its last value is the final hash \\
+attestation & the verifier's report on a finished pass (Section~\ref{sec:verifier}) \\
+integrity layer & manifest, read-back digests, spot-check re-execution and redundant moduli \\
+\midrule
+top part, bottom part & the two edge sets into which Lemma~\ref{lem:glue} cuts the grid \\
+top state, bottom state & the state on the middle row of the top part, and of the bottom part, turned \\
+joining step & combining the count arrays of the top part and the bottom part \\
+joining condition & conditions (J1) to (J3) of the joining lemma, Lemma~\ref{lem:glue} \\
+legal pair & a top state and a bottom state that satisfy the joining condition \\
+alternating sequence & the slots visited by following joins alternately in the two states \\
 \bottomrule
 \end{tabular}
 \end{table}

@@ -1,43 +1,39 @@
 %% BACKGROUND AND PRIOR WORK
-%% Four jobs, in this order: the sweep itself, the closed form for the number
-%% of states, the incumbent computation, and the provenance of the half-grid
-%% idea.  Theory and measurement are kept apart: nothing about our
-%% implementation belongs in this section.
-%% Status: real prose, two figure placeholders.
 \section{Background and prior work}
 \label{sec:background}
 
 \subsection{The sweep, and what a frontier state has to record}
 
-Section~\ref{sec:intro} introduced the frontier informally, and this section
-makes it precise.  Visit the vertices of the grid row by row, starting from
-the row of the start corner, and left to right within a row.  Suppose the
-sweep is partway along the current row.  The frontier is then the vertices of
-the next row below the part of the current row already handled, followed by
-the vertices of the current row from the sweep's position on, as the ringed
-vertices of Figure~\ref{fig:frontier}(a) show.  It is always
-$\fw = \nverts$ vertices wide.  A frontier state records, for each of those
-$\fw$ slots, whether the vertex is a loose end of a partial path or not, and
-for a loose end, which other loose end it is joined to.  A slot that is not a
-loose end is \emph{free}.  Its vertex has degree zero, or degree two in the
-one case the next paragraph describes.  The one loose end that runs back to
-the start corner has no partner on the frontier.
+The sweep visits the vertices row by row, starting from the row of the start
+corner, and left to right within a row.  Papers on lattice enumeration call
+such a sweep a transfer-matrix method~\citep{jensen2003parallel}.  Partway
+along a row, the frontier is the vertices of the next row below the part of
+the row already handled, followed by the vertices of the current row from the
+sweep's position on (Figure~\ref{fig:frontier}(a), ringed).  It
+is always $\fw = \nverts$ vertices wide.
 
-Two structural facts keep the number of states small.  The first is that
-vertical edges are forced.  When the sweep moves down a column into the next
-row, the edge into the new vertex must be present exactly when the vertex
-above it is a loose end, so nothing branches
-there~\citep[Sec.~3.1]{iwashita2013grid}.  All branching
-comes from horizontal edges.  The second is planarity.  Partial paths in the
-plane cannot cross, so the joining of loose ends is always properly nested, in
-the way brackets nest in a well-formed expression.  A state therefore does not
-need to store which loose end goes with which.  It is enough to record, per
-slot, one of four things: free and not blocked, the left end of a pair, the
-right end of a pair, or the \emph{blocked position}.  The blocked position is
-the vertex at the sweep's position when the edge that reached it has brought
-it to degree two, so that its next horizontal edge must be left out.  That
-vertex is the only one on the frontier whose left edge is decided and whose
-right edge is not, so a state has at most one blocked position.
+A frontier state has one \emph{slot} per frontier vertex.  It records which
+slots hold a loose end, and which loose ends are joined.  The one loose end
+whose partial path runs back to the start corner has no partner on the
+frontier.  We call it the \emph{corner-linked end}.
+
+The \emph{blocked position} is the vertex at the sweep's position once the
+edge that reached it has brought it to degree two, so that its next horizontal
+edge must be left out.  It is the only frontier vertex with its left edge
+decided and its right edge not, so a state has at most one.  A slot that does
+not hold a loose end is \emph{free}: its vertex has degree zero, or two at the
+blocked position.
+
+For one edge decision, the \emph{transition rule} maps a frontier state to its
+successor states and their counts (Figure~\ref{fig:frontier}(d)).  Two facts
+keep the sweep cheap.  First, vertical edges are forced: the edge down
+into a new row is present exactly when the vertex above it is a loose end, so
+all branching comes from horizontal edges~\citep[Sec.~3.1]{iwashita2013grid}.
+
+Second, partial paths in the plane cannot cross, so the joins nest like
+brackets, and a state need not store which loose end goes with which.  Each
+slot records one of four things: free and not blocked, the left end of a pair,
+the right end of a pair, or the blocked position.
 
 \begin{figure}[t]
 \centering
@@ -87,7 +83,7 @@ right edge is not, so a state has at most one blocked position.
   \node[lbl, anchor=north] at (1.5,-0.95) {(a) one partial drawing};
 \end{scope}
 
-%% ---------------- panel (b): another with the same summary --------------
+%% ---------------- panel (b): another with the same frontier state -------
 \begin{scope}[shift={(5.4,0)}]
 \begin{scope}[shift={(0,3)}, yscale=-1]
 
@@ -108,7 +104,7 @@ right edge is not, so a state has at most one blocked position.
     \node[ring] at (\x,\y) {};
     \node[tny] at (\x+0.32,\y+0.36) {\s};}
   \end{scope}
-  \node[lbl, anchor=north] at (1.5,-0.95) {(b) another one, same summary};
+  \node[lbl, anchor=north] at (1.5,-0.95) {(b) another, same state};
 \end{scope}
 
 %% ---------------- panel (c): that state, drawn twice --------------------
@@ -150,33 +146,30 @@ right edge is not, so a state has at most one blocked position.
 \end{scope}
 \end{tikzpicture}
 \caption{A frontier state, and one layer applied to it, on a grid of
-$4 \times 4$ vertices.  Panels (a) and (b) freeze the sweep at the same point.
-The solid edges have been decided, the dotted ones have not, and the four
-ringed vertices above the dashed line are the frontier.  The grey arrows show
-the order in which the sweep visits the rows, from the top, left to right
-within a row.  The last arrow stops where the sweep has reached, at the edge
-that panel~(d) decides next.  The two drawings differ, but they leave the same slots occupied
-and joined the same
-way, so both are summarised by the same frontier state and their counts are
-added.  Four partial drawings share this state at this point.  Panel (c) draws
-the state twice: as its loose ends, and as the string the engine stores, in
-which \texttt{.} is a free slot, \texttt{(} a left end and \texttt{)} a right
-end.  Nesting says which end goes with which, so no partner index is stored,
-and the partial path that runs back to the start corner keeps an unmatched
-right end.  Panel (d) applies the next layer, one edge decision applied to
-every state, here to this one.  Its two successors are the two ways to decide
-the edge.  In the second, \texttt{*} marks the blocked position: slot 3 now has
-two edges, so it is inside a partial path and can take no edge to its right.
-Every state, string and count here was computed with the Python prototype and
-checked against a separate enumeration of all partial drawings at this
-point.}
+$4 \times 4$ vertices.  Panels (a) and (b) freeze the sweep at the same point,
+with decided edges solid and undecided ones dotted.  The four ringed vertices
+above the dashed line are the frontier.  The grey arrows give the sweep order and
+stop at the edge that panel~(d) decides next.  The two
+drawings differ but leave loose ends in the same slots, joined the same way, so
+they have the same frontier state and their counts are added.  Four partial
+drawings share this state here.  Panel (c) draws the state as its loose ends
+and as the string the engine stores: \texttt{.} is a free slot, \texttt{(} a
+left end and \texttt{)} a right end.  Nesting gives the pairing, so no partner
+index is stored, and the corner-linked end is an unmatched right end.  Panel
+(d) applies the next layer, one edge decision applied to every state, which
+gives one successor per way to decide the edge.  In the second, \texttt{*}
+marks the blocked position: slot 3 has two edges and can take no edge to its
+right.  Every state, string and count here was computed with the Python
+prototype (Table~\ref{tab:programs}) and checked by enumerating all partial
+drawings.}
 \label{fig:frontier}
 \end{figure}
 
 \subsection{How many frontier states there are}
 
-The nesting turns counting states into counting lattice paths.  Writing
-$\Motz{\ell}$ for the $\ell$th Motzkin number, the states with no blocked position
+Because the joins nest, counting states becomes counting paths of up, down and
+level steps, which the Motzkin numbers $\Motz{\ell}$ count
+(Section~\ref{sec:notation}).  The states with no blocked position
 number $\Motz{\nverts+1} - \Motz{\nverts}$, those with one blocked position
 number $\Motz{\nverts} - \Motz{\nverts-1}$, and the set a layer operates on
 has
@@ -184,18 +177,16 @@ has
 \label{eq:statespace}
 \statespace{\nverts} \;=\; \Motz{\nverts+1} - \Motz{\nverts-1}
 \end{equation}
-members~\citep[eq.~4]{iwashita2013grid}.  The size of the count array is
-therefore known before the computation starts, at every grid size.
-
-That closed form serves three purposes here.  It makes a minimal perfect hash of the state set possible, so the
-count array can be a flat array of values with no keys stored beside them.  It
-lets a campaign be sized at any target without extrapolating.  And because our
-implementation allocates exactly $\statespace{\nverts}$ entries and checks that
-its count of \emph{live states}, the states that are reachable and so carry a
-non-zero count, reaches exactly that number, the closed form doubles as
-a correctness check that runs on every build.  For the next term, at
-$\nverts = 28$, equation~\eqref{eq:statespace} gives $5.207 \times 10^{11}$
-states.
+members~\citep[eq.~4]{iwashita2013grid}.  We call
+equation~\eqref{eq:statespace} the \emph{state-count formula}.  It is exact
+at every grid size, so the count array can be addressed by a minimal perfect
+hash (Section~\ref{sec:report2013}) and a campaign sized without
+extrapolating.  The formula is also a
+correctness check.  The engine allocates exactly $\statespace{\nverts}$
+entries, and the test suite checks for every engine version
+(Section~\ref{sec:impl}) that its count of \emph{live states}, the states
+that are reachable and so carry a non-zero count, reaches that number.  At $\nverts = 28$, the next term,
+the formula gives $5.207 \times 10^{11}$ states.
 
 \begin{figure}[t]
 \centering
@@ -206,7 +197,7 @@ states.
   scale only axis,
   ymode=log,
   xmin=4.3, xmax=29.7, ymin=20, ymax=2e13,
-  xlabel={$\nverts$, vertices per side (the grid has $\nverts-1$ cells per side)},
+  xlabel={$\nverts$, vertices per side},
   ylabel={frontier states $\statespace{\nverts}$ in one layer},
   xtick={5,8,11,14,17,20,23,26,29},
   ytick={1e2,1e4,1e6,1e8,1e10,1e12},
@@ -241,7 +232,7 @@ states.
 
   \addplot[figblue, line width=0.9pt] table[x=n,y=states]
     {figures/statecounts-closed.dat};
-  \addlegendentry{closed form, eq.~\eqref{eq:statespace}}
+  \addlegendentry{state-count formula, eq.~\eqref{eq:statespace}}
   \addplot[only marks, mark=*, mark size=1.25pt, figblue] table[x=n,y=states]
     {figures/statecounts-compact.dat};
   \addlegendentry{measured peak, two bits per slot}
@@ -250,8 +241,9 @@ states.
   \addlegendentry{measured peak, partner index per slot}
 
   \node[figorange, font=\footnotesize, anchor=west, align=left]
-    at (axis cs:11.6,300) {partner index per slot: 1.286 times\\
-                           the closed form at $\nverts=5$, 1.264 at $\nverts=18$};
+    at (axis cs:11.6,300) {partner index per slot:\\
+                           1.286 times the formula\\
+                           at $\nverts=5$, 1.264 at $\nverts=18$};
   \draw[figorange, line width=0.5pt, -{Straight Barb[length=1.2mm]}]
     (axis cs:11.4,420) -- (axis cs:9.6,7000);
   \node[font=\footnotesize, anchor=east, inner sep=3pt]
@@ -264,132 +256,118 @@ states.
   xmin=4.3, xmax=29.7, ymin=2.4, ymax=2.95,
   xtick={5,17,29}, ytick={2.5,2.8},
   tick label style={font=\tiny}, label style={font=\tiny},
-  title style={font=\tiny, yshift=-4pt},
-  title={growth per step, $\statespace{\nverts}/\statespace{\nverts-1}$},
+  title style={font=\tiny, yshift=-4pt, align=center},
+  title={growth per added vertex per side,\\
+         $\statespace{\nverts}/\statespace{\nverts-1}$},
   axis background/.style={fill=white}, axis line style={black!60},
   tick style={black!60}, yminorticks=false]
   \addplot[figblue, line width=0.7pt] table[x=n,y=ratio]
     {figures/statecounts-step.dat};
 \end{axis}
 \end{tikzpicture}
-\caption{How the number of frontier states grows with the grid.  The line is
-the closed form of equation~\eqref{eq:statespace}, computed here for every size
-from $\nverts = 5$ to $\nverts = 29$ vertices per side.  The filled circles are
-the peak number of live states the engine reported at the sizes it was
-benchmarked, from 5 to 24 vertices per side, and they land on the line at every
-one of them, which is the check that the engine allocates and fills exactly
-the state set the closed form describes.  The open squares
-are the same peaks for an encoding that stores a partner index in every slot
-rather than two bits, measured up to $\nverts = 18$.  That encoding is about
-1.27 times larger, and the factor eases slowly as the grid grows.  The two
-dash-dotted rules are where an array of four-byte entries stops fitting in the
-memory and then on the drive of the desktop machine.  The dashed verticals
-mark the two terms we reproduce, $\sawcount{26}$ and $\sawcount{27}$, and the
-next term, $\sawcount{28}$.  The closed form at the next term is
-$5.207 \times 10^{11}$ states.  The inset is the same closed
-form divided by its value one size smaller: one more vertex per side costs a
-factor that rises from 2.47 at the left of the plot to 2.86 at the right, in
-storage and in the work of each layer.  Running time grows faster still,
-because the number of layers grows too.}
+\caption{Frontier states against grid size.  The line is
+the state-count formula, equation~\eqref{eq:statespace}, for 5 to 29 vertices
+per side.  The filled circles are the peak numbers of live states the engine
+reported at 5 to 24 vertices per side.  They lie on the line, so the engine
+fills exactly the formula's state set.  The open squares are
+the same peaks, measured up to $\nverts = 18$, for an encoding about 1.27 times
+larger that stores a partner index in every slot instead of two bits.
+The inset, the formula
+divided by its value one size smaller, rises from 2.47 to 2.86.  It is the
+factor by which one more vertex per side multiplies storage and the work of
+each layer.  Running time grows faster, because the number of layers grows
+too.}
 \label{fig:growth}
 \end{figure}
 
-\subsection{The incumbent computation}
+\subsection{The 2013 computation}
+\label{sec:report2013}
 
-\citet{iwashita2013grid} hold the record.  Their line of work
-starts from Knuth's procedure for enumerating paths between two vertices of a
-general graph~\citep{knuth2011taocp4a}, which their earlier report turns from a
-decision-diagram construction into a direct count~\citep{iwashita2012zdd}.  The
-2013 report specialises it to grids.
+The method of \citet{iwashita2013grid} descends from Knuth's
+procedure for enumerating the paths between two vertices of a
+graph~\citep{knuth2011taocp4a}, which their earlier
+report~\citep{iwashita2012zdd} turned from building a decision diagram, a
+compressed representation of a family of sets, into a direct count.
 
-Four of its ideas matter here.
+The 2013 report documents its computation of $\sawcount{26}$ on 30 cores of a
+server with 1.5\,TB of memory, and one trial computation toward
+$\sawcount{27}$ on the same machine, both with the array in memory
+(Table~\ref{tab:comparison}).  Every memory figure in the report equals the
+state-count formula times the size of one array entry, to within rounding,
+which is how we checked our reading of their design.
+
+The engine uses four ideas of the report, the second only when the array is in
+memory.
 \begin{enumerate}
-\item Because equation~\eqref{eq:statespace} gives the number of states
-  exactly, a hash table can be replaced by a flat array addressed by a minimal
-  perfect hash, which they compute as two table lookups by splitting the state
-  string in half.
-\item The two sets of states, with and without a blocked position, can share
-  one array, so the sweep updates in place instead of writing to a second copy.
+\item Because the state-count formula is exact, a flat array addressed by a
+  minimal perfect hash can replace a hash table, with no keys stored beside the
+  counts.  The report computes the hash as two table lookups, one per half of
+  the state string.
+\item The states with and without a blocked position can share one array, so
+  the sweep updates in place instead of writing a second copy.
 \item States can be enumerated without being stored, from a small table of
-  half-states, their name for the possible left and right halves of a state
-  string.
-\item States can be grouped by the bits that a given layer cannot change,
-  which yields independent groups and is the basis of their shared-memory
-  parallelism.
+  half-states, the possible left and right halves of a state string.
+\item States can be grouped by the bits that a given layer cannot change, so
+  threads can process the groups in parallel without coordination.
 \end{enumerate}
-The fourth idea predates their report.  Jensen's parallel
+The fourth idea predates the report.  Jensen's parallel
 algorithm~\citep{jensen2003parallel} and the program of
 \citet{guttmann2022domain} rest on the same invariant, that a layer can change
-whether a slot is occupied only at the slots its edge touches.  Both use it to
-process each new column in two halves, redistributing the data between
-processors or cores twice per column.  We use all four ideas, the in-place
-update only when the array is in memory.  Section~\ref{sec:engine} applies the
-fourth to an array on disk.  There the array is ordered so that each phase
-reads and writes its groups in contiguous spans of the file, and no
-redistribution of the data is needed.
-
-The incumbent report documents its computation of $\sawcount{26}$ on 30 cores
-of a server with 1.5\,TB of memory, and one trial run toward $\sawcount{27}$ on
-the same machine.  Neither kept its array on disk.
-Table~\ref{tab:comparison} gives the report's figures beside ours.  We were
-able to reconstruct all of its memory numbers as
-equation~\eqref{eq:statespace} times the size of one array entry, to within
-rounding, which is how we checked our reading of their design before porting
-it.
+whether a slot holds a loose end only at the slots its edge touches
+(Section~\ref{sec:inmemory}), and redistribute the data between processors or
+cores twice per column.  Section~\ref{sec:engine} applies it to
+an array on disk with no redistribution.
 
 \subsection{Where the half-grid alternative comes from}
+\label{sec:halfgrid-origin}
 
-Cutting the grid across the middle, sweeping each half, and combining the two
-boundary vectors is an old idea with a tangled provenance, and we do not claim
-it.  For this problem it appears in Section~6.2 of the incumbent
-report~\citep{iwashita2013grid}, which describes the construction and then
-rejects it, because the joining step grew faster with
-grid size than the sweep it was meant to replace.  We give the numbers behind
-that rejection in Section~\ref{sec:discussion}.
+Cutting the grid across the middle, sweeping the two parts, and combining
+their boundary vectors, the count arrays at the cut, is an old idea of
+uncertain origin, and we do not claim it.  For this
+problem, Section~6.2 of the 2013 report~\citep{iwashita2013grid} describes it
+and rejects it, because the joining step, which combines the two vectors, grew
+faster with grid size than the sweep (Section~\ref{sec:halfgrid} gives the
+numbers).
 
-Neither the series-analysis line of
-work~\citep{bousquetmelou2005saw,guttmann2022domain} nor Jensen's parallel
-algorithm~\citep{jensen2003parallel} performs such a cut.  Those papers sweep
-the whole lattice, and the halves in Jensen's parallel algorithm are a
-partition of the state set inside one sweep.  The series-analysis papers describe
-their method as based on the transfer-matrix method for walks of
-\citet{conway1993algebraic}.  We cite that paper for this lineage only, and
-have not read it ourselves.  Conway's survey of dynamic-programming and
-transfer-matrix enumeration techniques~\citep{conway2017design} catalogues
-their optimisations at length and does not describe cutting the lattice and
-combining two boundary vectors.  A recent implementation paper with a section
-on transfer-matrix optimisations~\citep{kauers2022gerrymander} does not mention
-a mid-grid cut at all either.  Both are weak evidence in the same direction.
+Neither the series-analysis papers~\citep{bousquetmelou2005saw,guttmann2022domain}
+nor Jensen's parallel algorithm~\citep{jensen2003parallel} cuts the grid.  They
+sweep the whole lattice, and Jensen's algorithm splits the states of one sweep
+between processors.  The series-analysis papers base their method on the
+transfer-matrix method for walks of \citet{conway1993algebraic}, which we cite
+for this lineage only and have not read.  Conway's survey of
+dynamic-programming and transfer-matrix techniques~\citep{conway2017design}
+catalogues optimisations of these techniques at length, and a recent implementation
+paper~\citep{kauers2022gerrymander} has a section on them, yet neither
+describes such a cut.  Both omissions are weak evidence that this line of work does not cut the
+grid.
 
 Two methods do combine partial results, though not through boundary vectors.
-The finite-lattice method of \citet{enting1980finite}, as
-\citet{jensen1999polygons} describe it, adds up counts from rectangles of many
-sizes, each swept by one moving boundary line.  The length-doubling method for
-free walks~\citep{schram2011sawdoubler} combines walks of half the length by
+The finite-lattice method of \citet{enting1980finite} adds up counts from
+rectangles of many sizes, each swept by one boundary line.  We could not obtain
+the body of Enting's paper, so this account rests on its abstract and on two
+later papers that trace their method to
+it~\citep{jensen1999polygons,jensen2003parallel}.  Neither describes a cut.
+The length-doubling method for free
+walks~\citep{schram2011sawdoubler} combines walks of half the length by
 inclusion and exclusion over their intersections.
 
-Outside this literature the construction is standard.  Combining tables of
-partial solutions indexed by non-crossing pairings across a separator is
-routine in exact algorithms on planar graphs~\citep{dorn2010spherecut}.
+Outside this literature the construction is standard.  Exact algorithms on
+planar graphs routinely combine tables of partial solutions indexed by
+non-crossing pairings across a separator, a vertex set whose removal splits
+the graph~\citep{dorn2010spherecut}.
 \citet{cai2022cycles} index how cycles cross a planar separator by Motzkin
-paths.  That is structurally the same joining step, in a recursive rather than
-a single-cut form, and they state in print that their approach differs from
-the grid sweep.  We therefore claim only the problem-specific statements of
+paths.  That is structurally the same joining step, in recursive form, and
+they state in print that their approach differs from the grid sweep.  We
+therefore claim only the problem-specific statements of
 Section~\ref{sec:discussion}.
 
-Three older sources could have changed whom we name as first, and we could
-read two of them.  Exercise 225 of Knuth's Section 7.1.4 asks for an algorithm that builds
-a decision diagram of all simple paths between two given vertices of a graph.
-Its answer, which we read in the 2008 public draft of the
-section~\citep{knuth2008fasc1b}, later published in
+Two older sources might have described such a cut, and neither does.  Exercise 225 of
+Knuth's Section 7.1.4 asks for a decision diagram of all simple paths between
+two vertices of a graph.  Its answer, which we read in the 2008 public
+draft~\citep{knuth2008fasc1b} later published in
 Volume 4A~\citep{knuth2011taocp4a}, carries one frontier through the whole
-graph, edge by edge.  Two of Karavaev's 2011 papers count Hamiltonian cycles
-and paths by transfer matrix~\citep{karavaev2011cycles,karavaev2011paths}, and
-both sweep one frontier across the whole grid.  Where they reduce the state
-count by about half, they do it by the mirror symmetry of the frontier row, not
-by cutting the grid.
-
-We could not obtain the body of \citet{enting1980finite}, so our account of it above rests on its abstract and on later papers.  Two
-that build on it, by \citet{jensen1999polygons} and by
-\citet{jensen2003parallel}, trace their method to Enting's and describe it as
-a single boundary line moved across the lattice.  Neither describes a cut.
+graph, edge by edge.  Two of Karavaev's 2011
+papers~\citep{karavaev2011cycles,karavaev2011paths} count Hamiltonian cycles
+and paths by sweeping one frontier across the whole grid.  Where they reduce
+the state count by about half, they use the mirror symmetry of the frontier
+row, not a cut.

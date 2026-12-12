@@ -1,12 +1,6 @@
-%% RESULTS
-%% Rule from the checklist: every configuration measured appears in a table, or
-%% the experiment does not appear at all.  No result sentence may exist without
-%% a table row behind it.  Campaign numbers (heterogeneous machines, resumes,
-%% preemptions) and performance numbers (controlled runs, one fixed machine)
-%% are reported separately and never mixed; that separation is a protocol we
-%% fixed before the campaigns started, and it is stated in the text below.
-%% Status: real prose with tables in place.  The remaining \todo items wait for
-%% the release archive and for a decision on the performance builds (below).
+%% RESULTS.  Rule: no result sentence without a table row behind it.  Campaign numbers
+%% and performance numbers are reported separately, a protocol fixed before the campaigns started.  The \todo waits
+%% for the release archive (public URL and DOI).
 %% The a(27) numbers come from artifacts/a27/hel1/ (campaign.log,
 %% pass*.log, pass*.manifest, pass*.attestation, crt-verdict.txt, crt-recheck.log).
 \section{Results}
@@ -14,56 +8,56 @@
 
 \subsection{What is measured where}
 
-We report two kinds of number and keep them apart.  Campaign figures come from
-the campaigns themselves.  Those ran on several machines, with different
-builds between passes, and with resumes after interruption, and every one of
-those facts is recorded in the manifest of its pass.  We report passes, exact bytes
-written, and wall clock as a range with its operational caveats.
 %% Provenance of the performance figures: git log -S on engine-rs/README.md,
 %% which holds the raw rows.  ab94a20 (M1-A): engine-perf rows 20-22 and the
 %% 6.2-6.4% packed2 cost; c8d4fa3 (M1-B): engine-perf row 23; 19f9b1d (M3,
 %% README sec. H and I): tab:cost and the 0.14 s verifier; 1f733ba: 32.2 s ->
 %% 7.0 s; 6758307: 32.3 s -> 6.2 s waiting (sec:overlap).  1d466dd (README "D. Before and after"): +9.9% to +15.7% at 20
 %% threads, N = 18 and 20 cells, mp61 and mp32.  No run output names its build.
-Performance figures come from controlled runs on one documented machine, the
-desktop, but not from one build.  Each was recorded in the repository in the
-commit that added the code it measured.  Table~\ref{tab:engine-perf} and the
-cost of the two-residue mode come from commit \texttt{ab94a20}, except the
-last row of that table, which comes from commit \texttt{c8d4fa3}.
-Table~\ref{tab:cost} and the verifier timing of Section~\ref{sec:verifier}
-come from commit \texttt{19f9b1d}.  The waiting times of
-Section~\ref{sec:overlap} come from commit \texttt{6758307}, and the reading
-times on the desktop in Section~\ref{sec:ioclass} from commit
-\texttt{1f733ba}.  A later change to the inner loop, commit \texttt{1d466dd},
-made the in-memory sweep 10 to 16\% faster on the desktop at 20 threads, in
-the two single-prime modes at 18 and 20 cells, the only cases it was measured
-in.  So Table~\ref{tab:engine-perf} understates the engine as released.
+We report campaign figures and performance figures separately.  The
+campaigns ran on several machines, with different engine versions between
+passes and with resumes after interruptions, all recorded in the manifests.
+Performance figures come from
+controlled measurements on the desktop of Table~\ref{tab:hardware}, with one
+exception.  The rates for the two classes of rented volume in Table~\ref{tab:ioclass} are phase
+timings from
+the abandoned cloud attempt at $\sawcount{27}$, because these volumes exist only on the
+cloud machines.
+
+The controlled measurements did not all use one engine version.  Each figure
+entered the repository in the revision that added the code it measured.
+Table~\ref{tab:engine-perf} and the cost of the two-residue mode come from
+revision \texttt{ab94a20}, except the last row of that table, which comes from
+revision \texttt{c8d4fa3}.  Table~\ref{tab:cost} and the verifier timing of
+Section~\ref{sec:verifier} come from revision \texttt{19f9b1d}, the waiting
+times of Section~\ref{sec:overlap} from \texttt{6758307}, and the desktop
+reading times of Section~\ref{sec:ioclass} from \texttt{1f733ba}.
+
+A later revision, \texttt{1d466dd}, changed the inner loop and made the engine
+in memory 10 to 16\% faster on the desktop at 20 threads.  That gain was
+measured with one prime per pass at 19 and 21 vertices per side, which are not
+the modes and sizes of Table~\ref{tab:engine-perf}.  So the table probably
+understates the engine as released, by an amount we did not measure.
 %% Author decision 2026-12-01: keep this disclosure; no re-measurement for the preprint.
-There is one stated exception.  The rates per volume class in
-Table~\ref{tab:ioclass} are phase timings from campaign passes, because the
-rented volumes exist only on the rented machines.  No other campaign timing
-appears as a performance measurement.
 
 \begin{table}[t]
-\caption{Machines.  The desktop is the reference for every performance number in
-this paper except the one exception named in the text.  ``Cores'' counts
-physical cores.  The cloud machines are Google Cloud virtual machines of the
-C3D and C2D families.  They present twice as many hardware threads as cores,
-and some of them were interruptible, which is why the campaign wall-clock
-figures are ranges.  Every pass of $\sawcount{26}$ wrote to a 1.2\,TB network
-SSD volume.  An abandoned first attempt at $\sawcount{27}$ ran on six cloud
-machines with 2.6\,TB volumes, four C2D machines on network HDD and two C3D
-machines on network SSD.  We stopped its passes when our cloud credits ran out,
-and the input and output measurements of Table~\ref{tab:ioclass} come from them.  The
-dedicated servers are two machines from the Hetzner server auction, each with an
-AMD Ryzen 9 5950X, 128\,GB of memory and two 3.84\,TB datacenter NVMe drives.
-On each, the scratch volume stripes the second drive with the free part of the
-first.  We measured it on the $\sawcount{27}$ server at 7.6\,TB (6.9\,TiB).  The
-\seq{A003763}(14) server used the same layout.  ``Cost per hour'' for each
-dedicated server is the hourly rate of the server plus that of its IPv4
-address, in euros, from the provider's invoice for September 2026.  The cloud
-rows give none, because the cloud bill does not separate the machines.  The
-desktop is ours, so it has no hourly cost.}
+\caption{Machines.  ``Cores'' counts physical cores.  The cloud machines are
+Google Cloud virtual machines of the C3D and C2D families, with two hardware
+threads per core.  Some were interruptible, so campaign wall clock is a
+range.  Every pass of $\sawcount{26}$ wrote to a 1.2\,TB network volume
+backed by solid-state drives (SSD).  The abandoned first attempt at
+$\sawcount{27}$ used 2.6\,TB volumes, backed by hard disk drives (HDD) on its
+four C2D machines and by SSD on its two C3D machines.  It stopped when our cloud
+credits ran out, and the input and output rates of Table~\ref{tab:ioclass}
+come from it.  The dedicated servers, from the Hetzner server auction, each
+have an AMD Ryzen 9 5950X and two 3.84\,TB datacenter NVMe drives (fast local
+solid-state drives), and a scratch space that spreads writes evenly over the second
+drive and the unused part of the first.  On the $\sawcount{27}$ server that
+space measured 7.6\,TB (6.9\,TiB), and the \seq{A003763}(14) server used the same
+layout.  ``Cost per hour'' is the hourly rate of the server plus that of its
+IPv4 address, in euros, from the provider's invoice for September 2026.  The
+cloud bill does not separate machines, and the desktop is ours, so those rows
+give no cost.}
 \label{tab:hardware}
 \small
 \setlength{\tabcolsep}{3pt}
@@ -74,10 +68,10 @@ Machine & Cores & Memory & Storage & Used for
 \midrule
 Desktop & 20 & 64\,GB & 2\,TB local NVMe
   & performance figures, and terms that fit in memory & --- \\
-Cloud, C3D & 8 & 64\,GB & 1.2\,TB network SSD; 2.6\,TB network SSD
+Cloud, C3D & 8 & 64\,GB & 1.2\,TB SSD-backed volume; 2.6\,TB SSD-backed volume
   & nine passes of $\sawcount{26}$ on eight machines; two abandoned
     $\sawcount{27}$ machines & --- \\
-Cloud, C2D & 8 & 64\,GB & 1.2\,TB network SSD; 2.6\,TB network HDD
+Cloud, C2D & 8 & 64\,GB & 1.2\,TB SSD-backed volume; 2.6\,TB HDD-backed volume
   & one pass of $\sawcount{26}$; four abandoned $\sawcount{27}$ machines
   & --- \\
 Dedicated, $\sawcount{27}$ server & 16 & 128\,GB & 7.6\,TB local NVMe
@@ -91,114 +85,97 @@ Dedicated, \seq{A003763}(14) server & 16 & 128\,GB & about 7.6\,TB local NVMe
 \subsection{Terms of \seq{A007764}}
 
 \begin{table}[t]
-\caption{Terms computed.  ``Moduli'' counts the primes used.  The
-$\sawcount{26}$ and $\sawcount{27}$ rows each include two redundant moduli.  The
-$\sawcount{25}$ row is one pass on the desktop with two residues and no
+\caption{Terms of \seq{A007764} computed.  ``Moduli'' counts the prime moduli
+used, including two redundant ones for $\sawcount{26}$ and $\sawcount{27}$.
+The $\sawcount{25}$ row is one desktop pass with two residues and no
 redundancy.  Each residue matches the published value modulo its prime, and the
-term was not reconstructed from them.  ``Agreement'' says what the result was
-checked against.  Every row is one campaign, and ``Written'' is the total over
-its passes.
-Table~\ref{tab:budget} gives the same quantity for a single pass.}
+term was not reconstructed from them.  ``Written'' is the total over the passes
+of the campaign (Table~\ref{tab:budget} gives one pass).}
 \label{tab:results-saw}
 \small
 \begin{tabular}{@{}llrrrrl@{}}
 \toprule
-Term & Cells & Digits & Moduli & Passes & Written & Agreement \\
+Term & \begin{tabular}[b]{@{}l@{}}Vertices\\per side\end{tabular}
+  & Digits & Moduli & Passes & Written & Agreement \\
 \midrule
-$\sawcount{25}$ & 24 & 140 & 2 & 1 & 7.82\,TB & residues of the published value \\
-$\sawcount{26}$ & 25 & 151 & 20 & 10 & 231.5\,TB & published value \\
-$\sawcount{27}$ & 26 & 164 & 20 & 10 & 685.5\,TB & published value \\
+$\sawcount{25}$ & 25 & 140 & 2 & 1 & 7.82\,TB & residues of the published value \\
+$\sawcount{26}$ & 26 & 151 & 20 & 10 & 231.5\,TB & published value \\
+$\sawcount{27}$ & 27 & 164 & 20 & 10 & 685.5\,TB & published value \\
 \bottomrule
 \end{tabular}
 \end{table}
 
-For $\sawcount{26}$, ten passes over a grid of $25 \times 25$ cells carried
-twenty prime moduli, two to a pass, on nine cloud machines: passes 0 and 1 ran
-one after the other on one machine, and every other pass had a machine of its
-own.  Table~\ref{tab:a26-passes} is one row per pass.  Reconstructing from all
-twenty residues gives a value below the product of the eighteen smallest
-moduli, which the reconstruction tool reports as consistent.  The two redundant
-moduli had nothing to correct.  The value has 502 bits against 558 bits of
-range, a margin of 56 bits, which is nearly two moduli wide.  It agrees with the
-published $\sawcount{26}$ digit for digit.  To our knowledge this is the first
-independent reproduction of that term.
+For $\sawcount{26}$, ten passes over a grid of $26 \times 26$ vertices carried
+twenty prime moduli, two to a pass, on nine cloud machines, with passes 0 and 1 run one after
+the other on one of them (Table~\ref{tab:a26-passes}).  Reconstructing from all twenty residues gives
+a value below the provisioned range, the product of the eighteen smallest
+moduli, so the reconstruction tool reports it as consistent and the two
+redundant moduli have nothing to correct.  The value has 502 bits against the
+558 bits of the provisioned range, a margin of 56 bits, nearly two moduli.  It
+matches the published $\sawcount{26}$ digit for digit.  To our knowledge this is
+the first independent reproduction of that term.
 
-Three facts in Table~\ref{tab:a26-passes} are cross-checks rather than
-descriptions.  Every pass wrote the same number of bytes, and that number is the
-one equation~\eqref{eq:iobudget} predicts.  Every pass applied the same number of
-transitions, on three configurations of cloud machine and seven builds of the
-engine.  And every pass re-executed the same number of sampled units, because the
-sample is drawn from a seed that is fixed across passes.
+Three columns of Table~\ref{tab:a26-passes} are also cross-checks.  Every
+pass wrote the same number of bytes, the number that the write formula,
+equation~\eqref{eq:iobudget}, predicts.  Every pass applied the same number of
+transitions, on three configurations of cloud machine and seven engine
+versions.  And every pass re-executed the same number of sampled units, because
+the seed of the sample is fixed across passes.
 
-In nine of the ten passes, none of the verifier's thirteen checks fails or
-warns.  Two of the thirteen are skipped by design on every campaign pass, as
-Section~\ref{sec:verifier} explains, and the other eleven pass.  Pass 0 was
-resumed onto a rebuilt engine, so its manifest names two versions of the code.
-The verifier reports that pass as consistent with its manifest but not fully
-covered.  A resume across a rebuild is a real event in a campaign of this
-length, and the manifest records it.
+In nine of the ten passes, none of the thirteen verifier checks fails or warns,
+and two are skipped by design (Section~\ref{sec:verifier}).  Pass 0 was resumed on a different engine
+version, so the verifier reports it as consistent with its manifest but not
+fully covered (Table~\ref{tab:checks}).
 
-Wall clock varies with the machine family and with whether the provider
-reclaimed the machine.  Seven passes lie between 45.2 and 45.8 hours.  The three
-longest are the one pass on the slower family, which was never interrupted, and
-two interruptible passes that were.  Pass 0 was stopped during its third phase
-and resumed from the checkpoint its second phase left.  Its log gives
-50.05 hours for the resumed run and 1.04 hours for the two phases the first run
-finished, but not the time the first run spent in the phase it did not finish,
-so its figure is a lower bound, and so is the total.  Pass 1 was stopped inside
-its first phase and restarted from the beginning.  The spread from shortest to
+Wall clock depends on the machine family and on whether the provider
+reclaimed the machine.  The three
+longest passes are the one on the C2D family, which was never interrupted,
+and two interruptible passes that were.  Pass 0 was stopped during phase 2
+(counting from phase 0) and resumed from the checkpoint of phase 1.  Its log omits the time its first run spent in the unfinished phase, so
+the wall clock of pass 0 and the total are lower bounds.  Pass 1 was stopped
+inside phase 0 and restarted from the beginning.  The spread from shortest to
 longest is at least 13\%.
 
-For $\sawcount{27}$, ten passes over a grid of $26 \times 26$ cells carried the
-same twenty moduli as $\sawcount{26}$, two to a pass, one pass after another on
-the $\sawcount{27}$ server of Table~\ref{tab:hardware}.
-Table~\ref{tab:a27-passes} is one row per pass.  Every residue matches the
-published $\sawcount{27}$ modulo its prime.  Reconstructing from all twenty
-residues gives a value below the product of the eighteen smallest moduli, which
-the reconstruction tool reports as consistent.  The two redundant moduli had
-nothing to correct.  The value agrees with the published $\sawcount{27}$ digit
-for digit.  The reconstruction re-check (Section~\ref{sec:impl}) repeated the
-arithmetic, and all 190 reconstructions that leave out two of the twenty
-residues give the same value.  To our knowledge this is the first independent
-reproduction of that term.
+For $\sawcount{27}$, ten passes over a grid of $27 \times 27$ vertices carried
+the same twenty moduli as $\sawcount{26}$, two to a pass, one pass after another on the
+$\sawcount{27}$ server (Table~\ref{tab:a27-passes}).  Every residue matches the
+published $\sawcount{27}$ modulo its prime.  The reconstruction from all twenty
+residues lies below the provisioned range, so the reconstruction tool reports it
+as consistent with nothing to correct, and the value matches the published
+$\sawcount{27}$ digit for digit.  The reconstruction re-check
+(Section~\ref{sec:impl}) repeated the arithmetic, and all 190 reconstructions
+that leave out two of the twenty residues give the same value.  To our
+knowledge this is the first independent reproduction of that term.
 
-The margin of this reconstruction is thin.  The value has 543 bits against
-558 bits of range, a margin of 15.7 bits, which is less than one modulus.
-Theorem~\ref{thm:rns} assumes that the value lies below the range, and the
-residues cannot show that by themselves.  For a reproduction the provisioning
-rule of Section~\ref{sec:integrity} takes that bound from the published value,
-which lies below the range.  The reconstruction tool printed the warning it
-gives for a margin under one modulus.  The match with the published value does
-not depend on the margin: the twenty moduli together span more than 600 bits.
-
-The passes carry the same cross-checks as those of $\sawcount{26}$.  Every
-pass wrote the same number of bytes, the number that
-equation~\eqref{eq:iobudget} predicts.  Every pass applied the same number of
-transitions and re-executed the same number of sampled units.  In all ten
-passes, none of the thirteen checks fails or warns, and the same two are
-skipped by design.
+The value has 543 bits against the 558 bits of the provisioned range, a
+margin of 15.7 bits, less than one modulus, which is why the reconstruction
+tool printed a warning.  Theorem~\ref{thm:rns} assumes that the value lies below
+the provisioned range, which the residues alone cannot show.  As for every
+reproduced term, the provisioning rule of Section~\ref{sec:integrity} takes
+this bound from the published value, which does lie below the range.  The match with the published value does not depend on the
+margin, because the twenty moduli together cover more than 600 bits.  The three
+cross-checks of the $\sawcount{26}$ passes hold here too, and in all ten passes
+no verifier check fails or warns, with the same two skipped by design.
 
 Passes 3 and 7 were each interrupted once, on 30 September and on 15 October,
 when the operating system's daily automatic update restarted the service that
-runs the engine.  Each resumed from its last checkpoint, on the same build of
-the engine, and redid the interrupted phase.  Its manifest counts the resume.
-The bytes the interrupted phase wrote are not in the byte counter, and the
-manifest bounds them by one phase's worth.  The two interrupted passes took
-84.61 and 84.54 hours.  The other eight lie between 82.90 and 83.22 hours, so
-each interruption cost about an hour and a half.  The ten passes ran from
-18 September to 23 October 2026, 833.9 hours in all.  Later on 15 October we
-excluded the service from such restarts on both dedicated servers.
+runs the engine.  Each interrupted pass resumed from its last
+checkpoint on the same engine version, redid the interrupted phase, and counted
+the resume in its manifest.  The bytes the interrupted phase wrote are not in
+the byte counter, and the manifest bounds them by one phase's worth.  Each
+interruption cost about an hour and a half (Table~\ref{tab:a27-passes}).  The
+ten passes ran from 18 September to 23 October 2026.  After the restart of 15 October we
+excluded the service from these restarts on both dedicated servers.
 
 \begin{table}[t]
 \caption{The ten passes that reconstruct $\sawcount{26}$, a grid of
-$25 \times 25$ cells.  Each pass carried two 31-bit moduli, written here as
-$2^{31}-d$ for the constant $d$ in the second column.  C3D and C2D are the two
-machine families of Table~\ref{tab:hardware}.  An interruptible machine is one
-the provider may reclaim, after which the pass resumes.  A standard machine is
-not interruptible.  A wall clock marked ${\geq}$ is a lower bound: pass 0's
-cell is the sum of its resumed run and the phases its first run finished.  Pass
-1's figure is the restarted run alone.  The last column is the number of
-verifier checks that failed.}
+$26 \times 26$ vertices.  Each pass carried two 31-bit moduli $2^{31}-d$, with
+$d$ in the second column.  C3D and C2D are the machine families of
+Table~\ref{tab:hardware}.  The provider may reclaim an interruptible machine
+but not a standard one, and a pass on a reclaimed machine resumes.  A wall clock marked
+${\geq}$ is a lower bound: pass 0's cell is its resumed run (50.05\,h) plus the
+two phases its first run finished (1.04\,h).  Pass 1's cell is its restarted run
+alone.  ``Failed'' counts failed verifier checks.}
 \label{tab:a26-passes}
 \footnotesize
 \setlength{\tabcolsep}{4pt}
@@ -235,21 +212,16 @@ All & 20 moduli & 9 machines & ${\geq}\,$469.7\,h & 231.5\,TB & $6.001\times10^{
 %% 15 Oct on both boxes).
 \begin{table}[t]
 \caption{The ten passes that reconstruct $\sawcount{27}$, a grid of
-$26 \times 26$ cells.  Each pass carried two 31-bit moduli, written here as
-$2^{31}-d$ for the constant $d$ in the second column.  They are the twenty
-moduli of Table~\ref{tab:a26-passes}, in the same order.  All ten passes ran one
-after another on the $\sawcount{27}$ server of Table~\ref{tab:hardware}, on one
-build of the engine, with split column 13 and 64 reader threads.  The eight
-passes that were not interrupted each peaked at 64.4\,GB (60.0\,GiB) of
-resident memory.  For passes 3 and 7 the log gives the peak of the resumed run
-alone, 55.7\,GB (51.9\,GiB).  Passes 3
-and 7 were each interrupted once and resumed, and their wall clock runs from
-start to end, the interruption included.  Their manifests bound the bytes
-written by the interrupted phase, which the byte counter does not include, at
-1.08\,TB each.  Wall clock ranges from 82.90 to 84.61 hours, a spread of 2.1\%.
-Bytes written, transitions and units re-executed are identical across all ten
-passes.  The last column is the number of verifier checks that failed.  No pass
-drew a warning.}
+$27 \times 27$ vertices, with the moduli and columns of
+Table~\ref{tab:a26-passes}.  All ten ran one after another on the
+$\sawcount{27}$ server of Table~\ref{tab:hardware}, on one engine version, with
+split column 13 and 64 reader threads.  The eight uninterrupted passes each
+peaked at 64.4\,GB (60.0\,GiB) of resident memory.  Passes 3 and 7 were each
+interrupted once and resumed.  Their wall clock includes the interruption, their
+logs give the peak of the resumed run alone, 55.7\,GB (51.9\,GiB), and their
+manifests bound the bytes of the interrupted phase, which the byte counter
+omits, at 1.08\,TB each.  Wall clock spreads by 2.1\%.  No pass drew a
+warning.}
 \label{tab:a27-passes}
 \footnotesize
 \setlength{\tabcolsep}{2.5pt}
@@ -275,67 +247,56 @@ All & 20 moduli & 1 machine & 833.9\,h & 685.5\,TB & $1.851\times10^{15}$ & 17\,
 
 \subsection{Hamiltonian paths and cycles}
 
-The engine computes Hamiltonian counts after the rule changes of
-Section~\ref{sec:variants}.  Table~\ref{tab:results-ham} reports six of them.
-Five fit in the memory of the desktop and were computed there, which changes
-what evidence they carry.  They do not use the disk schedule of
-Section~\ref{sec:engine}, so they have no manifest, no read-back digests
-and no spot-check re-execution.  The one mechanism of Section~\ref{sec:integrity}
-that still applies to them is the redundant moduli.  The sixth, the new term
-\seq{A003763}(14), kept its count array on disk and carries the whole integrity
-layer.
+Table~\ref{tab:results-ham} reports six Hamiltonian counts from the engine
+under the rule changes of Section~\ref{sec:variants}.  Five fit in the
+memory of the desktop and were computed there without the disk schedule, so of
+the integrity layer only the redundant moduli apply to them: they have no
+manifest, read-back digests or spot-check re-execution.  The sixth, the new term \seq{A003763}(14), kept its count array
+on disk and carries the whole integrity layer.
 
 Three of the five are new terms of \seq{A001184}, which counts Hamiltonian
 paths between opposite corners.  To our knowledge no such count on a grid of
 $19 \times 19$ or more vertices has been published.  The largest published
 value is for $17 \times 17$ vertices~\citep[Table~6]{bousquetmelou2005saw},
-which is also where the sequence entry stops~\citep{oeis:A001184}.  We give their digit counts here and
-leave the decimal values in the artifact (Section~\ref{sec:repro}).  Two of the
-three, the 19-vertex and 21-vertex counts, were confirmed modulo two primes, the
-first two moduli of our computation ($2^{31}-1$ and $2^{31}-19$), by the
-separately written Hamiltonian program of Table~\ref{tab:programs}.  It was
-written around a different data structure, in a separate session of the same AI
-tool (Section~\ref{sec:ai-use}), and it shares only the modular-arithmetic types with the engine.  %% A001184(11) check attempts: the cloud run (deploy/hamref_vm.sh) was lost when the
+where the database entry also stops~\citep{oeis:A001184}.  The separately written
+Hamiltonian program confirmed the 19-vertex and 21-vertex counts modulo the
+first two of our moduli, $2^{31}-1$ and $2^{31}-19$.  It uses a different data
+structure and shares only the modular-arithmetic types with the engine
+(Table~\ref{tab:programs}), but it came from a separate session of the same AI
+tool (Section~\ref{sec:ai-use}).  %% A001184(11) check attempts: the cloud run (deploy/hamref_vm.sh) was lost when the
 %% cloud campaign ended; the rerun log is artifacts/ham/hampath-N22/hamref-w23-capped.txt
 %% (start 2026-10-23 07:23:27 UTC, killed at the cap 2026-11-04 00:13:47 UTC = 11.7 days,
 %% schedule 0 only; schedule 1 skipped by decision, hence its exit 127).
-The same check at
-23 vertices per side was tried twice and stopped both times before it finished.
-The first attempt, on a rented high-memory machine, ended with our campaign on
-that provider.  The second ran modulo $2^{31}-1$ alone on the $\sawcount{27}$
-server after the $\sawcount{27}$ campaign ended, and we stopped it after 11.7 days to limit
-its cost.  The 23-vertex count therefore rests on the engine alone, checked
-against nothing external.
+The same check at 23 vertices per side was stopped twice before it finished.
+The first, on a high-memory cloud machine, ended when we stopped using the
+cloud machines.  The second ran modulo $2^{31}-1$ alone on the
+$\sawcount{27}$ server after the $\sawcount{27}$ campaign ended, and we stopped
+it after 11.7 days to limit its cost.
+The 23-vertex count therefore rests on the engine alone.
 
-The \seq{A003763}(11) and \seq{A003763}(12) rows are reproductions, and both
-reconstructions equal the published values.  The 22-vertex reconstruction sits
-15 bits below the product of the eight smallest moduli, and the 24-vertex
-reconstruction 28 bits below the product of the ten smallest of its twelve.
-Both margins are under one modulus, so the size bound that
-Theorem~\ref{thm:rns} assumes comes from the published values, as the
-provisioning rule provides for a reproduction.
+The reproduced terms \seq{A003763}(11) and \seq{A003763}(12) match the
+published values.  Their margins are under one modulus.  As for every reproduced term, the upper
+bound on the value that Theorem~\ref{thm:rns} assumes comes from the published
+values.
 
 \begin{table}[t]
-\caption{Hamiltonian results from the engine under the rule changes of
-Section~\ref{sec:variants}.  \seq{A001184} counts Hamiltonian paths between
-opposite corners and is indexed by $i$, with $2i+1$ vertices per side.  \seq{A003763}
-counts Hamiltonian cycles and is indexed by $i$, with $2i$ vertices per side.
-``Method'' is where the count array lived.  The five rows marked ``in memory''
-held it in the desktop's memory and updated one array in place.  The row marked
-``on disk'' used the disk schedule of Section~\ref{sec:engine} on the
-\seq{A003763}(14) server of Table~\ref{tab:hardware}, with the whole integrity layer on.
-``Margin'' is how far the reconstructed value sits below the
-product of the moduli less the two redundant ones, so a margin under 31 bits is
-under one modulus.  ``Reproduction'' marks a term that was already published,
-which serves as a check on the rule changes, and ``new'' a term this work adds.
-For a new term, ``confirmed by the separately written Hamiltonian program''
-means that program computed the same residues modulo two primes.  It came
-from a separate session of the same AI tool (Section~\ref{sec:ai-use}), and it
-shares only the modular-arithmetic types with the
-engine.  ``Single implementation'' means only the engine has computed the
-term: for \seq{A001184}(11) both attempts at a check by the separately written
-Hamiltonian program were stopped before they finished, and \seq{A003763}(14) is far
-beyond what that program can hold in memory.}
+\caption{Hamiltonian counts from the engine under the rule changes of
+Section~\ref{sec:variants}.  \seq{A001184}($i$) counts Hamiltonian paths
+between opposite corners on $2i+1$ vertices per side, and \seq{A003763}($i$)
+Hamiltonian cycles on $2i$ vertices per side.  ``Method'' says where the count array lived:
+in the desktop's memory, updated in place, or on disk under the disk schedule
+of Section~\ref{sec:engine}, on the \seq{A003763}(14) server of
+Table~\ref{tab:hardware} with the whole integrity layer on.  ``Margin'' is
+how far the reconstructed value sits below the provisioned range, the product
+of the moduli less the two redundant ones, so a margin under 31 bits is under
+one modulus.  ``Reproduction'' marks a published term that our value matches,
+which checks the rule changes.  ``Confirmed''
+means the separately written Hamiltonian program (Table~\ref{tab:programs}),
+from a separate session of the same AI tool (Section~\ref{sec:ai-use}),
+computed the same residues modulo two primes.  ``Engine alone'' means only the
+engine has computed the term: both checks of \seq{A001184}(11) by that program
+were stopped before they finished, and \seq{A003763}(14) is far beyond what it
+can hold in memory.}
 \label{tab:results-ham}
 \footnotesize
 \setlength{\tabcolsep}{4pt}
@@ -345,17 +306,17 @@ Sequence & Object & \begin{tabular}[b]{@{}r@{}}Vertices\\per side\end{tabular}
   & Digits & Moduli & Margin & Method & Status \\
 \midrule
 \seq{A003763}(11) & cycles & 22 & 71 & 10 & 15 bits
-  & in memory & reproduction, matches the published value \\
+  & in memory & reproduction \\
 \seq{A003763}(12) & cycles & 24 & 85 & 12 & 28 bits
-  & in memory & reproduction, matches the published value \\
+  & in memory & reproduction \\
 \seq{A003763}(14) & cycles & 28 & 118 & 16 & 43 bits
-  & on disk & new, single implementation \\
-\seq{A001184}(9) & paths between opposite corners & 19 & 52 & 10 & 76 bits
-  & in memory & new, confirmed by the separately written Hamiltonian program \\
-\seq{A001184}(10) & paths between opposite corners & 21 & 65 & 12 & 97 bits
-  & in memory & new, confirmed by the separately written Hamiltonian program \\
-\seq{A001184}(11) & paths between opposite corners & 23 & 78 & 12 & 51 bits
-  & in memory & new, single implementation \\
+  & on disk & new, engine alone \\
+\seq{A001184}(9) & paths & 19 & 52 & 10 & 76 bits
+  & in memory & new, confirmed \\
+\seq{A001184}(10) & paths & 21 & 65 & 12 & 97 bits
+  & in memory & new, confirmed \\
+\seq{A001184}(11) & paths & 23 & 78 & 12 & 51 bits
+  & in memory & new, engine alone \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -364,18 +325,15 @@ Sequence & Object & \begin{tabular}[b]{@{}r@{}}Vertices\\per side\end{tabular}
 \seq{A003763}(14) counts the Hamiltonian cycles on a grid of $28 \times 28$
 vertices.  %% Live OEIS check: lit/prior-art-check-2026-11-26.md (A003763 rev 93 ends at n = 13).
 It is not in the sequence database as of 26 November 2026, and to
-our knowledge no count of Hamiltonian cycles on this grid has been published
-elsewhere.  The largest published value is for $26 \times 26$
-vertices~\citep{pettersson2014hamiltonian,oeis:A003763}.  Searches of the
-sequence database and the web for the digits of our value returned nothing.
-Eight passes carried sixteen 31-bit prime moduli, two to a pass, all on the
-\seq{A003763}(14) server of Table~\ref{tab:hardware}.  Table~\ref{tab:ham28-passes} is
-one row per pass.  Reconstructing from all sixteen residues gives a value below
-the product of the fourteen smallest moduli, which the reconstruction tool
-reports as consistent.  The two redundant moduli had nothing to correct.  The
-value is the 118-digit number
-below, in groups of ten digits from the left.  The same digits are in the
-artifact (Section~\ref{sec:repro}).
+our knowledge no such count has been published elsewhere.  The largest published value is for $26 \times 26$
+vertices~\citep{pettersson2014hamiltonian,oeis:A003763}.  Searching the
+sequence database and the web for its digits found nothing.
+Eight passes carried sixteen 31-bit prime moduli, two to a pass, on the
+\seq{A003763}(14) server (Table~\ref{tab:ham28-passes}).  The reconstruction
+from all sixteen residues lies below the provisioned range, the product of the
+fourteen smallest moduli, so the reconstruction tool reports it as consistent
+with nothing to correct.  The value, also in the artifact
+(Section~\ref{sec:repro}), is
 \begin{center}
 \begin{minipage}{0.9\linewidth}
 \raggedright\small\ttfamily
@@ -393,84 +351,69 @@ artifact (Section~\ref{sec:repro}).
 57298302
 \end{minipage}
 \end{center}
-\noindent The value has 391 bits against
-434 bits of range, a margin of 43 bits.  That is more than one modulus, so the
-caveat about thin margins above does not apply here.  The reconstruction
-re-check (Section~\ref{sec:impl}) repeated the arithmetic.  It found that the value reduces to the recorded residue modulo each of the sixteen
-primes, and that all 120 reconstructions that leave out two of the sixteen
-residues give the same value.
+\noindent It has 391 bits against the 434 bits of the provisioned range, a
+margin of 43 bits, more than one modulus.  The reconstruction re-check
+(Section~\ref{sec:impl}) found that the value reduces to the recorded residue
+modulo each of the sixteen moduli, and that all 120 reconstructions that leave
+out two of the sixteen residues give the same value.
 
-The passes carry the same cross-checks as those of $\sawcount{26}$.  Every pass
-wrote the same number of bytes, and the verifier checks that number against
-the sizes of the two sets of states that each row writes.  Every pass applied
-the same number of transitions and re-executed the same number of sampled units.
-In all eight passes, none of the thirteen checks fails or warns, and the same
-two are skipped by design.
+As for $\sawcount{26}$, every pass has the same counts of bytes written,
+transitions applied and sampled units re-executed.
+In all eight passes no verifier check fails or
+warns, with the same two skipped by design.  Pass 2 was interrupted once, on
+29 September, by the same kind of automatic restart as passes 3 and 7 of
+$\sawcount{27}$, and resumed in the same way.
 
-Pass 2 was interrupted once, on 29 September.  The operating system's daily
-automatic update restarted the service that runs the engine, and the pass
-resumed from its last checkpoint, on the same build of the engine.  The resume
-redid the interrupted phase, and the manifest of the pass counts the resume.
-The bytes the interrupted phase wrote are not in the byte counter, and the
-manifest bounds them by one phase's worth.
-
-No published value exists to compare the new term against, so the remaining
-check is plausibility.  Table~\ref{tab:ham28-trend} gives the second
-differences of $\log_{10}$ of the sequence.  They fall smoothly from $i = 9$ to
-$i = 13$, and the new term continues the trend.  This check catches only gross
-errors.  A value off by a factor of two would move the last second difference
-by 0.30.  A value off by one part in a thousand would move it by about 0.0004,
-which is no more than the trend moves from one term to the next.
+With no published value to compare the new term against, we can only check
+that it is plausible.  The second differences of $\log_{10}$ of the
+sequence (Table~\ref{tab:ham28-trend}) fall smoothly from $i = 9$ to $i = 13$,
+and the new term continues the trend.  This catches only gross errors.  A value
+off by a factor of two would move the last second difference by 0.30, and a
+value off by one part in a thousand only by about 0.0004, no more than the
+trend moves from one term to the next.
 
 No program other than the engine has checked this term, and none of ours can.
-The separately written Hamiltonian program keeps its states in a hash table, and for
-cycles it would already need an estimated 180\,GB of memory at 24 vertices per
-side.  A grid of 28 vertices per side is far beyond any machine we have.  The
-term therefore rests on the engine alone and on sixteen mutually consistent
-residues, and it is not independently confirmed.  All sixteen residues came
-from one server, so their consistency rules out a fault in one pass, but not a
-repeatable fault of that machine or a logic error.  Two other checks bear on
-the engine's cycle rule.  The same rule changes reproduce \seq{A003763}(11) and
-\seq{A003763}(12) in Table~\ref{tab:results-ham}.  And on small grids our tests
-check, for the cycle rule, that the disk schedule gives the same answer and the
-same final count array as the in-memory sweep.
+The separately written Hamiltonian program keeps its states in a hash table,
+and for cycles it would already need an estimated 180\,GB of memory at
+24 vertices per side.  The term is therefore not independently confirmed.  It
+rests on the engine alone and on sixteen mutually consistent residues from one
+server, whose consistency rules out a fault in one pass, but not a repeatable
+fault of that machine or a logic error.  Two other checks bear on the cycle rule.  The same rule changes
+reproduce \seq{A003763}(11) and \seq{A003763}(12), and on small grids our tests
+check that the engine on disk gives the same value and the same final count
+array as the engine in memory.
 
-\paragraph{Terms computed by one program.}
-Two of the new terms rest on the engine alone: \seq{A003763}(14) and
-\seq{A001184}(11).  The paragraphs above give the checks on \seq{A003763}(14).
-\seq{A001184}(11) was computed in memory on the desktop, whose memory has no
-error correction, and its one check is that its twelve residues are mutually
-consistent.  That rules out a fault confined to one pass, but not a fault that
-the machine repeats.  For both terms, the checks do not cover a logic error in
-the rule changes of Section~\ref{sec:variants} that shows only on grids wider
-than those we compared.  The widest such grid has 24 vertices per side for
-cycles, where we reproduced the published \seq{A003763}(12), and 21 for paths,
-where the separately written Hamiltonian program confirmed \seq{A001184}(10).
+\paragraph{Terms that rest on the engine alone.}
+Like \seq{A003763}(14), the new term \seq{A001184}(11) rests on the engine
+alone.  It was computed in memory on the
+desktop, whose memory has no error correction.  The only check on it is that
+its twelve residues are mutually consistent, which rules out a fault confined
+to one pass but not a fault that the machine repeats.  For both terms, what we
+checked does not cover a logic error in the rule changes of
+Section~\ref{sec:variants} that shows only on grids wider than those we
+compared: 24 vertices per side for cycles, where we reproduced
+\seq{A003763}(12), and 21 for paths, where the separately written Hamiltonian
+program confirmed \seq{A001184}(10).
 
-In the work we surveyed, each new record term came from a single program, and
-the validation reported, when any is, is that the program reproduces previously
-published smaller
+In the work we surveyed, each new record term came from a single program,
+validated, when at all, by reproducing previously published smaller
 terms~\citep{jensen1999polygons,iwashita2012zdd,iwashita2013grid,pettersson2014hamiltonian}.
 Pettersson also checked that the reconstructed value does not change when a few
-more moduli are computed than the size requires~\citep[Sec.~4]{pettersson2014hamiltonian}.
+more moduli are computed than the value needs~\citep[Sec.~4]{pettersson2014hamiltonian}.
 Several papers state no validation~\citep{bousquetmelou2005saw,jensen2003parallel,clisby2012transfer}.
 The one independent recomputation we found is Iwashita et al.'s confirmation of
 Spaans's terms $\sawcount{23}$ to $\sawcount{25}$~\citep[Sec.~5]{iwashita2013grid}.
 
 \begin{table}[t]
 \caption{The eight passes that reconstruct \seq{A003763}(14), the Hamiltonian
-cycles on a grid of $28 \times 28$ vertices.  Each pass carried two 31-bit
-moduli, written here as $2^{31}-d$ for the constant $d$ in the second column.
-They are the same sixteen moduli as in passes 0 to 7 of
-Table~\ref{tab:a26-passes}.  All eight passes ran one after another on the
-\seq{A003763}(14) server of Table~\ref{tab:hardware}, with split column 13, a memory
-budget flag of 20\,GiB and 64 reader threads.  Pass 2 was interrupted once and
-resumed, and its wall clock runs from its start to its end, the interruption
-included.  Its manifest bounds the bytes written by the interrupted phase, which
-the byte counter does not include, at 2.25\,TB.  Wall clock ranges from 85.3 to 86.8
-hours, a spread of 1.8\%.  Bytes written, transitions and units re-executed are
-identical across all eight passes.  The last column is the number of verifier
-checks that failed.  No pass drew a warning.}
+cycles on a grid of $28 \times 28$ vertices, with the columns of
+Table~\ref{tab:a26-passes} and the moduli of its passes 0 to 7.  All eight ran
+one after another on the \seq{A003763}(14) server of Table~\ref{tab:hardware},
+with split column 13, a memory budget of 20\,GiB and 64 reader threads.  Pass 2
+was interrupted once and resumed.  Its wall clock includes the interruption,
+and its manifest bounds the bytes of the interrupted phase, which the byte
+counter omits, at 2.25\,TB.  Wall clock spreads by 1.8\%.  No pass drew a
+warning.}
 \label{tab:ham28-passes}
 \footnotesize
 \setlength{\tabcolsep}{2.5pt}
@@ -493,12 +436,12 @@ All & 16 moduli & 1 machine & 689.7\,h & 876.4\,TB & $6.112\times10^{14}$ & 56\,
 \end{table}
 
 \begin{table}[t]
-\caption{The plausibility check on \seq{A003763}(14).  Write $L(i)$ for
-$\log_{10}\seq{A003763}(i)$.  The second difference at $i$ is
-$L(i) - 2L(i-1) + L(i-2)$.  The terms up to $i = 13$ are the published values,
-and the term at $i = 14$ is ours.  A smooth trend says the new term has
-about the size the earlier terms predict.  It cannot see an error smaller than
-about one part in a thousand.}
+\caption{The plausibility check on \seq{A003763}(14).  $L(i)$ is
+$\log_{10}\seq{A003763}(i)$, and the second difference at $i$ is
+$L(i) - 2L(i-1) + L(i-2)$.  Terms up to $i = 13$ are published, and the term at
+$i = 14$ is ours.  A smooth trend says the new term is about as large as the
+earlier terms predict, but it cannot see an error smaller than about one part
+in a thousand.}
 \label{tab:ham28-trend}
 \small
 \begin{tabular}{@{}rrrr@{}}
@@ -585,57 +528,48 @@ $i$ & Vertices per side & $L(i)$ & Second difference \\
 \filldraw[aband] (38,46) rectangle (40,49);
 \node[tny, anchor=west] at (40.4,47.5) {measured, abandoned};
 \end{tikzpicture}
-\caption{The campaigns in calendar time, in coordinated universal time, drawn
-from the dates in the campaign logs.  Each bar is one group of machines
-working on one term.  Where a log gives only a bound, the bar starts at the
-earliest time it allows.  The tick in the $\sawcount{26}$ bar is the time the build its other eight
-machines ran was committed, a lower bound for their start.  Ticks in the two
-dedicated-server bars mark the passes the verifier attested, and each of those
-bars ends when the verifier attested its last pass: 23 October 2026 for
-$\sawcount{27}$ and 17 October for \seq{A003763}(14).  The abandoned cloud
-attempt at $\sawcount{27}$ was last logged on 11 September.}
+\caption{The campaigns in calendar time (coordinated universal time), from the
+dates in the campaign logs.  Each bar is one group of machines working on one
+term.  Where a log gives only a bound, the bar starts at the earliest time it
+allows.  The tick in the $\sawcount{26}$ bar is when the engine version run by
+its other eight machines was added to the repository, a lower bound for their
+start.  Ticks in the two dedicated-server bars mark the passes the verifier
+attested, and each of those bars ends when it attested the last pass.}
 \label{fig:timeline}
 \end{figure}
 
 \subsection{Cost of a term}
 
-Figure~\ref{fig:timeline} places the campaigns in calendar time, and
-Table~\ref{tab:campaign-cost} puts the three completed campaigns side by side.
-Passes and machine hours come from the logs of the campaigns and of their
-passes, and bytes written from the manifests of the passes.  Money for the
-two campaigns on the dedicated servers is their machine hours times the hourly
-rates of Table~\ref{tab:hardware}, so rented hours outside the passes are left
-out.  For $\sawcount{26}$ there is no separate figure.  The cloud bill covers
-everything we ran in the cloud.  That includes the $\sawcount{26}$ campaign, the
-abandoned attempt at $\sawcount{27}$, and volumes kept while their machines were
-stopped.  It also includes machines outside Table~\ref{tab:hardware}: test
-machines, and the high-memory machine of the stopped Hamiltonian check.  The
-bill does not separate them.  In all it came to about 37\,000 New Taiwan
-dollars at list price.  A phase
-that is interrupted and redone also writes up to one phase's worth that the
-byte counter does not see.  The manifests bound that extra at 0.51\,TB for each
-of two $\sawcount{26}$ passes, at 1.08\,TB for each of two $\sawcount{27}$
-passes, and at 2.25\,TB for one \seq{A003763}(14) pass.
+Table~\ref{tab:campaign-cost} puts the three completed campaigns side by side,
+and Figure~\ref{fig:timeline} places them in calendar time.  For
+$\sawcount{26}$ the table gives no money figure, because one cloud
+bill covers everything we ran in the cloud.  Besides the $\sawcount{26}$
+campaign, it covers the abandoned attempt at $\sawcount{27}$, volumes kept
+while their machines were stopped, machines for tests, and the high-memory machine
+of the stopped Hamiltonian check.  In all it came to about 37\,000 New Taiwan
+dollars at list price.
 
-Drive endurance is the figure a reader planning a campaign on a limited budget
-needs most, and its basis differs from campaign to campaign.  The
-$\sawcount{26}$ passes wrote to the provider's network volumes, whose drives the
-provider manages, so drive endurance does not apply to us.  The
-\seq{A003763}(14) passes wrote to two Samsung PM983 drives of 3.84\,TB in a
-stripe, so each drive took about half of the total.  We found no endurance
-rating for that drive from its manufacturer, so the cell gives bytes per drive
-rather than a fraction of a rating.  For $\sawcount{27}$ the basis is the
-manufacturer's rating for its KIOXIA CD7-R drives, one drive write per day for
-five years~\citep{kioxia:cd7r}, from which we derive 7\,008\,TB per drive.
-These two drives also form a stripe, so each took about 343\,TB of the
-685.5\,TB, or 4.9\% of that rating.
+The byte counts omit what an interrupted phase wrote before it was redone, at
+most one phase's worth.  The manifests bound it at
+0.51\,TB for each of two $\sawcount{26}$ passes, at 1.08\,TB for each of two
+$\sawcount{27}$ passes, and at 2.25\,TB for one \seq{A003763}(14) pass.
 
-The drives' own counters agree with the even split.  We read them during
-pass 8 and again after pass 9.  Between the two readings, each drive's count of
-bytes written rose by 54.3\,TB, 108.6\,TB in all.  The engine's byte counter
-recorded 109.17\,TB over the same span, so the ratio of the two is 0.995.  The
-drives had been used before we rented the server, so their own wear
-indicators, 2\% and 6\% at both readings, include use that is not ours.
+The basis for drive endurance differs by campaign.  The $\sawcount{26}$ passes
+wrote to network volumes whose drives the provider manages, so endurance does
+not apply to us.  The \seq{A003763}(14) passes wrote to two Samsung PM983 drives of
+3.84\,TB that split the writes evenly, about half each.  We found no endurance
+rating for that drive from its manufacturer, so the table gives bytes per drive
+only.  The two KIOXIA CD7-R drives of the $\sawcount{27}$ server also split the
+writes evenly, so each took about 343\,TB of the 685.5\,TB.  Their
+manufacturer's rating, one drive write per day for five
+years~\citep{kioxia:cd7r}, gives 7\,008\,TB per drive, so each used 4.9\% of
+it.
+
+The drives' own counters agree with the even split.  Between readings during
+pass 8 and after pass 9, each drive's count of bytes written rose by 54.3\,TB,
+108.6\,TB in all, against 109.17\,TB on the engine's byte counter, a ratio of
+0.995.  Their wear indicators, 2\% and 6\% at both readings, include use from
+before we rented the server.
 %% Drive counters: artifacts/a27/hel1/nvme-health-2026-10-17.txt and
 %% nvme-health-2026-10-23.txt (the second file states the ledger span).
 
@@ -648,16 +582,14 @@ indicators, 2\% and 6\% at both readings, include use that is not ours.
 %% "about 37,000": the report may not be filtered to the project; the billing account's
 %% two unrelated projects were about 1% of spend in the earlier reconciliation.
 \begin{table}[t]
-\caption{Cost of each campaign.  ``Machines'' names the rows of
-Table~\ref{tab:hardware} the passes ran on.  ``Machine hours'' is the sum of
-the wall clock of the passes, so it counts one machine for one hour whatever
-its core count: eight cores for $\sawcount{26}$ and sixteen for
-$\sawcount{27}$ and \seq{A003763}(14).  ``Written'' is what the engine's byte counter records.
-``Endurance used'' has the basis the text gives for each row.  For the
-dedicated servers, ``Money'' is the machine hours times the server's hourly
-rate in Table~\ref{tab:hardware}.  It leaves out rented hours outside the
-passes.  For $\sawcount{26}$ the cloud bill gives no separate figure, and the
-text gives the bill's total.}
+\caption{Cost of each campaign.  ``Machines'' names rows of
+Table~\ref{tab:hardware}.  ``Machine hours'' sums the wall clock of the passes,
+counting one machine for one hour whatever its core count: eight cores for
+$\sawcount{26}$ and sixteen for the other two.  ``Written'' is the
+engine's byte counter.  ``Money'' is machine hours times the hourly rate
+of Table~\ref{tab:hardware}, without rented hours outside the passes, and the
+cloud bill gives no separate figure for $\sawcount{26}$.  The text gives the
+basis of ``Endurance used'' for each row.}
 \label{tab:campaign-cost}
 \footnotesize
 \setlength{\tabcolsep}{4pt}
@@ -667,7 +599,7 @@ Term & Passes & Machines & \begin{tabular}[b]{@{}r@{}}Machine\\hours\end{tabular
   & \begin{tabular}[b]{@{}r@{}}Written\\per pass\end{tabular} & \begin{tabular}[b]{@{}r@{}}Written\\in total\end{tabular}
   & Money & \begin{tabular}[b]{@{}r@{}}Endurance\\used\end{tabular} \\
 \midrule
-$\sawcount{26}$ & 10 & nine cloud machines, network SSD & ${\geq}\,$469.7 & 23.15\,TB
+$\sawcount{26}$ & 10 & nine cloud machines, SSD-backed volumes & ${\geq}\,$469.7 & 23.15\,TB
   & 231.5\,TB & --- & does not apply \\
 $\sawcount{27}$ & 10 & the $\sawcount{27}$ server, local NVMe & 833.9 & 68.55\,TB
   & 685.5\,TB & \texteuro355 & about 343\,TB per drive, 4.9\% of the rating \\
@@ -686,67 +618,55 @@ $\sawcount{27}$ & 10 & the $\sawcount{27}$ server, local NVMe & 833.9 & 68.55\,T
 %% a(26) pass 2 manifest and residue file, 0.57-0.58 s over three runs).
 The artifact is the repository this paper was built from.
 \todo{public archive of the release and its DOI; neither exists yet.}
-It holds the source of the production engine and its tests, the separately written
-Hamiltonian program, the Python prototypes, the drawing check, the separately
-written lemma check of Appendix~\ref{app:glue}
-(\texttt{tools/glue\_indep\_check.py}) and its log, the reconstruction
-re-check, and the scripts that set up and drove every campaign on the
-cloud machines and the dedicated servers.  For every pass of every finished
-campaign it holds the pass's log, manifest, attestation and residues.  For every
-completed campaign it holds the reconstruction verdict and the decimal value:
-the digits of $\sawcount{26}$, $\sawcount{27}$ and \seq{A003763}(14) are there
-in full, as are those of the three new terms of \seq{A001184}.  For the
-$\sawcount{27}$ server it also holds the memory-error readings behind
-Table~\ref{tab:ecc} and the drive readings behind the endurance figures above.
-Section~\ref{sec:impl} names the programs.
-
-The artifact supports three levels of rerunning.
+It holds the source of every program of Table~\ref{tab:programs}, the tests,
+the log of the separately written lemma check of Appendix~\ref{app:glue}, and
+the scripts that set up and drove every campaign.  For every pass of every
+finished campaign it holds the log, manifest, attestation and residues.  It holds
+the reconstruction verdict and decimal value of every completed campaign, and
+the decimal values of the three new terms of \seq{A001184}.  It also holds the
+memory-error readings of the $\sawcount{27}$ server behind Table~\ref{tab:ecc}
+and the drive readings behind the endurance figures above.  The logs and file names give grid sizes in cells per side,
+one fewer than vertices per side.
 
 \paragraph{Minutes, on any Linux machine with a Rust compiler.}  The test suite,
-which continuous integration runs on a hosted Linux runner on every push,
-checks $\sawcount{2}$ to $\sawcount{14}$ exactly against the published values,
-the Hamiltonian rule changes against published cycle and path counts, and the
-disk schedule against the in-memory sweep.  A small end-to-end demonstration
-runs six passes at 15 vertices per side through the whole integrity layer,
-attests one of them, reconstructs $\sawcount{15}$ from the twelve residues and
-compares it with the published value, and then injects the eight faults of
-Table~\ref{tab:tamper}.  On the desktop it took 9.33 seconds with the engine
-already built, and its log is part of the artifact.
+which the test machine runs on every push to the repository, checks $\sawcount{2}$ to $\sawcount{14}$ exactly against the
+published values, the Hamiltonian rule changes against published cycle and
+path counts, and the engine on disk against the engine in memory.  A small
+demonstration runs six passes at 15 vertices per side with the whole integrity
+layer on, attests one, reconstructs $\sawcount{15}$ from the twelve residues and
+compares it with the published value, then injects the eight faults of
+Table~\ref{tab:tamper}.  It took 9.33 seconds on the desktop with the engine
+already built, and its log is in the artifact.
 
 \paragraph{Hours, on the desktop.}  The same demonstration at 20 vertices per
 side gives the verifier timing of Section~\ref{sec:verifier} and rows (a) to (e)
-of Table~\ref{tab:tamper}.  Rows (f) to (h) come from the small demonstration.
-A companion script reruns the configurations of Table~\ref{tab:cost}, one
-memory budget at a time.  The regression gate that
-runs after every engine change adds the published residues of $\sawcount{15}$
-to $\sawcount{21}$, an out-of-core pass of $\sawcount{21}$ whose final hash it
-compares with a recorded value, and in its long form $\sawcount{22}$,
-$\sawcount{23}$ and \seq{A003763}(10).  One script reproduces the desktop pass
-of $\sawcount{25}$ in Table~\ref{tab:results-saw}.  The in-memory rows of
-Table~\ref{tab:results-ham} come from one driver script on the desktop.
-%% Pass times ("secs") and peaks ("peak RSS MiB", the process's VmHWM) are from
+of Table~\ref{tab:tamper}, and rows (f) to (h) come from the small one.  A
+companion script reruns the configurations of Table~\ref{tab:cost}.  The
+regression test of Section~\ref{sec:impl} adds the published
+residues of $\sawcount{15}$ to $\sawcount{21}$, an on-disk pass of
+$\sawcount{21}$ whose final hash it compares with a recorded value, and, in its
+long form, $\sawcount{22}$, $\sawcount{23}$ and \seq{A003763}(10).  One script
+reproduces the desktop pass of $\sawcount{25}$ in Table~\ref{tab:results-saw},
+and another the in-memory rows of Table~\ref{tab:results-ham}.
+%% Peaks ("peak RSS MiB", the process's VmHWM) are from
 %% artifacts/ham/{hampath-N18,hampath-N20,hampath-N22,hamcycle-N21,hamcycle-N23}/pass*.log,
-%% the same rows as artifacts/ham-records.log.  Seconds per pass: 21.62-21.92,
-%% 236.06-236.93, 1247.82-1257.49, 395.19-405.15, 2125.03-2144.63.  Largest
+%% the same rows as artifacts/ham-records.log.  Largest
 %% peaks: 828, 6559, 26374, 10152, 40729 MiB.  Sum over the 40 passes: 44141.6 s.
-Its logs record the time and the peak resident memory of every pass.  One pass
-took about 22 seconds for \seq{A001184}(9), 4 minutes for \seq{A001184}(10), 21
-minutes for \seq{A001184}(11), 7 minutes for \seq{A003763}(11) and 36 minutes
-for \seq{A003763}(12).  In the same order, the passes peaked at no more than
-0.87, 6.9, 27.7, 10.6 and 42.7\,GB of resident memory.  The 40 passes that gave the
-residues took 12.3 hours in all.
+In the logs of that script, the passes for \seq{A001184}(9), (10) and (11) and
+\seq{A003763}(11) and (12) peaked at no more than 0.81, 6.4, 25.8, 9.9 and
+39.8\,GiB of resident memory, and the 40 passes that gave the residues took
+12.3 hours in all.
 
-\paragraph{Days to weeks, on rented machines.}  The campaigns themselves are
-released as the scripts that ran them, with their settings, and as the
-per-pass files listed above.  We do not expect a reader to rerun them.  What
-a reader can do in seconds is check those files: rerun the verifier on a
-released manifest, which took 0.58 seconds on the desktop for pass 2 of
-$\sawcount{26}$ (its log is part of the artifact), reconstruct a term from all of its
-released residues and compare it with the published value, and repeat the
-reconstructions of $\sawcount{27}$ and \seq{A003763}(14) with the reconstruction
-re-check, including their 190 and 120 reconstructions that leave out two
-residues.  These checks cover Tables~\ref{tab:a26-passes},
-\ref{tab:a27-passes}, \ref{tab:ham28-passes} and~\ref{tab:exposure}.
-They establish what the integrity layer establishes and no more: that the
-manifests, attestations and residues are consistent with each other, not that the
-computation was correct.
+\paragraph{Days to weeks, on rented machines.}  The campaigns are released as
+the scripts that ran them, with their settings, and as the per-pass files
+above.  We do not expect a reader to rerun them, but checking those
+files takes seconds.  The verifier took 0.58 seconds on the desktop for the
+released manifest of pass 2 of $\sawcount{26}$, and its log is in the artifact.
+A reader can also reconstruct a term from its released residues and compare it
+with the published value, and repeat the reconstruction re-check for
+$\sawcount{27}$ and \seq{A003763}(14), including the reconstructions that
+leave out two residues.  These checks cover
+Tables~\ref{tab:a26-passes}, \ref{tab:a27-passes}, \ref{tab:ham28-passes}
+and~\ref{tab:exposure}.  They establish what the integrity layer establishes
+and no more: that the manifests, attestations and residues are consistent with
+each other, not that the computation was correct.

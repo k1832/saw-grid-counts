@@ -1,24 +1,19 @@
-%% APPENDIX: PROOF OF THE JOINING CONDITION
-%% The full proof of Lemma lem:glue (discussion section), whose outline stays
-%% in the discussion, and the full proof of the matching statement for a cut
-%% between two rows.  Both are statements about counts of partial drawings.
-%% Property (S), that the sweep computes those counts, is stated, sketched and
-%% checked here but not proved.  The symbols defined here are local to this
-%% appendix.
+%% APPENDIX: full proofs of Lemma lem:glue (outlined in the discussion) and
+%% Proposition prop:rowcut.  Property (S) is stated, sketched and checked here,
+%% not proved.  The lemma-check results are stated in full only here.
 %% Status: real prose.
-\section{Proof of the joining condition}
+\section{Proof of the joining lemma}
 \label{app:glue}
 
-This appendix proves Lemma~\ref{lem:glue}, and then
+This appendix proves the joining lemma, Lemma~\ref{lem:glue}, and
 Proposition~\ref{prop:rowcut}, the matching statement for a cut between two
-rows.  Both are statements about numbers of partial drawings, and both are
-proved in full here.  A separate question is whether a sweep of the top part
-computes those numbers.  That is property~(S) below.  It is an instance of
-the invariant the sweep is built to keep, the invariant every count in this
-paper rests on, but we do not prove it.  We sketch why it holds, and the drawing check confirms it state
-by state at small sizes (Section~\ref{sec:halfgrid} and
-Section~\ref{sec:repro}).  The symbols defined in this appendix are local to
-it.
+rows.  Both are statements about numbers of partial drawings, proved in full
+here.  Whether a sweep of the top part computes those numbers is a separate
+question, property~(S) below.  Property~(S) is a special case of a statement,
+sketched below, that the sweep is built to keep after every layer and that
+every count in this paper rests on.  We do not prove (S), but the drawing check confirms it state
+by state at small sizes.  The symbols defined here are local to this
+appendix.
 
 \subsection{The grid, the walks and the two parts}
 
@@ -28,8 +23,7 @@ each adjacent pair is an edge.  Row $0$ holds the start corner $p = (0,0)$, and 
 corner is $q = (\nverts-1, \nverts-1)$.  A \emph{walk} is a corner-to-corner
 self-avoiding walk, as in Section~\ref{sec:intro}, while \emph{path} and
 \emph{cycle} keep their meaning from graph theory.  We identify a walk with its
-set of edges.  Nothing is lost, because the walk can be read back from its
-edges by starting at $p$.  For a set $X$ of edges and a vertex $v$, write
+set of edges, from which it can be read back by starting at $p$.  For a set $X$ of edges and a vertex $v$, write
 $\deg_X(v)$ for the number of edges of $X$ at $v$.
 
 \begin{lemma}[walks]
@@ -56,11 +50,11 @@ component with an edge.
 \end{proof}
 
 From here on $\nverts \geq 3$ is odd and $m = (\nverts-1)/2$ is the middle
-row, so $1 \leq m \leq \nverts-2$.  This is why the lemma needs
-$\nverts \geq 3$: row $m$ then has a row above it and a row below it, which
-Lemma~\ref{lem:app-edges}(c) uses, and neither corner lies on row $m$.  Let $H$
-be the set of horizontal edges of row $m$.  As in the lemma, the \emph{top
-part} $E_{\mathrm{top}}$ consists of the horizontal edges of rows $0$ to $m$
+row, so $1 \leq m \leq \nverts-2$: row $m$ has a row above it and a row
+below it, and neither corner lies on it.
+
+Let $H$ be the set of horizontal edges of row $m$.  As in the joining lemma,
+the \emph{top part} $E_{\mathrm{top}}$ consists of the horizontal edges of rows $0$ to $m$
 and the vertical edges between rows $r$ and $r+1$ with $r < m$.  The
 \emph{bottom part} $E_{\mathrm{bot}}$ consists of every other edge: the
 horizontal edges of rows $m+1$ to $\nverts-1$ and the vertical edges between
@@ -162,7 +156,10 @@ state} of $X$ on row $m$ is $L(X)$ together with $\mu_X$, where the corner $z$
 is recorded only as ``the corner''.  In the words of
 Section~\ref{sec:background}: slot $c$ holds a loose end when $c \in L(X)$,
 it is joined to slot $c'$ when $\mu_X(c) = c'$, and the loose end
-$\mu_X(z)$ is the one that runs back to the corner.  The \emph{half turn}
+$\mu_X(z)$, the one that runs back to the corner, is the \emph{corner-linked
+end}.
+
+The \emph{half turn}
 $\bar\beta$ of a state $\beta$ has a loose end at slot $\nverts-1-c$ exactly
 when $\beta$ has one at slot $c$.  It joins $\nverts-1-c$ to $\nverts-1-c'$
 when $\beta$ joins $c$ to $c'$, and it joins $\nverts-1-c$ to the corner when
@@ -173,26 +170,26 @@ A frontier state records nothing about a slot without a loose end, and in
 particular not whether its vertex has degree $0$ or $2$.
 
 \paragraph{The two counts.}
-As in Lemma~\ref{lem:glue}, $u[\sigma]$ is the number of partial drawings of
+As in the joining lemma, $u[\sigma]$ is the number of partial drawings of
 $E_{\mathrm{top}}$ from $p$ with frontier state $\sigma$, and $y[\sigma]$ is
 the number of partial drawings of $E_{\mathrm{top}} \setminus H$ from $p$ with
-frontier state $\sigma$.  The proof below uses only these definitions.
+frontier state $\sigma$.
 
 \paragraph{What the sweep computes: property~(S).}
 Sweep the top part with $p$ as the only corner.  The sweep decides only the
 edges of the top part, and it requires degree $0$ or $2$ at a vertex, or
 degree one at $p$, only once every grid edge at that vertex is decided.  The
 vertical edges below row $m$ are never decided, so the sweep never applies
-that requirement to row $m$.  A sweep of rows $0$ to $m$ as a grid of their own
-would apply it in its last row, and so reject every loose end.  The sweep decides
+that requirement to row $m$.  The sweep decides
 every vertical edge into row $m$ before any horizontal edge of row $m$, so there is a
 moment when it has decided exactly $E_{\mathrm{top}} \setminus H$, and a later
-one when it has decided exactly $E_{\mathrm{top}}$.  The sweep's states may
-record more than Definition~\ref{def:app-state} does.  Those of the Python
-prototype, for example, also separate degree zero from degree two at a slot
-without a loose end.  So first add up the counts of sweep states that share one
-frontier state in our sense.  For a frontier state $\sigma$ of row $m$, let
-$\hat y[\sigma]$ be the sum of the counts, at the first moment, of the sweep
+one when it has decided exactly $E_{\mathrm{top}}$.
+
+A sweep may store states that record more than
+Definition~\ref{def:app-state} does.  We call them \emph{sweep states}.  Those
+of the Python prototype, for example, also separate degree zero from degree
+two at a slot without a loose end.  For a frontier state $\sigma$ of row $m$,
+let $\hat y[\sigma]$ be the sum of the counts, at the first moment, of the sweep
 states whose loose ends and joins are those of $\sigma$, and let
 $\hat u[\sigma]$ be the same sum at the second moment.  Property~(S) is the
 statement
@@ -201,8 +198,8 @@ statement
   for every frontier state $\sigma$ of row $m$.
 \end{itemize}
 The joining condition reads only the frontier state in our sense, so a sum
-computed from $\hat u$ and $\hat y$ is the sum of the lemma whenever (S)
-holds.
+computed from $\hat u$ and $\hat y$ is the sum of the joining lemma whenever
+(S) holds.
 
 \paragraph{Why (S) should hold: a sketch, not a proof.}
 After every layer, the count of a sweep state should be the number of ways to
@@ -210,7 +207,7 @@ choose among the edges decided so far that keep every degree at most two, close
 no cycle, and leave every vertex all of whose grid edges are decided at degree $0$ or
 $2$, or at degree one if it is the start corner, and that have that state.  A
 layer extends each choice by skipping or taking its edge, and it discards only the
-extensions that break one of these rules.  If that invariant holds after every
+extensions that break one of these rules.  If that statement holds after every
 layer, then at the two moments above the choices counted are exactly the
 partial drawings of Definition~\ref{def:app-drawing}, because every edge at $p$
 has been decided by then, and (S) follows.  Turning this into a proof needs
@@ -226,23 +223,9 @@ vertices per side every state agrees, for the top part and for the bottom part
 after the half turn.  At even sizes the check uses the parts of
 Proposition~\ref{prop:rowcut}.  At 3 to 6 vertices per side the same program
 also confirms that the legal pairs are exactly the pairs into which the walks
-split, and that the joining test of the half-grid prototype, which it imports,
-agrees with its own on every pair.  Section~\ref{sec:halfgrid} describes the check, and the artifact
-(Section~\ref{sec:repro}) holds its logs.
-
-The separately written lemma check of Table~\ref{tab:programs} was written
-during an external review of the proof, from the definitions of this appendix
-alone, and it shares no code with the prototypes.  It does not test (S).  It
-confirms that the sum of Lemma~\ref{lem:glue} equals $\sawcount{\nverts}$ at
-3, 5 and 7 vertices per side and that the sum of
-Proposition~\ref{prop:rowcut} does at 4 and 6.  It confirms
-Lemma~\ref{lem:app-turn}.  It decides (J3) two ways, by following the
-alternating sequence and by testing whether the graph of joins $J$, defined
-below, is connected, and the two agree on every pair of states that hold loose
-ends in the same slots.  At 3 to 5 vertices per side it confirms, pair by
-pair, that the legal pairs are exactly the pairs whose union is a walk.  It
-also checks Lemma~\ref{lem:app-sequence} on every pair of pairings of up to
-nine loose ends, crossing ones included, which is 893\,025 pairs at nine.
+split.  It imports the half-grid prototype's test of the joining condition and, at
+those sizes, confirms that this test agrees with its own on every pair.  The artifact
+(Section~\ref{sec:repro}) holds the logs of the check.
 
 \begin{lemma}[the bottom part, turned]
 \label{lem:app-turn}
@@ -269,8 +252,8 @@ count follows from the definition of $y$, applied to the state $\bar\beta$.
 
 Fix a partial drawing $A$ of $E_{\mathrm{top}}$ from $p$ and a partial
 drawing $B$ of $E_{\mathrm{bot}}$ from $q$.  Call their frontier states the
-top state and the bottom state.  The three conditions of the lemma, made
-precise, are these.
+top state and the bottom state.  The three conditions of the joining lemma,
+made precise, are these.
 \begin{itemize}[(J1)]
 \item[(J1)] $L(A) = L(B)$.
 \item[(J2)] Each state has exactly one loose end joined to the corner.
@@ -285,9 +268,8 @@ precise, are these.
 \end{itemize}
 Condition~(J2) holds for the state of every partial drawing, by
 Lemma~\ref{lem:app-shape}(iii), so it rejects no pair of partial drawings.  We
-keep it because the joining test of the half-grid prototype checks it.  A pair
-that fails (J1) is rejected, so (J3) needs to be read only under (J1).
-Figure~\ref{fig:glue}(b) shows a pair that satisfies all three conditions, and
+keep it because the half-grid prototype's test of the joining condition checks
+it.  Figure~\ref{fig:glue}(b) shows a pair that satisfies all three conditions, and
 Figure~\ref{fig:glue}(c) a pair that fails only (J3).
 
 Under (J1), let $L = L(A) = L(B)$, and let the \emph{graph of joins} $J$ be
@@ -317,7 +299,9 @@ order.  Its first edge is the top edge to $\mu_A(p)$, so $v_0 = x_0$.  At an
 inner vertex the path leaves by the edge it did not arrive on, and each slot
 meets one top and one bottom edge.  So the path enters $v_i$ by a top edge
 when $i$ is even and by a bottom edge when $i$ is odd, and leaves by the other
-kind.  Suppose that $v_i = x_i$.  If $i$ is even, the path leaves by the
+kind.
+
+For the induction, suppose that $v_i = x_i$.  If $i$ is even, the path leaves by the
 bottom edge to $\mu_B(x_i)$.  That vertex is not $p$, which meets no bottom
 edge.  So it is either $q$, where the path ends and the sequence stops, or
 $v_{i+1}$, and then $v_{i+1} = x_{i+1}$.  If $i$ is odd, the path leaves by
@@ -327,12 +311,14 @@ $x_i \neq x_0$ because $i \geq 1$ and a path repeats no vertex.  So it is $v_{i+
 By induction the inner vertices, in order, are $x_0, x_1, \ldots$, and the
 sequence stops when the path reaches $q$.  A path repeats no vertex, so
 neither does the sequence.  The last inner vertex is
-joined to $q$ by a bottom edge, so it is $\mu_B(q)$.  If $J$ has a cycle, the
+joined to $q$ by a bottom edge, so it is $\mu_B(q)$.
+
+If $J$ has a cycle, the
 slots on it are not on the path, and (J3) fails.  If $J$ has no cycle, $J$ is
 the path, and (J3) holds.
 \end{proof}
 
-\begin{lemma}[joining]
+\begin{lemma}[when the union is a walk]
 \label{lem:app-join}
 The union $A \cup B$ is a walk if and only if (J1) and (J3) hold.
 \end{lemma}
@@ -398,7 +384,7 @@ $\deg_G(m,c) = 2$, so $G$ has a component other than $Q$ with an edge, and by
 (W1) and Lemma~\ref{lem:app-walks} that component is a cycle.  So $G$ is not a walk.
 \end{proof}
 
-\subsection{Proof of the lemma}
+\subsection{Completing the proof}
 
 \begin{proof}[Proof of Lemma~\ref{lem:glue}]
 Let $\mathcal{P}$ be the set of pairs $(A, B)$ in which $A$ is a partial
@@ -406,10 +392,10 @@ drawing of $E_{\mathrm{top}}$ from $p$, $B$ is a partial drawing of
 $E_{\mathrm{bot}}$ from $q$, and their frontier states satisfy (J1), (J2) and
 (J3).  Map each walk $W$ to the pair $\Phi(W) = (W \cap E_{\mathrm{top}},
 W \cap E_{\mathrm{bot}})$.  We show that $\Phi$ is a one-to-one correspondence
-between walks and $\mathcal{P}$, in four steps.
+between walks and $\mathcal{P}$.
 
 \emph{$\Phi(W)$ is a pair of partial drawings.}  Let $A = W \cap
-E_{\mathrm{top}}$.  Conditions (D1) and (D2) pass from $W$ to $A$.  Every edge
+E_{\mathrm{top}}$.  Conditions (D1) and (D2) carry over from $W$ to $A$.  Every edge
 at $p$ lies in $E_{\mathrm{top}}$, by Lemma~\ref{lem:app-edges}(a), so
 $\deg_A(p) = \deg_W(p) = 1$.  A vertex other than $p$ all of whose edges lie in
 $E_{\mathrm{top}}$ is in a row before $m$, so it is not $q$, and its degree in
@@ -444,13 +430,11 @@ sum, so it does not matter whether such pairs are included.
 Write $\tau = \bar\beta$.  Turning is its
 own inverse, so $\beta = \bar\tau$, and $\tau$ runs over all states as
 $\beta$ does.  The sum becomes $\sum u[\sigma]\, y[\tau]$ over the pairs for
-which $\sigma$ and $\bar\tau$, the state $\tau$ turned through half a turn,
-satisfy (J1) to (J3).  That is the statement of the lemma.
+which $\sigma$ and $\bar\tau$ satisfy (J1) to (J3).  That is the statement of the joining lemma.
 \end{proof}
 
 The hypothesis $\nverts \geq 3$ is used only through
-$1 \leq m \leq \nverts-2$, which keeps both corners off row $m$.  It cannot
-be dropped.  At $\nverts = 1$ the single vertex is both corners, no
+$1 \leq m \leq \nverts-2$, and it cannot be dropped.  At $\nverts = 1$ the single vertex is both corners, no
 state has a loose end, the sum is zero, and $\sawcount{1} = 1$.
 
 \subsection{The cut between two rows}
@@ -482,12 +466,13 @@ is a drawing of $E'_{\mathrm{bot}}$.  The conditions (J1) to (J3), the
 alternating sequence and the graph of joins are defined as before, and
 Lemma~\ref{lem:app-sequence} holds unchanged, because it concerns only the two
 states.  Property~(S) here is the claim that the sweep computes $u$: its count array after the
-last horizontal edge of row $m$, with the counts of states that share one
-frontier state added up, is $u$.  The drawing check confirms this state by
-state at 4 and 6 vertices per side.  For a column $c$, write $e_c$ for the
+last horizontal edge of row $m$, with the counts of sweep states that share
+one frontier state added up, is $u$.  The drawing check confirms this state by
+state at 4 and 6 vertices per side.
+
+For a column $c$, write $e_c$ for the
 edge of $C$ at column $c$, and for a set $L$ of columns write $C_L$ for the
-set of edges $e_c$ with $c \in L$.  The proof follows the proof of
-Lemma~\ref{lem:glue} part by part.
+set of edges $e_c$ with $c \in L$.
 
 \begin{proof}
 \emph{Where the edges lie.}  A vertex $(r,c)$ has its horizontal edges in row
@@ -527,7 +512,7 @@ with frontier state $\beta$ on row $m+1$ is $u[\bar\beta]$.
 \emph{The crossing edges are forced.}  Let $W$ be a walk, and let
 $A = W \cap E'_{\mathrm{top}}$, $B = W \cap E'_{\mathrm{bot}}$ and
 $X = W \cap C$.  Then $A$ is a partial drawing of $E'_{\mathrm{top}}$ from
-$p$.  Conditions (D1) and (D2) pass from $W$ to $A$.  Every edge at $p$ lies
+$p$.  Conditions (D1) and (D2) carry over from $W$ to $A$.  Every edge at $p$ lies
 in $E'_{\mathrm{top}}$ by (a$'$), so $\deg_A(p) = 1$.  A vertex other than $p$
 all of whose edges lie in $E'_{\mathrm{top}}$ is in a row before $m$, so it is
 not $q$, and its degree in $A$ is its degree in $W$, which is $0$ or $2$.  In
@@ -538,7 +523,7 @@ $e_c \in X$ exactly when $\deg_A(m,c) = 1$, that is, when $c \in L(A)$.  The
 same count at $(m+1,c)$ shows that $e_c \in X$ exactly when $c \in L(B)$.  So
 $L(A) = L(B)$, and $X = C_L$ for $L = L(A)$.
 
-\emph{Joining.}  Let $A$ be a partial drawing of $E'_{\mathrm{top}}$ from $p$
+\emph{When the union is a walk.}  Let $A$ be a partial drawing of $E'_{\mathrm{top}}$ from $p$
 and $B$ a partial drawing of $E'_{\mathrm{bot}}$ from $q$ with
 $L(A) = L(B) = L$, and let $G = A \cup C_L \cup B$.  We show that $G$ is a
 walk if and only if (J3) holds, in the five steps of
@@ -557,11 +542,11 @@ $\deg_A(m,c) = 1$ and the total is $2$.  If $c \notin L$, then
 $\deg_A(m,c)$ is $0$ or $2$, and so is the total.  Row $m+1$ is the same, with
 $B$ in place of $A$.  Together with step~1, $G$ satisfies (W1).
 
-\emph{Step 3: how the pieces meet.}  The partial paths of $A$ lie in rows $0$
+\emph{Step 3: how the partial paths meet.}  The partial paths of $A$ lie in rows $0$
 to $m$, and those of $B$ in rows $m+1$ to $\nverts-1$, so a partial path of
 $A$ and one of $B$ share no vertex.  Two partial paths of the same drawing
 share no vertex, because they are different components of it.  For $c \in L$,
-the edge $e_c$ joins $(m,c)$, which is an end of exactly one partial path of
+the edge $e_c$ connects $(m,c)$, which is an end of exactly one partial path of
 $A$, to $(m+1,c)$, which is an end of exactly one partial path of $B$, by
 Lemma~\ref{lem:app-shape}(iii).  Two edges of $C_L$ share no vertex.  Each
 partial path of $A$ stands for one top edge of $J$, the one between its two
@@ -590,8 +575,9 @@ whole component of $G$.
 \emph{Step 5: cycles.}  Suppose (J3) holds.  Then $J$ is the path, by
 Lemma~\ref{lem:app-sequence}.  So every partial path of $A$ and of $B$ is a
 piece of $Q$ by step~3, and every slot of $L$ is one of the $x_i$, so every
-edge of $C_L$ is a piece too.  Hence $G = Q$, and $G$ is a walk.  Suppose
-(J3) fails.  Then $J$ has a cycle, again by Lemma~\ref{lem:app-sequence}, and
+edge of $C_L$ is a piece too.  Hence $G = Q$, and $G$ is a walk.
+
+Suppose (J3) fails.  Then $J$ has a cycle, again by Lemma~\ref{lem:app-sequence}, and
 a slot $c$ of $L$ lies on it, off the path of $J$.  The vertex $(m,c)$ is not
 on $Q$.  It lies on no partial path of $B$, because those lie in rows after
 $m$.  It has degree one in $A$, so it lies on exactly one partial path of $A$,
@@ -613,15 +599,15 @@ correspondence between walks and $\mathcal{P}'$.
 \emph{$\Phi'(W)$ lies in $\mathcal{P}'$.}  By the paragraph on crossing edges,
 $\Phi'(W) = (A, B)$ is a pair of partial drawings with $L(A) = L(B) = L$, and
 $W = A \cup C_L \cup B$.  So (J1) holds.  The union $A \cup C_L \cup B$ is a
-walk, so (J3) holds by the joining claim, and (J2) holds by
-Lemma~\ref{lem:app-shape}(iii).
+walk, so (J3) holds by the paragraph on when the union is a walk, and (J2)
+holds by Lemma~\ref{lem:app-shape}(iii).
 
 \emph{$\Phi'$ is one to one.}  Again by the paragraph on crossing edges,
 $W = A \cup C_{L(A)} \cup B$ is recovered from $\Phi'(W) = (A, B)$.
 
 \emph{Every pair in $\mathcal{P}'$ is reached.}  Let $(A, B)$ lie in
-$\mathcal{P}'$.  By (J1), $L(A) = L(B) = L$, and by the joining claim
-$W = A \cup C_L \cup B$ is a walk.  The set $C_L$ is disjoint from
+$\mathcal{P}'$.  By (J1), $L(A) = L(B) = L$, and by the paragraph on when the
+union is a walk, $W = A \cup C_L \cup B$ is a walk.  The set $C_L$ is disjoint from
 $E'_{\mathrm{top}}$ and from $E'_{\mathrm{bot}}$, and so are $B$ and $A$
 respectively.  So $W \cap E'_{\mathrm{top}} = A$ and
 $W \cap E'_{\mathrm{bot}} = B$, that is, $\Phi'(W) = (A, B)$.  A pair whose
@@ -640,3 +626,21 @@ in the proof of Lemma~\ref{lem:glue}, gives the statement.
 
 At $\nverts = 2$ the start corner is on the boundary row and the proposition
 fails: the sum is zero and $\sawcount{2} = 2$.
+
+\subsection{The separately written lemma check}
+
+The separately written lemma check of Table~\ref{tab:programs} was written
+during an external review of the proof, from the definitions of this appendix
+alone, and it shares no code with the prototypes.  It does not test (S).  It
+confirms that the sum of the joining lemma equals $\sawcount{\nverts}$ at
+3, 5 and 7 vertices per side and that the sum of
+Proposition~\ref{prop:rowcut} does at 4 and 6.  It also confirms
+Lemma~\ref{lem:app-turn}.
+
+The same program decides (J3) two ways, by following the
+alternating sequence and by testing whether the graph of joins $J$ is
+connected, and the two agree on every pair of states that hold loose
+ends in the same slots.  At 3 to 5 vertices per side it confirms, pair by
+pair, that the legal pairs are exactly the pairs whose union is a walk.  It
+also checks Lemma~\ref{lem:app-sequence} on every pair of pairings of up to
+nine loose ends, crossing ones included, which is 893\,025 pairs at nine.
