@@ -1790,32 +1790,54 @@ fn max_prefix_window(lay: &Layout, width: usize) -> u64 {
         .unwrap_or(0)
 }
 
-/// Runs the out-of-core sweep for `a(cfg.n_cells)`.
-pub fn run<W: DiskWeight>(cfg: &RunConfig, ctx: W::Ctx) -> RunOutcome<W> {
-    let t_start = Instant::now();
-    assert!(cfg.n_cells >= 1, "the out-of-core driver needs N >= 1");
-    let n = cfg.n_cells + 1;
-    let j = if cfg.split == 0 { n / 2 } else { cfg.split };
+/// The column a config's `--split` asks for; `0` means the middle.
+///
+/// Shared, so [`plan`] and [`run`] cannot disagree about which column a row is
+/// cut at.
+fn split_column(n: usize, split: usize) -> usize {
+    let j = if split == 0 { n / 2 } else { split };
     assert!(
         j >= 1 && j <= n - 2,
         "split column {j} outside 1 ..= {} (phase A needs the straddler, \
          phase B needs at least one layer)",
         n - 2
     );
-    std::fs::create_dir_all(&cfg.dir).expect("run directory");
+    j
+}
 
-    let tabs = ChunkTables::new(n, cfg.problem.h0());
-    let layouts: Vec<Layout> = std::iter::once(Layout::new(&tabs, j, None))
-        .chain((0..n).map(|p| Layout::new(&tabs, j, Some(p))))
-        .collect();
-    let lay_none = &layouts[0];
-    let lay_bpj = &layouts[1 + j];
+/// Every layer family a row visits, in the order [`fam`] indexes them: the
+/// `bp = None` family first, then `bp = Some(p)` for each frontier slot.
+fn layer_families(tabs: &ChunkTables, j: usize) -> Vec<Layout> {
+    std::iter::once(Layout::new(tabs, j, None))
+        .chain((0..tabs.n).map(|p| Layout::new(tabs, j, Some(p))))
+        .collect()
+}
 
-    // Unit granularity: the largest that fits the cap, so units are few and
-    // their spans long. Sized over *every* layer family the plan visits, not
-    // just the largest one overall: where the blocked-candidate slot sits moves
-    // which chunks carry a blocked block, and hence how the doubling falls
-    // across units.
+/// Slots a *pair* of unit buffers may hold under a RAM cap — the figure the
+/// unit granularity is chosen against (see [`RunConfig::ram_cap`]).
+fn cap_slots(ram_cap: u64, slot_bytes: usize) -> u64 {
+    ram_cap / (2 * slot_bytes as u64)
+}
+
+/// The unit granularity a RAM cap buys.
+#[derive(Clone, Copy, Debug)]
+struct UnitPlan {
+    /// Suffix keys a phase-A unit spans.
+    suffix_keys: usize,
+    /// Prefix buckets a phase-B unit spans.
+    prefix_keys: usize,
+    /// Slots the unit buffers have to hold: the largest unit either phase can
+    /// present at that granularity.
+    max_slots: u64,
+}
+
+/// Picks the largest granularity that fits `cap_slots`, so units are few and
+/// their spans long.
+///
+/// Sized over *every* layer family the plan visits, not just the largest one
+/// overall: where the blocked-candidate slot sits moves which chunks carry a
+/// blocked block, and hence how the doubling falls across units.
+fn unit_plan(layouts: &[Layout], cap_slots: u64) -> UnitPlan {
     let weights: Vec<Vec<u64>> = layouts.iter().map(Layout::prefix_weights).collect();
     let worst_suffix = |width: usize| -> u64 {
         layouts
@@ -1832,18 +1854,241 @@ pub fn run<W: DiskWeight>(cfg: &RunConfig, ctx: W::Ctx) -> RunOutcome<W> {
             .max()
             .unwrap_or(0)
     };
-    let cap_slots = cfg.ram_cap / (2 * W::BYTES as u64);
-    let mut swidth = lay_none.dim;
-    while swidth > 2 && worst_suffix(swidth) > cap_slots {
-        swidth /= 2;
+    let mut suffix_keys = layouts[0].dim;
+    while suffix_keys > 2 && worst_suffix(suffix_keys) > cap_slots {
+        suffix_keys /= 2;
     }
-    let mut pwidth = lay_none.np;
-    while pwidth > 1 && worst_prefix(pwidth) > cap_slots {
-        pwidth /= 2;
+    let mut prefix_keys = layouts[0].np;
+    while prefix_keys > 1 && worst_prefix(prefix_keys) > cap_slots {
+        prefix_keys /= 2;
     }
-    let need = worst_suffix(swidth).max(worst_prefix(pwidth));
+    UnitPlan {
+        suffix_keys,
+        prefix_keys,
+        max_slots: worst_suffix(suffix_keys).max(worst_prefix(prefix_keys)),
+    }
+}
+
+/// What a run's shape is fixed to be before it touches the disk: the geometry
+/// of the two array families, the unit granularity `--ram-cap` buys, and the
+/// disk and RAM those imply.
+///
+/// `m2run --plan` prints it; [`run`] derives the same numbers from the same
+/// code ([`split_column`], [`layer_families`], [`unit_plan`]), so a plan cannot
+/// promise a shape the sweep will not take.
+#[derive(Clone, Debug)]
+pub struct RunPlan {
+    pub problem: Problem,
+    pub n_cells: usize,
+    /// Vertices per side, `n_cells + 1`.
+    pub n: usize,
+    pub split: usize,
+    pub ram_cap: u64,
+    pub slot_bytes: usize,
+    /// Prefix buckets, `1 << split`.
+    pub np: usize,
+    /// Suffix keys, `1 << (n - split)`.
+    pub dim: usize,
+    /// Slots in the `bp = None` family (`arr0.bin`).
+    pub slots: u64,
+    /// Slots in the `bp = Some(split)` family (`arr1.bin`).
+    pub bp_slots: u64,
+    pub suffix_unit_keys: usize,
+    pub prefix_unit_keys: usize,
+    /// Slots the unit buffers are sized for.
+    pub max_unit_slots: u64,
+    pub phases: usize,
+    /// The pipeline and audit settings the resident estimate is taken at.
+    pub overlap: bool,
+    pub audits: bool,
+    pub io_threads: usize,
+}
+
+impl RunPlan {
+    /// Bytes the largest unit occupies in one buffer.
+    pub fn unit_bytes(&self) -> u64 {
+        self.max_unit_slots * self.slot_bytes as u64
+    }
+
+    /// Bytes the two array files hold at once: the run's disk floor.
+    pub fn file_bytes(&self) -> u64 {
+        (self.slots + self.bp_slots) * self.slot_bytes as u64
+    }
+
+    /// Bytes one pass writes, by [`manifest::expected_bytes_written`] — the
+    /// same closed form `m3verify` checks the finished ledger against.
+    pub fn bytes_written(&self) -> u64 {
+        manifest::expected_bytes_written(self.n_cells, self.slots, self.bp_slots, self.slot_bytes)
+    }
+
+    /// Unit buffers resident at once: the two the sweep swaps between, the
+    /// pipeline's third, and the audit's input and output snapshots
+    /// ([`RunConfig::ram_cap`]).
+    pub fn unit_buffers(&self) -> u64 {
+        2 + u64::from(self.overlap) + if self.audits { 2 } else { 0 }
+    }
+
+    /// Resident bytes at the plan's settings: the unit buffers, the reader's
+    /// per-thread staging slabs, the writer's staging slab and its one page
+    /// carry per prefix bucket. Everything else the sweep holds is tables.
+    pub fn resident_bytes(&self) -> u64 {
+        self.unit_buffers() * self.unit_bytes()
+            + self.io_threads as u64 * READ_SLAB_BYTES as u64
+            + SLAB_BYTES as u64
+            + self.np as u64 * WRITE_ALIGN
+    }
+
+    /// The `RunConfig::ram_cap` table's rule of thumb for the same settings:
+    /// buffers of `ram_cap / 2` each, whatever the unit actually came out at.
+    pub fn ram_cap_rule_bytes(&self) -> u64 {
+        self.unit_buffers() * (self.ram_cap / 2)
+    }
+
+    /// Whether `ram_cap` really covers a pair of unit buffers. [`run`] asserts
+    /// this; a plan prints it instead.
+    pub fn fits_ram_cap(&self) -> bool {
+        2 * self.unit_bytes() <= self.ram_cap
+    }
+
+    /// Prints the plan, one field a line, in `m2run`'s report style.
+    pub fn print(&self) {
+        let gb = |b: u64| b as f64 / 1e9;
+        let n = self.n;
+        println!("plan only        nothing created, nothing written");
+        println!("problem          {}", self.problem.tag());
+        println!("N                {} cells ({n}x{n} vertices)", self.n_cells);
+        println!("split column     {}", self.split);
+        println!("weight           {} B a slot", self.slot_bytes);
+        println!(
+            "ram-cap          {} B ({:.2} GB)",
+            self.ram_cap,
+            gb(self.ram_cap)
+        );
+        println!("prefix buckets   np = {}", self.np);
+        println!("suffix keys      dim = {}", self.dim);
+        println!(
+            "array slots      {} ({:.2} GB at {} B) in arr0.bin, the bp = None family",
+            self.slots,
+            gb(self.slots * self.slot_bytes as u64),
+            self.slot_bytes
+        );
+        println!(
+            "bp array slots   {} ({:.2} GB) in arr1.bin, the bp = Some({}) family",
+            self.bp_slots,
+            gb(self.bp_slots * self.slot_bytes as u64),
+            self.split
+        );
+        println!(
+            "files            {} B ({:.2} GB, both arrays at once)",
+            self.file_bytes(),
+            gb(self.file_bytes())
+        );
+        println!(
+            "unit shape       {} suffix keys / {} prefix keys, largest {} slots ({:.2} GB)",
+            self.suffix_unit_keys,
+            self.prefix_unit_keys,
+            self.max_unit_slots,
+            gb(self.unit_bytes())
+        );
+        println!(
+            "resident est     {} B ({:.2} GB) = {} x largest unit ({}{}) + {} x 4 MiB read \
+             slabs + 32 MiB write stage + np x 4 KiB page carries",
+            self.resident_bytes(),
+            gb(self.resident_bytes()),
+            self.unit_buffers(),
+            if self.overlap {
+                "2 sweep + 1 pipeline"
+            } else {
+                "2 sweep"
+            },
+            if self.audits {
+                " + 2 audit snapshots"
+            } else {
+                ""
+            },
+            self.io_threads
+        );
+        println!(
+            "ram-cap rule     {} B ({:.2} GB) = {:.1}x ram-cap (RunConfig::ram_cap's table, \
+             unit buffers at the cap)",
+            self.ram_cap_rule_bytes(),
+            gb(self.ram_cap_rule_bytes()),
+            self.unit_buffers() as f64 / 2.0
+        );
+        println!(
+            "bytes written    {} B ({:.2} TB) a pass, closed form {n} x ({} + {}) x {} B",
+            self.bytes_written(),
+            gb(self.bytes_written()) / 1000.0,
+            self.slots,
+            self.bp_slots,
+            self.slot_bytes
+        );
+        println!("phases           {}", self.phases);
+        if !self.fits_ram_cap() {
+            println!(
+                "WARNING          the smallest unit at split {} needs {} B for its unit \
+                 buffers, over --ram-cap {} B: the real run asserts here",
+                self.split,
+                2 * self.unit_bytes(),
+                self.ram_cap
+            );
+        }
+    }
+}
+
+/// Sizes a run without creating a directory, a file or a thread pool: what
+/// `m2run --plan` reports.
+///
+/// `slot_bytes` is the weight mode's width, via [`DiskWeight::tag_bytes`], so
+/// no weight type is needed here.
+pub fn plan(cfg: &RunConfig, slot_bytes: usize) -> RunPlan {
+    assert!(cfg.n_cells >= 1, "the out-of-core driver needs N >= 1");
+    assert!(slot_bytes > 0, "a slot needs a width");
+    let n = cfg.n_cells + 1;
+    let j = split_column(n, cfg.split);
+    let tabs = ChunkTables::new(n, cfg.problem.h0());
+    let layouts = layer_families(&tabs, j);
+    let units = unit_plan(&layouts, cap_slots(cfg.ram_cap, slot_bytes));
+    RunPlan {
+        problem: cfg.problem,
+        n_cells: cfg.n_cells,
+        n,
+        split: j,
+        ram_cap: cfg.ram_cap,
+        slot_bytes,
+        np: layouts[0].np,
+        dim: layouts[0].dim,
+        slots: layouts[0].total,
+        bp_slots: layouts[1 + j].total,
+        suffix_unit_keys: units.suffix_keys,
+        prefix_unit_keys: units.prefix_keys,
+        max_unit_slots: units.max_slots,
+        phases: 2 * n,
+        overlap: cfg.overlap,
+        audits: cfg.audit_rate > 0.0,
+        io_threads: cfg.io_threads,
+    }
+}
+
+/// Runs the out-of-core sweep for `a(cfg.n_cells)`.
+pub fn run<W: DiskWeight>(cfg: &RunConfig, ctx: W::Ctx) -> RunOutcome<W> {
+    let t_start = Instant::now();
+    assert!(cfg.n_cells >= 1, "the out-of-core driver needs N >= 1");
+    let n = cfg.n_cells + 1;
+    let j = split_column(n, cfg.split);
+    std::fs::create_dir_all(&cfg.dir).expect("run directory");
+
+    let tabs = ChunkTables::new(n, cfg.problem.h0());
+    let layouts = layer_families(&tabs, j);
+    let lay_none = &layouts[0];
+    let lay_bpj = &layouts[1 + j];
+
+    // Unit granularity, from the same code `m2run --plan` reports.
+    let cap = cap_slots(cfg.ram_cap, W::BYTES);
+    let units = unit_plan(&layouts, cap);
+    let (swidth, pwidth, need) = (units.suffix_keys, units.prefix_keys, units.max_slots);
     assert!(
-        need <= cap_slots,
+        need <= cap,
         "--ram-cap {} B is too small: the smallest unit at split {j} needs {} B \
          for its unit buffers",
         cfg.ram_cap,

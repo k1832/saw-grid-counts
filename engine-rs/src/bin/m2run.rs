@@ -34,6 +34,12 @@
 //!   `--no-overlap`     read, compute and write one unit at a time instead of
 //!                      pipelining them. Costs one unit buffer less and hides
 //!                      no I/O; for A/B measurement, not for production
+//!   `--plan`           print what the run would cost — array and file bytes,
+//!                      unit shape, resident RAM, bytes written a pass — and
+//!                      exit. Creates no run directory and no array file, and
+//!                      touches no manifest, checkpoint or `run.log`. The
+//!                      sizing comes from [`engine_rs::m2disk::plan`], which is
+//!                      the code the real sweep sizes itself with
 //!
 //! Milestone M3 (the integrity layer, `CLAUDE.md` §6c DEFAULT — random
 //! hardware faults, not an adversary):
@@ -291,6 +297,7 @@ fn main() {
     let mut pass = 0usize;
     let mut dir: Option<String> = None;
     let mut target: Option<usize> = None;
+    let mut plan_only = false;
 
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
@@ -319,6 +326,7 @@ fn main() {
             }
             "--resume" => cfg.resume = true,
             "--no-overlap" => cfg.overlap = false,
+            "--plan" => plan_only = true,
             "--keep" => cfg.keep = true,
             "--audit-rate" => {
                 cfg.audit_rate = value("--audit-rate").parse().expect("--audit-rate");
@@ -343,6 +351,16 @@ fn main() {
     cfg.dir = dir
         .unwrap_or_else(|| format!("m2run-N{}", cfg.n_cells))
         .into();
+
+    if plan_only {
+        // The sizing alone: no directory, no files, no pool, no manifest. Only
+        // the weight's slot width is needed, and `tag_bytes` reads it off the
+        // mode string the same way a verifier reads it off a manifest.
+        let slot_bytes =
+            Mp32::tag_bytes(&mode).unwrap_or_else(|| panic!("unknown --weight {mode}"));
+        m2disk::plan(&cfg, slot_bytes).print();
+        return;
+    }
 
     if let Some(f) = cfg.fault {
         println!("################################################################");

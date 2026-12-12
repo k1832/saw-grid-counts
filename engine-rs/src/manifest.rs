@@ -619,16 +619,21 @@ pub fn verify(records: &[Record]) -> Result<Summary, String> {
     Ok(sum)
 }
 
+/// Bytes a complete run must write, from the geometry alone.
+///
+/// A row is one phase A and one phase B; A writes the `bp = Some(j)` family and
+/// B the `bp = None` one, so `n` rows write `n * (slots + bp_slots)` slots — a
+/// closed form in `(N, split, slot width)`, independent of the prime, the unit
+/// shape and the thread count. [`Summary::expected_bytes_written`] checks a
+/// finished run against it; `m2run --plan` quotes it before one starts.
+pub fn expected_bytes_written(n_cells: usize, slots: u64, bp_slots: u64, slot_bytes: usize) -> u64 {
+    (n_cells as u64 + 1) * (slots + bp_slots) * slot_bytes as u64
+}
+
 impl Summary {
-    /// Bytes a complete run must have written, from the geometry alone.
-    ///
-    /// A row is one phase A and one phase B; A writes the `bp = Some(j)` family
-    /// and B the `bp = None` one, so `n` rows write `n * (slots + bp_slots)`
-    /// slots — a closed form in `(N, split, slot width)`, independent of the
-    /// prime, the unit shape and the thread count.
+    /// This run's [`expected_bytes_written`].
     pub fn expected_bytes_written(&self) -> u64 {
-        let n = self.n_cells as u64 + 1;
-        n * (self.slots + self.bp_slots) * self.slot_bytes as u64
+        expected_bytes_written(self.n_cells, self.slots, self.bp_slots, self.slot_bytes)
     }
 
     /// Bytes phase `index` must have written: the family it lands in.

@@ -2038,6 +2038,17 @@ is:
 rather than assuming the flag is the footprint. Nothing else grew: the chunk
 tables, the layouts and the scratch are per-run, not per-stage.
 
+`m2run --plan N` prints that budget for a given problem, split and cap —
+together with the array and file bytes, the unit shape, the bytes a pass writes
+by the manifest's closed form, and a warning when the smallest unit does not fit
+the cap (the real run asserts there). It creates no run directory and no array
+file, and it derives every figure from the same `m2disk::plan` the sweep sizes
+itself with, so a plan cannot promise a shape the run will not take
+(`tests/plan.rs` gates that against a real `N = 12` run's `start` line). This is
+how a box is sized before it is rented: at `N = 27` cells the `hamcycle` array
+pair is 3.91 TB and the `saw` one 7.25 TB, and the largest unit — one whole
+prefix bucket in phase B — is what decides the split, not the array.
+
 ## C. Why the answer cannot move
 
 The three integrity checks all have an ordering premise, and each is preserved
