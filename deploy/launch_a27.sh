@@ -3,9 +3,11 @@
 # pass RANGE each. Usage: launch_a27.sh INDEX "START END"   (idempotent)
 set -uo pipefail
 ZONE=europe-west4-a; KIT=$(cd "$(dirname "$0")" && pwd)
+# C3D does not accept pd-standard: pair HDD scratch with c2d, SSD scratch with c3d.
+MT=${MT:-c2d-standard-16}; DISK_TYPE=${DISK_TYPE:-pd-standard}
 I=$1; RANGE=$2; VM=saw-q$I; DISK=a27-d$I
-gcloud compute disks describe $DISK --zone $ZONE >/dev/null 2>&1 || gcloud compute disks create $DISK --zone $ZONE --type pd-standard --size 2600GB --quiet
-gcloud compute instances describe $VM --zone $ZONE >/dev/null 2>&1 || gcloud compute instances create $VM --zone $ZONE --machine-type c3d-standard-16 \
+gcloud compute disks describe $DISK --zone $ZONE >/dev/null 2>&1 || gcloud compute disks create $DISK --zone $ZONE --type $DISK_TYPE --size 2600GB --quiet
+gcloud compute instances describe $VM --zone $ZONE >/dev/null 2>&1 || gcloud compute instances create $VM --zone $ZONE --machine-type $MT \
   --provisioning-model=SPOT --instance-termination-action=STOP \
   --disk name=$DISK,device-name=scratch,mode=rw --image-family debian-12 --image-project debian-cloud --boot-disk-size 20GB \
   --metadata pass-range="$RANGE",driver=run_a27.sh --metadata-from-file startup-script=$KIT/startup-a26.sh --quiet || exit 1
