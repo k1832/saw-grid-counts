@@ -1,0 +1,8 @@
+# Memory error-correction state of saw-hel1 after the a(27) campaign, read 2026-10-23T07:26Z
+# Same sources as memory-ecc-2026-10-17.txt (amd64_edac sysfs, kernel log of this boot).
+# Boot 2026-09-18 12:49:33 UTC (`uptime -s` 14:49:33 CEST), before pass 0 started; no reboot since,
+# so the counters cover the whole campaign (pass 0 start 2026-09-18 13:25:44 UTC to the verdict
+# 2026-10-23 ~07:21 UTC).
+edac mc0: mc_name=F19h_M20h ce_count=0 ue_count=0 ce_noinfo_count=0 seconds_since_reset=3004584 (34.8 days)
+edac mc0 rank0..rank7: SECDED, ce=0, ue=0 on every rank
+kernel log of this boot: no machine-check or EDAC error lines (only the two boot-time init lines)

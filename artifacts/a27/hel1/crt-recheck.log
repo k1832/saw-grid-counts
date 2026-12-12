@@ -1,0 +1,5 @@
+# python3 -I tools/crt_recheck.py artifacts/a27/hel1/residues-a27.txt <a(27) from lit/b007764.txt>  (2026-10-23T07:26:48Z)
+moduli 20, value 164 digits / 543 bits, range of the 18 smallest 558 bits, margin 15.73 bits
+value matches every residue: True
+full reconstruction equals value: True
+leave-two-out reconstructions equal to value: 190 of 190

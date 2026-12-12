@@ -1,0 +1,12 @@
+# NVMe SMART/health log (log page 0x02, read-only Get Log Page ioctl; no smartctl on the box)
+# saw-hel1, read after the a(27) campaign ended (pass 9 attested, CRT verdict written 2026-10-23 ~07:21 UTC),
+# before the box ran anything else that writes to these drives. Compare with nvme-health-2026-10-17.txt.
+2026-10-23T07:26:03Z
+/dev/nvme0 KIOXIA KCD71RUG3T84 crit_warn=0 spare=100% pct_used=2% written=819.2TB (1599947374 units of 512000 B) read=374.4TB power_on_h=21984 power_cycles=20 unsafe_shutdowns=3 media_errors=0 err_log=343
+/dev/nvme1 KIOXIA KCD71RUG3T84 crit_warn=0 spare=100% pct_used=6% written=1814.1TB (3543115885 units of 512000 B) read=1072.4TB power_on_h=30125 power_cycles=32 unsafe_shutdowns=2 media_errors=0 err_log=145
+# Delta since 2026-10-17T15:48:12Z: nvme0 +54.3 TB, nvme1 +54.3 TB, total 108.6 TB (the earlier
+# reading has 0.1 TB resolution per drive). m2run ledger over the same span: pass 8 final cum-written
+# 68551696470240 B - 27928468932320 B (phase 21/54 line, 2026-10-17T15:48:33Z) + pass 9 68551696470240 B
+# = 109172924008160 B = 109.17 TB. SMART/ledger = 0.995; the earlier reading was taken while phase 22 of
+# pass 8 was in flight, so part of that phase was already on the drives but not yet in the ledger line.
+# pct_used, spare, media_errors, err_log and unsafe_shutdowns are unchanged since 2026-10-17.
