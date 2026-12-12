@@ -5,6 +5,9 @@ edition = "2024"
 
 [dependencies]
 blake3 = { version = "1.8.7", features = ["rayon"] }
+# Already in the lock as a `cpufeatures` dependency; taken directly for
+# `posix_fadvise` in `m2disk`.
+libc = "0.2.189"
 rayon = "1.11.0"
 rustc-hash = "2.1.3"
 

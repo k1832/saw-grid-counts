@@ -1131,6 +1131,40 @@ impl SpanReader {
     }
 }
 
+/// Tells the kernel how the phase about to run will read its input array.
+///
+/// A phase-A unit takes a short span from every prefix bucket, so the file is
+/// touched at `np` unrelated offsets and read-ahead is pure waste. The `a(27)`
+/// fleet needs a large window on its scratch volumes for the sequential reads
+/// elsewhere — `read_ahead_kb=16384` took a sequential stream from 24 to
+/// 249 MB/s — and that same window turns each ~64 KB span into ~230 KB off the
+/// device (227 KB average request, measured), holding the useful read rate to
+/// ~60 MB/s on the HDD tier and ~175 MB/s on the SSD one whatever
+/// [`RunConfig::io_threads`] is. Phase B reads one contiguous span per unit and
+/// the resume re-hash streams whole files, so both want the window kept; the
+/// choice is therefore made per open file description here rather than per
+/// device.
+///
+/// This is advice and nothing else: it cannot move a byte, a digest, the byte
+/// ledger or a `run.log` field. The output file is deliberately left on the
+/// default — its writes are ascending within a bucket and page-aligned
+/// ([`SpanWriter`]).
+#[cfg(target_os = "linux")]
+fn advise_input_reads(f: &File, scattered: bool) {
+    use std::os::unix::io::AsRawFd;
+    let advice = if scattered {
+        libc::POSIX_FADV_RANDOM
+    } else {
+        libc::POSIX_FADV_NORMAL
+    };
+    // Best effort: a filesystem that does not implement the hint returns an
+    // error, and the phase then reads exactly as it did before.
+    unsafe { libc::posix_fadvise(f.as_raw_fd(), 0, 0, advice) };
+}
+
+#[cfg(not(target_os = "linux"))]
+fn advise_input_reads(_f: &File, _scattered: bool) {}
+
 impl SpanWriter {
     /// Writes one unit's output spans out of `buf`, one positioned span per
     /// prefix bucket, ascending, hashing each into that bucket's commitment.
@@ -2130,6 +2164,10 @@ pub fn run<W: DiskWeight>(cfg: &RunConfig, ctx: W::Ctx) -> RunOutcome<W> {
         let lay_first = fam(&layouts, layers[0].bp_in);
         let lay_last = fam(&layouts, layers[layers.len() - 1].bp_out);
         let fin = File::open(fin_path).expect("open input array");
+        // `is_a` is exactly the unit shape built below: phase A's units are
+        // suffix windows, one short span per prefix bucket, and phase B's are
+        // whole prefix buckets, one contiguous span each.
+        advise_input_reads(&fin, is_a);
         let fout = OpenOptions::new()
             .create(true)
             .truncate(false)
