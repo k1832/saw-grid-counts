@@ -11,6 +11,7 @@
 
 pub mod engine;
 pub mod engine2;
+pub mod m2proto;
 pub mod motzkin;
 pub mod rank;
 pub mod state;
@@ -22,10 +23,14 @@ pub use engine::{
     sweep_with_hook, sweep_with_hook_ctx,
 };
 pub use engine2::{
-    Epilogue, Layer, Op2, ParConfig, Stats2, Sweep2Result, TSlot, Tables, count_paths2,
-    count_paths2_ctx, count_paths2_par, count_paths2_par_ctx, group_input_sizes, layer_plan,
-    state_space, sweep2, sweep2_ctx, sweep2_par, sweep2_par_ctx, sweep2_par_with_hook,
+    Epilogue, Layer, Op2, ParConfig, Stats2, Succ2, Sweep2Result, TSlot, Tables, count_paths2,
+    count_paths2_ctx, count_paths2_par, count_paths2_par_ctx, expand2, group_input_sizes,
+    layer_plan, state_space, sweep2, sweep2_ctx, sweep2_par, sweep2_par_ctx, sweep2_par_with_hook,
     sweep2_par_with_hook_ctx, sweep2_with_hook, sweep2_with_hook_ctx,
+};
+pub use m2proto::{
+    Keys, Loaded, PhaseA, ProtoResult, ProtoStats, Store, Unit, UnitSizes, phase_cut, prefix_key,
+    row_spans, run_split, run_split_unpaired, run_split_with_hook, suffix_key, unit_sizes,
 };
 pub use rank::{HalfTables, Indexer};
 pub use state::State;

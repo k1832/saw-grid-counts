@@ -220,12 +220,18 @@ pub struct Sweep2Result<W> {
     pub stats: Stats2,
 }
 
-enum Succ2 {
+/// What one edge decision does to one state.
+///
+/// Public because the M2 prototype ([`crate::m2proto`]) is a second driver over
+/// the same transitions: its point is that only the *schedule* is new.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Succ2 {
     Complete,
     To(Compact),
 }
 
-fn expand2(layer: &Layer, n: usize, st: Compact, out: &mut Vec<Succ2>) {
+/// Successors of `st` under `layer`, written into `out`.
+pub fn expand2(layer: &Layer, n: usize, st: Compact, out: &mut Vec<Succ2>) {
     out.clear();
     match layer.op {
         Op2::Right { i } => {
