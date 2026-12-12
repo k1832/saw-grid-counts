@@ -844,7 +844,19 @@ at the same sizes.  Other tests compare every state and its count with the
 Python prototype on three small grids, compare the two encodings layer by layer
 up to 10 vertices per side, and require results identical bit for bit across
 thread counts and, for each change of Section~\ref{sec:ioclass}, manifests
-identical byte for byte to the previous engine version's.
+identical byte for byte to the previous engine version's.  From the third push
+of 1~September to 12~December 2026, the warning check failed on every push and
+stopped each run before the tests.  In that time the suite ran on the desktop,
+from 3~September within the regression test below, and on each rented machine
+before its campaign, as a step of the setup scripts.  The test machine now uses
+the desktop's compiler version, and the suite passes there.
+%% CI history (gh api .../actions/runs, 2026-12-12): 83 runs, 13 success up to
+%% 2026-09-01, then 70 failures, all at the Clippy step (Test step skipped).
+%% The last two ran rustc 1.100.1; older logs have expired.  The desktop has
+%% rustc 1.93.1, under which cargo clippy --all-targets -D warnings passes;
+%% ci.yml now pins 1.93.1.  regate.sh entered in the "regate script" commit of
+%% 2026-09-03; deploy/setup.sh and deploy/setup-hetzner.sh run cargo test
+%% --release as a gate before installing a campaign.
 
 The regression test, a longer set of tests that we run after every engine
 change, checks the residues of $\sawcount{15}$ to $\sawcount{21}$ modulo

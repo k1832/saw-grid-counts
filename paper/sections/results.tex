@@ -1,6 +1,6 @@
 %% RESULTS.  Rule: no result sentence without a table row behind it.  Campaign numbers
 %% and performance numbers are reported separately, a protocol fixed before the campaigns started.  The \todo waits
-%% for the release archive (public URL and DOI).
+%% for the Zenodo DOI of the release.
 %% The a(27) numbers come from artifacts/a27/hel1/ (campaign.log,
 %% pass*.log, pass*.manifest, pass*.attestation, crt-verdict.txt, crt-recheck.log).
 \section{Results}
@@ -657,8 +657,12 @@ $\sawcount{27}$ & 10 & the $\sawcount{27}$ server, local NVMe & 833.9 & 68.55\,T
 %% artifacts/repro/m3-demo-2026-10-18.log (the small demonstration, WALL 9.33 s)
 %% and artifacts/repro/a26-p2-verify-2026-10-18.log (the verifier on the committed
 %% a(26) pass 2 manifest and residue file, 0.57-0.58 s over three runs).
-The artifact is the repository this paper was built from.
-\todo{public archive of the release and its DOI; neither exists yet.}
+The artifact is the repository this paper was built from,
+\url{https://github.com/k1832/saw-grid-counts}, archived at
+\todo{Zenodo DOI of the release}.  The revision ids in this paper and in its
+logs and residue files are those of the working history from which the public
+one was made, and the file \texttt{COMMIT-MAP.txt} gives for each the public
+revision with the same program source.
 It holds the source of every program of Table~\ref{tab:programs}, the tests,
 the log of the separately written lemma check of Appendix~\ref{app:glue}, and
 the scripts that set up and drove every campaign.  For every pass of every
