@@ -243,6 +243,54 @@ $\sawcount{28}$ & 27 & $5.207\times10^{11}$ & 7.25\,TB & 203\,TB & \tbd & comput
 \end{tabular}
 \end{table}
 
+\subsection{The RAM bound, honestly}
+\label{sec:rambound}
+
+The memory budget in Table~\ref{tab:hardware} is a flag the program takes, not
+a fact about the schedule, and a dry-run sizing mode (\texttt{m2run
+\mbox{-{}-}plan}) computes what a given budget buys before a pass starts a
+single transition.  It reports the smallest usable unit at the chosen split
+column, the memory budget flag that unit needs, and the resident memory the
+pass reaches once the overlap pipeline of Section~\ref{sec:overlap} and the
+spot-check re-execution of Section~\ref{sec:integrity} are both running,
+because each keeps an extra unit or two in flight.  Table~\ref{tab:sizing}
+gives its output at the two record targets in this paper.
+
+At the $\sawcount{28}$ target the smallest usable unit is 15.9\,GB, at a split
+column of 13 or 14, so the run needs a memory budget flag of 32\,GB and reaches
+about 79\,GB resident with the pipeline and the audits on.  That does not fit a
+64\,GB machine.  It fits a 64\,GB machine only by turning the audits off,
+which drops resident memory to about 48\,GB and forfeits the spot-check
+coverage of Section~\ref{sec:integrity}, or by turning off the pipeline as
+well, which drops it to about 32\,GB and forfeits the overlap of
+Section~\ref{sec:overlap} too.  The $\sawcount{28}$ campaign therefore runs on
+a 128\,GB machine with both mechanisms on, or on a 64\,GB machine with the
+audits off and that trade stated plainly wherever the result is reported.  The
+Hamiltonian-cycle target of Section~\ref{sec:variants}, 28 vertices per side,
+is smaller: its smallest unit is 8.4\,GB, and a 20\,GB budget at split column
+13 reaches about 42\,GB resident with the pipeline and the audits both on,
+which does fit the desktop of Table~\ref{tab:hardware} without giving up
+either mechanism.
+
+\begin{table}[t]
+\caption{Output of the dry-run sizing tool at the two record targets in this
+paper, with the overlap pipeline of Section~\ref{sec:overlap} and the default
+audit rate of Section~\ref{sec:integrity} both on.  ``Resident'' is measured
+at the split column the budget flag chooses, not a bound on every split.}
+\label{tab:sizing}
+\small
+\begin{tabular}{@{}lrrrL{110pt}@{}}
+\toprule
+Target & Smallest unit & Budget flag & Resident & Machine class \\
+\midrule
+$\sawcount{28}$, 27 cells & 15.9\,GB & 32\,GB & 79\,GB
+  & 128\,GB, or 64\,GB with the audits off ($\approx$48\,GB) \\
+\seq{A003763}, 28 vertices & 8.4\,GB & 20\,GB & 42\,GB
+  & 64\,GB desktop \\
+\bottomrule
+\end{tabular}
+\end{table}
+
 \subsection{Overlapping the reading with the computing}
 \label{sec:overlap}
 

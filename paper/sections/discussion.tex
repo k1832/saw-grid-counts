@@ -241,6 +241,17 @@ Section~\ref{sec:integrity} are observations from our own campaigns and are not
 a fault-rate estimate for this hardware class; the exposure is stated so a
 reader can judge what they support.
 
+\paragraph{Resources.}
+Desktop-class memory runs the sweep for $\sawcount{25}$ and $\sawcount{26}$, the
+Hamiltonian reproductions of Section~\ref{sec:results}, and the
+Hamiltonian-cycle record target of Section~\ref{sec:variants} (Table~\ref{tab:sizing}), all with the overlap
+pipeline and the spot-check audits on.  It does not run $\sawcount{28}$ with
+both mechanisms on: Section~\ref{sec:rambound} gives a 128\,GB requirement for
+that, or 64\,GB with the audits off, which forfeits the spot-check coverage of
+Section~\ref{sec:integrity} for that campaign.  Any claim in this paper that
+the method runs on desktop-class memory should be read with that one
+exception.
+
 \paragraph{Generalisation not established.}
 We do not claim that the two-phase schedule applies to frontier computations in
 general.  It rests on a specific property of this transition rule, that a layer
