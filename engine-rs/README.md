@@ -290,10 +290,12 @@ row puts it above an hour and around 6 GiB).
  18        44315637        44315637       33616416030      422.38        79588998          690  374673072255655058
 ```
 
-**Timing caveat.** This desktop carries a permanent niced background load, and
-the run above averaged 71% of one core. Wall clocks are therefore a pessimistic
-bound that varies by up to ~40% between runs; the state and transition counts
-are deterministic and do not.
+**Timing caveat.** At measurement time this desktop carried a heavy niced
+background load (26 orphaned busy-loop processes from an unrelated session,
+identified and cleared 2026-08-31), and the run above averaged 71% of one
+core. These wall clocks are therefore a pessimistic bound that varied by up
+to ~40% between runs; the state and transition counts are deterministic and
+did not. The parallel section below has idle-box numbers.
 
 ### Side by side with M0a
 
@@ -423,84 +425,72 @@ Same machine as the tables above (Intel Core Ultra 7 265F, 20C/20T,
 cumulative over the process. Every residue matches the OEIS b-file value reduced
 mod `2^61 - 1`, and `tests/parallel.rs` pins `N = 16..20` to those residues.
 
-**Read the wall clocks as a floor.** This desktop was carrying 26 runaway
-background processes at 76% of a core each, so all 20 cores were committed for
-the whole session. "Where it flattens, and why" below has the control run that
-calibrates how much that cost.
+History: the first measurement session ran while this desktop was carrying 26
+orphaned busy-loop processes from an unrelated session (~20 cores committed,
+5.7 days); those numbers — 5.42e8 at `N = 17` up to 8.00e8 at `N = 20`, all at
+20 threads — were floors and already passed the gate. The load was identified
+and cleared on 2026-08-31, and the matrix below was re-measured on the idle
+box. Counts and residues were identical in both sessions, as the determinism
+tests demand; only the wall clocks changed.
 
 | N | threads | peak states | array slots | transitions | secs | trans/sec | peak RSS MiB |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| 16 | serial | 5682915 | 5682915 | 3400031462 | 21.80 | 1.56e8 | 90 |
-| 16 | 1 | 5682915 | 5682915 | 3400031462 | 28.17 | 1.21e8 | 90 |
-| 16 | 4 | 5682915 | 5682915 | 3400031462 | 16.82 | 2.02e8 | 92 |
-| 16 | 10 | 5682915 | 5682915 | 3400031462 | 11.49 | 2.96e8 | 91 |
-| 16 | 20 | 5682915 | 5682915 | 3400031462 | 10.06 | 3.38e8 | 91 |
-| 17 | serial | 15842505 | 15842505 | 10709493169 | 69.59 | 1.54e8 | 246 |
-| 17 | 1 | 15842505 | 15842505 | 10709493169 | 104.76 | 1.02e8 | 247 |
-| 17 | 4 | 15842505 | 15842505 | 10709493169 | 45.33 | 2.36e8 | 248 |
-| 17 | 10 | 15842505 | 15842505 | 10709493169 | 25.41 | 4.22e8 | 249 |
-| 17 | 20 | 15842505 | 15842505 | 10709493169 | 19.76 | 5.42e8 | 248 |
-| 18 | serial | 44315637 | 44315637 | 33616416030 | 222.56 | 1.51e8 | 682 |
-| 18 | 1 | 44315637 | 44315637 | 33616416030 | 298.07 | 1.13e8 | 684 |
-| 18 | 4 | 44315637 | 44315637 | 33616416030 | 124.50 | 2.70e8 | 684 |
-| 18 | 10 | 44315637 | 44315637 | 33616416030 | 70.66 | 4.76e8 | 685 |
-| 18 | 20 | 44315637 | 44315637 | 33616416030 | 48.97 | 6.87e8 | 686 |
+| 16 | 20 | 5682915 | 5682915 | 3400031462 | 3.10 | 1.10e9 | 91 |
+| 17 | serial | 15842505 | 15842505 | 10709493169 | 65.08 | 1.65e8 | 246 |
+| 17 | 1 | 15842505 | 15842505 | 10709493169 | 84.99 | 1.26e8 | 247 |
+| 17 | 4 | 15842505 | 15842505 | 10709493169 | 25.47 | 4.21e8 | 248 |
+| 17 | 10 | 15842505 | 15842505 | 10709493169 | 12.66 | 8.46e8 | 248 |
+| 17 | 20 | 15842505 | 15842505 | 10709493169 | 9.32 | 1.15e9 | 249 |
+| 18 | serial | 44315637 | 44315637 | 33616416030 | 208.34 | 1.61e8 | 682 |
+| 18 | 1 | 44315637 | 44315637 | 33616416030 | 269.01 | 1.25e8 | 683 |
+| 18 | 4 | 44315637 | 44315637 | 33616416030 | 78.86 | 4.26e8 | 684 |
+| 18 | 10 | 44315637 | 44315637 | 33616416030 | 38.28 | 8.78e8 | 685 |
+| 18 | 20 | 44315637 | 44315637 | 33616416030 | 27.84 | 1.21e9 | 685 |
 
-Speedup against the same engine on one thread:
+Speedup against the same engine on one thread (idle box):
 
 | N | 4 threads | 10 threads | 20 threads | partition cost at 1 thread |
 | --- | --- | --- | --- | --- |
-| 16 | 1.67x | 2.45x | 2.80x | 1.29x slower than serial |
-| 17 | 2.31x | 4.12x | 5.30x | 1.51x slower than serial |
-| 18 | 2.39x | 4.22x | 6.09x | 1.34x slower than serial |
+| 17 | 3.34x | 6.71x | 9.12x | 1.31x slower than serial |
+| 18 | 3.41x | 7.03x | 9.66x | 1.29x slower than serial |
 
-Then the two sizes past the previous ceiling, at 20 threads (`N = 19` best of
-two, `N = 20` a single run). `N = 20` is the largest `a(N)` this engine has
-computed; both residues match the b-file:
+Then the two sizes past the previous ceiling, at 20 threads. `N = 20` is the
+largest `a(N)` this engine has computed; both residues match the b-file:
 
 | N | peak states = array slots | transitions | secs | trans/sec | peak RSS MiB | a(N) mod 2^61-1 |
 | --- | --- | --- | --- | --- | --- | --- |
-| 19 | 124348275 | 105200282083 | 141.50 | 7.43e8 | 1910 | 1451962770218514055 |
-| 20 | 349911204 | 328337338303 | 410.29 | 8.00e8 | 5358 | 1756514607207840900 |
+| 19 | 124348275 | 105200282083 | 85.22 | 1.23e9 | 1909 | 1451962770218514055 |
+| 20 | 349911204 | 328337338303 | 266.31 | 1.23e9 | 5358 | 1756514607207840900 |
 
 Those two are b-file entries 20 and 21 reduced mod `2^61 - 1`; the `N = 16..18`
 residues are the ones in the single-thread table above, and every row of the
 thread matrix reproduced them.
 
-Extrapolating the serial rate (~1.5e8/s), `N = 20` would be ~36 minutes on one
-thread against the 6.8 measured, and `N = 19` ~11.7 minutes against 2.4.
+## M1 gate: **passed**, 2.2-2.5x over
 
-## M1 gate: **passed**, from `N = 17` up
-
-The gate is 5e8 transitions/s on some backend. Measured 5.42e8 at `N = 17`,
-6.87e8 at `N = 18`, 7.43e8 at `N = 19` and 8.00e8 at `N = 20`, all at 20
-threads, all on a box that was already fully committed to other work. `N = 16`
-reaches only 3.38e8 — the gate is met at the sizes that matter, and the rate
-still rises with `N`.
+The gate is 5e8 transitions/s on some backend. On the idle box: 1.10e9 at
+`N = 16`, 1.15e9 at `N = 17`, 1.21e9 at `N = 18`, and a plateau of 1.23e9 at
+`N = 19` and `N = 20`, all at 20 threads. The gate is met from `N = 16` up
+with a 2.2-2.5x margin, and it clears at 10 threads already (8.5-8.8e8).
 
 ## Where it flattens, and why
 
-The 10-to-20-thread step buys 1.14x / 1.29x / 1.44x at `N = 16 / 17 / 18`, and
-20-thread speedup over one thread is 2.80x / 5.30x / 6.09x. Both *improve* with
-`N`, and per-transition throughput is still climbing at `N = 20`, so this is not
-a curve that has flattened against a wall of its own. Four effects, in
-descending order of what they explain here:
+On the idle box the 10-to-20-thread step buys 1.36x / 1.38x at `N = 17 / 18`,
+20-thread speedup over one thread is 9.12x / 9.66x, and throughput plateaus at
+1.23e9 from `N = 19`. Three effects, in descending order:
 
-1. **The box, not the code — this is the binding constraint at 20 threads.** A
-   control run of 20 *independent* single-threaded sweeps (embarrassingly
-   parallel: no shared array, no synchronisation, nothing to load-balance)
-   reached 8.88e8 aggregate transitions/s at `N = 15`, against 1.62e8 for one
-   such process alone (6.65 s), and 9.27e8 at `N = 16` against the 1.56e8 in
-   the table above. That is **5.5x and 5.9x**, not 20x, and it is the ceiling
-   this loaded machine offers *any* parallel job. The engine's own 20-thread
-   figure against the same serial baseline is 4.55x at `N = 18`
-   (6.87e8 / 1.51e8) — about 80% of everything the box had left to give. So the
-   20-thread column is mostly measuring the machine, and the partition's real
-   asymptote needs an idle box to find.
+1. **The plateau at ~1.23e9/s is the engine's current asymptote on this box.**
+   Adding size no longer adds throughput (N = 19 and 20 are equal), and the
+   10-to-20-thread step returns well under 2x, so the remaining limits are
+   shared-resource ones — some mix of memory-system pressure and the effects
+   below. (During the original loaded session, a control run of 20 independent
+   single-threaded sweeps showed the contended machine itself capped any
+   parallel job at ~5.5-5.9x aggregate; that constraint is gone on the idle
+   box, and the numbers roughly tripled.)
 2. **Per-layer dispatch, which is why small `N` scales worse.** Every layer is a
    global barrier plus a fresh dispatch of 64-256 rayon tasks. Forcing the
    parallel path all the way down (`--min-slots 1`, 20 threads) makes that cost
-   visible on its own:
+   visible on its own (loaded-session measurements):
 
    | N | array slots | serial s | 20 threads s | speedup |
    | --- | --- | --- | --- | --- |
@@ -511,23 +501,24 @@ descending order of what they explain here:
    | 15 | 2046207 | 6.600 | 6.390 | 1.03x |
 
    Break-even is 2e6 slots, hence `ParConfig::min_slots = 1 << 21`. The same
-   fixed cost is what separates `N = 16` (2.80x; 544 layers, ~18 ms of work
-   each) from `N = 18` (6.09x; 684 layers, ~72 ms each).
-3. **Partition overhead, 1.29-1.51x on one thread.** A serial write is
+   fixed cost is part of why `N = 17` (614 layers, ~15 ms of parallel work
+   each on the idle box) scales slightly worse than `N = 18` (684 layers,
+   ~41 ms each).
+3. **Partition overhead, ~1.3x on one thread.** A serial write is
    `next[rank]`; a partitioned one is `pieces[local[row]][offset]` — two extra
    loads and a bounds check — plus the per-layer row split and task collection.
    That is the price of expressing disjoint ownership in safe Rust while leaving
    `rank` alone. The fix, if M1 wants it back, is a `g`-major rank layout so a
    task owns one contiguous slice and the write becomes `piece[rank - start]`;
    that changes the ordering inside `HalfTables`, not the partition.
-4. **Memory bandwidth — expected, but not yet reached.** Each transition is a
-   read-modify-write of one `u64` at a scattered rank. If every one missed
-   cache that would be 128 B of DRAM traffic, and `N = 20`'s 8.00e8/s would need
-   102 GB/s against a ~90 GB/s dual-channel DDR5-5600 ceiling — so there is real
-   line-level reuse, and the fact that throughput *rises* from 3.38e8 to 8.00e8
-   as the array grows from 45 MB to 2.8 GB says bandwidth is not what binds
-   today. `../notes/m0b-design.md` §5 expects it to become the wall on an idle
-   machine; that measurement is still owed.
+4. **Memory bandwidth — now plausibly in play at the plateau.** Each
+   transition is a read-modify-write of one `u64` at a scattered rank. If
+   every one missed cache that would be 128 B of DRAM traffic, and the
+   1.23e9/s plateau would need ~157 GB/s against a ~90 GB/s dual-channel
+   DDR5-5600 ceiling — impossible, so there is substantial line-level reuse;
+   at ~64 B per transition the plateau sits almost exactly at the ceiling.
+   Whether the true limiter is bandwidth or latency wants a perf-counter
+   measurement (M1 scope) before the paper states either.
 
 ## Choosing `prefix_bits`
 
