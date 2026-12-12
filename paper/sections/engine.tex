@@ -234,7 +234,9 @@ open.
 The two causes compound, so fixing either alone leaves the other in place.  With
 both fixed, a first phase on the slower volume class streams at the throughput
 the volume is rated for, reading and writing at the same time.  The same phase
-had taken 13.7 hours before the fixes.  Neither change can move a result: the concurrent reader
+had taken 13.7 hours before the fixes; with both fixed it takes 2.7 hours, on
+either class of rented volume, at the throughput the disk is rated for.
+Neither change can move a result: the concurrent reader
 reproduces a pinned run hash with records identical byte for byte, and the
 read-ahead window is a property of the operating system rather than of the
 program.
@@ -244,8 +246,8 @@ program.
 after the two fixes, in megabytes per second.  All figures are from passes at 26
 cells per side.  The two read-ahead rows are a plain sequential read of one
 array file.  The other four are the first phase of a pass.  Each row of writes is
-the writing that the phase in the row above did at the same time.  Cells marked
-TBD are measurements the campaign has not yet produced on that volume class.}
+the writing that the phase in the row above did at the same time.  A dash marks
+a measurement the campaign did not take on that volume class.}
 \label{tab:ioclass}
 \small
 \setlength{\tabcolsep}{4pt}
@@ -255,13 +257,13 @@ Measurement & Network HDD & Network SSD \\
 \midrule
 \multicolumn{3}{@{}l}{\emph{Before}} \\
 Phase read, 32\,KB spans, one request outstanding & 30 & 280 \\
-Phase write, at the same time & \tbd & 46 \\
-Sequential read, 128\,KB read-ahead window & 25 & 25 \\
+Phase write, at the same time & --- & 46 \\
+Sequential read, 128\,KB read-ahead window & 24 & 25 \\
 \midrule
 \multicolumn{3}{@{}l}{\emph{After}} \\
-Sequential read, 16\,MB read-ahead window & 244 & \tbd \\
-Phase read, 64\,KB spans, sixteen requests outstanding & 153 & \tbd \\
-Phase write, at the same time & 106 & \tbd \\
+Sequential read, 16\,MB read-ahead window & 249 & --- \\
+Phase read, 64\,KB spans, sixteen requests outstanding & 193 & 574 \\
+Phase write, at the same time & 152 & 903 \\
 \bottomrule
 \end{tabular}
 \end{table}
