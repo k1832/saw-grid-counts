@@ -13,5 +13,7 @@ fi
 U=k1832
 if id "$U" >/dev/null 2>&1 && [ -x "/home/$U/certified-saw-grid/deploy/run_a26.sh" ]; then
   chown "$U" /mnt/scratch
-  sudo -u "$U" bash -lc 'tmux has-session -t campaign 2>/dev/null || tmux new-session -d -s campaign "bash ~/certified-saw-grid/deploy/run_a26.sh 2>&1 | tee -a ~/campaign.log"'
+  # Pass range from instance metadata (attribute pass-range, e.g. "3 3"); default all.
+  RANGE=$(curl -sf -H "Metadata-Flavor: Google" "http://metadata.google.internal/computeMetadata/v1/instance/attributes/pass-range" 2>/dev/null || echo "0 9")
+  sudo -u "$U" bash -lc "tmux has-session -t campaign 2>/dev/null || tmux new-session -d -s campaign \"bash ~/certified-saw-grid/deploy/run_a26.sh $RANGE 2>&1 | tee -a ~/campaign.log\""
 fi
