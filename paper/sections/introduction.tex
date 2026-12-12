@@ -2,7 +2,12 @@
 %% Order: worked example, the gap, contributions (each with a pointer), claims
 %% and non-claims, summary table.  a(28) is sized, not computed; nothing here
 %% may promise it.  Facts kept in full elsewhere (glossary F1) appear here as
-%% one clause and a pointer.
+%% one clause and a pointer.  External review round of 2026-12-12: the open
+%% question is near-linear joining (a faster-than-pair-by-pair evaluation
+%% exists, Section sec:halfgrid; review B9); "independent" means in code,
+%% hardware and arithmetic, not in method (A12); the 2013 driver's moduli are
+%% coprime, not prime (lit/ggcount.pl); the byte count equals the write
+%% formula by construction, the drive counters are the measurement (A11).
 \section{Introduction}
 \label{sec:intro}
 
@@ -59,8 +64,8 @@ exact enumeration, and gives the published value an independent check.  Our
 program, the \emph{engine}, also counts Hamiltonian paths and cycles, those
 that visit every vertex~\citep{oeis:A001184,oeis:A003763}, after small changes
 to its \emph{transition rule}, the rule that gives each frontier state's
-successors, and
-we report new terms of both.
+successors (Appendix~\ref{app:rule} writes it out), and we report new terms
+of both.
 
 According to the database entry~\citep{oeis:A007764}, the terms up to
 $\sawcount{12}$ were computed by Van Rosendale in 1981 and $\sawcount{13}$ by
@@ -76,11 +81,16 @@ memory.  One trial computation of the larger term, on the same machine, used
 1.4\,TB of resident data, and the whole was projected at roughly six hundred
 core-days.  The larger term reached the sequence database seven months after
 the report, and as far as we can determine it was never written up.
+\citet{guttmann2022domain} later wrote their own version of the report's
+method and counted walks spanning a square and polygons crossing it on grids of up to 27 vertices per
+side, but for \seq{A007764} itself they analysed the published terms and do
+not report recomputing them.
 
 The 2013 report's only correctness argument is that earlier terms were
-recomputed and matched.  As in the other work we surveyed, the released program
-computes each count modulo several primes, the \emph{moduli}, and rebuilds the
-value from the remainders, the \emph{residues}.  Its driver adds a mechanism
+recomputed and matched.  As in the other lattice enumerations we surveyed, the
+released program computes each count modulo several numbers, no two with a
+common factor, the \emph{moduli}, and rebuilds the value from the remainders,
+the \emph{residues}.  Its moduli are not all prime, while ours are.  Its driver adds a mechanism
 the report does not mention: it computes one modulus more than its upper bound
 on the value needs and prints the value only if adding that redundant modulus
 leaves the reconstruction unchanged.  One redundant modulus can notice a wrong
@@ -133,7 +143,9 @@ A \emph{pass} is one sweep of the grid carrying one or two residues, a
 
 \begin{enumerate}
 \item \textbf{To our knowledge, the first independent reproductions of
-  $\sawcount{26}$ and $\sawcount{27}$} (Section~\ref{sec:results}).
+  $\sawcount{26}$ and $\sawcount{27}$} (Section~\ref{sec:results}).  They are
+  independent in code, hardware and arithmetic.  The engine follows the
+  method of the 2013 report, which Section~\ref{sec:report2013} credits.
 \item \textbf{Four new terms of two Hamiltonian sequences}
   (Section~\ref{sec:results}): three of Hamiltonian paths between opposite
   corners and one of Hamiltonian cycles.  The engine computes the path counts
@@ -150,36 +162,46 @@ A \emph{pass} is one sweep of the grid carrying one or two residues, a
   \emph{split column} and over the rest.  In each phase the states fall into
   groups that no layer of the phase moves a state out of, and the array is ordered so that every read and
   every write is contiguous and no reshuffling step is needed.  We call this
-  the \emph{disk schedule}.  The bytes written per pass follow a formula,
-  eq.~\eqref{eq:iobudget}, that agrees with measurement to three digits.
+  the \emph{disk schedule}.  The engine's count of bytes written per pass
+  equals a formula, eq.~\eqref{eq:iobudget}, and the drives' own counters on
+  one server read 0.995 times that count.
 \item \textbf{An integrity layer with a stated fault model and a measured
   detection cost} (Section~\ref{sec:integrity}).  Each pass keeps a
   \emph{manifest}, a file of hash-chained lines that records \emph{digests},
   cryptographic hashes, of the bytes each phase writes.  The phase that reads
   those bytes recomputes their digests (\emph{read-back digests}).
   Spot-check re-execution repeats randomly sampled units of work.  Redundant
-  moduli locate a single wrong residue under a stated hypothesis.
+  moduli locate a single wrong residue if the value is below the provisioned
+  range and no other residue is wrong.  We treat a located verdict as an
+  instruction to rerun that pass and do not accept the corrected value.
   Table~\ref{tab:mechanisms} states which of these four mechanisms catches
   which fault, and Section~\ref{sec:discussion} what the integrity layer leaves
   open.
 \item \textbf{A costed account of the half-grid alternative}
   (Section~\ref{sec:discussion}).  It cuts the grid across the middle into a
   top part and a bottom part and combines the two parts' count arrays at the
-  cut, the \emph{boundary vectors}.  \citet{iwashita2013grid} rejected it on
-  running-time grounds without publishing numbers, and we supply them.  The
-  \emph{joining step}, which combines the two vectors, pairs top and bottom
-  frontier states that hold loose ends in the same positions.  We state as open
-  whether it can be made faster than quadratic in the number of states that
-  share one such set of positions (Section~\ref{sec:halfgrid}).
+  cut, the \emph{boundary vectors}.  The \emph{joining step}, which combines
+  the two vectors, pairs top and bottom frontier states that hold loose ends in
+  the same positions.  After preliminary experiments, \citet{iwashita2013grid}
+  judged that the alternative ``might be at a disadvantage'' in running time,
+  without publishing numbers.  We state and prove which pairs the joining step
+  must count, and we supply the numbers.  Done pair by pair, at the next term
+  the joining step would cost about three orders of magnitude more than the cut
+  saves, and by our count a faster evaluation still costs about 28 times what the
+  cut saves.
+  We state as open whether the joining step can be made near-linear in the
+  number of states that share one \emph{occupancy pattern}, one such set of
+  positions (Section~\ref{sec:halfgrid}).
 \end{enumerate}
 
 \subsection{What we claim}
 
 $\sawcount{26}$ and $\sawcount{27}$ were both reconstructed from residues
 modulo twenty primes and match the published values (Section~\ref{sec:results}).  For
-$\sawcount{27}$ the margin above the value was under one modulus, so the
-reconstruction tool warned.  As for every reproduced term, the bound on the
-value that Theorem~\ref{thm:rns} needs to locate a wrong residue comes from
+$\sawcount{27}$ the value lies within a factor of one modulus of the largest
+value for which a wrong residue can be located, so the reconstruction tool,
+which rebuilds the value from the residues, warned.  As for every reproduced
+term, the bound on the value that locating a wrong residue needs comes from
 the published value (Section~\ref{sec:integrity}).  To our knowledge, no
 earlier computation of a term of \seq{A007764} carried an in-computation integrity layer with a stated
 fault model and a measured detection cost (Section~\ref{sec:comparison}).
@@ -215,7 +237,7 @@ moduli serve mainly for precision~\citep{clisby2012transfer}, and where redundan
 \citet[Sec.~4]{pettersson2014hamiltonian} and in the released driver of the
 2013 program~\citep{ggcount}, they detect a wrong residue and do not locate one.
 Our claim is the systematic use of that redundancy: moduli fixed in advance
-from the bit length of the value, obtained independently before the campaign, a stated hypothesis
+from the bit length of the value, obtained independently before the campaign, stated hypotheses
 under which a wrong residue is located, and a reconstruction tool that
 reports the verdict.  We also claim its combination with the other mechanisms,
 the cost measurement, and its application to a kind of computation in which,
@@ -230,7 +252,7 @@ or predicted.
 \begin{table}[t]
 \caption{Summary of claims.  Grid sizes are in vertices per side.
 ``Proven'' means a proof here or in a cited source, ``conditional'' that it
-assumes a stated hypothesis, ``measured'' an instrumented execution, ``predicted''
+assumes stated hypotheses, ``measured'' an instrumented execution, ``predicted''
 an extrapolation from the fitted growth law, and ``derived'' a figure computed
 from exact counts of frontier states without running the step it describes.
 ``Matches the published value'' means as an integer or modulo every prime
@@ -250,7 +272,8 @@ Quantity & Arithmetic & Array lives & Status & Machine \\
 Number of frontier states, the state-count formula, eq.~\eqref{eq:statespace}
   & --- & --- & proven & --- \\
 Bytes written per pass, the write formula, eq.~\eqref{eq:iobudget}
-  & --- & disk & proven, measured & desktop \\
+  & --- & disk & proven.  The engine's count equals it, and
+  drive counters measured 0.995 of it & desktop, rented \\
 $\sawcount{2}$ to $\sawcount{14}$, on every change pushed
   & exact & memory & measured & test machine \\
 $\sawcount{24}$
@@ -275,15 +298,15 @@ Location of one wrong residue
 Detection cost, 1 to 2\% of wall clock
   & residues & disk & measured & desktop, rented \\
 Joining lemma, Lemma~\ref{lem:glue}
-  & --- & --- & proven, App.~\ref{app:glue}; a count read off the sweep relies
-  on property (S) of the sweep, unproved and checked per state at small sizes
-  & --- \\
-Cost of the joining step
+  & --- & --- & proven, App.~\ref{app:glue}; a count read off the sweep also
+  needs property (S), that the sweep counts partial drawings correctly, which
+  is unproved and checked state by state at small sizes & --- \\
+Cost of the joining step, pair by pair and by a faster evaluation
   & --- & --- & derived & --- \\
 Read and write rates per phase, Table~\ref{tab:ioclass}
   & residues & disk & measured & rented \\
 Reading overlapped with computing, Sec.~\ref{sec:overlap}
-  & residues & disk & measured & desktop \\
+  & residues & disk & measured & desktop, rented \\
 Injected faults caught, Table~\ref{tab:tamper}
   & residues & disk & measured & desktop \\
 \bottomrule

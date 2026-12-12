@@ -2,7 +2,10 @@
 %% Every number in "What this costs" and in Table variant-states is copied by
 %% hand from the engine's logs under artifacts/ham*, artifacts/a26 and
 %% artifacts/a27 (2026-10-18); the 24-vertex cycle row gives the larger of the
-%% two values its passes report (2026-12-01).
+%% two values its passes report (2026-12-01).  The 109.55 TB per cycle pass is
+%% 28 x (M_28 + (M_28 + M_27)) x 8 = 109,548,169,745,280 B, recomputed
+%% 2026-12-12 and equal to bytes_written in the A003763(14) manifests
+%% (results.tex tab:ham28-passes).
 \section{Two more sequences from the same sweep}
 \label{sec:variants}
 
@@ -20,8 +23,11 @@ transition rule.  Adapting
 a program for self-avoiding walks to related counts is not new.  The 2013
 report modified its program to count all cycles,
 \seq{A140517}~\citep[Sec.~5]{iwashita2013grid}.
-\citet[Sec.~5]{bousquetmelou2005saw} counted the walks crossing a square by
-length up to 18 vertices per side, and their Table~6 gives counts of
+%% BMGJ 2005 section numbers differ between arXiv versions: v1 (14 Jun 2005,
+%% lit/bmgj2005.txt) numbers the results Section 5, v2 (Sep 2005, the version
+%% arxiv.org serves) numbers them Section 3.  The journal numbering is unchecked.
+\citet[arXiv v1, Sec.~5]{bousquetmelou2005saw} counted the walks crossing a
+square by length up to 18 vertices per side, and their Table~6 gives counts of
 Hamiltonian paths, the longest of those walks, up to 17 vertices per side.
 
 Hamiltonian cycles have also been counted on grids of fixed width and any
@@ -38,13 +44,20 @@ any solutions, and one mistake that produced a plausible wrong value.
 Before an edge decision, a slot counts as degree zero if it is free and not
 the blocked position, one if it holds a loose end, and two at the blocked
 position.  A path visits every vertex exactly when no vertex is left at degree zero and only the two corners are left at degree one.
-Two changes to the rule enforce this.  At a horizontal edge decision, a vertex
-of degree zero may not skip the edge.  At the last vertical decision of a row,
-a successor with a free slot other than the blocked position is discarded,
-because that slot is a vertex of degree zero.
+%% The two changes, as engine-rs/src/engine2.rs expand2_into implements them
+%% (checked 2026-12-12): Op2::Right drops the skip when slot i is `.` and not
+%% blocked; Op2::Down drops a state whose slot c is `.` and not blocked when
+%% bp_in == Some(c), which holds only at a row's last column.
+Two changes to the transition rule of Table~\ref{tab:rule} enforce this.  At
+a horizontal edge whose left vertex has degree zero, the edge may not be
+skipped, because otherwise that vertex could get at most the edge below it,
+which is present only below a loose end.  At the vertical edge below the last
+vertex of a row, a state whose slot for that vertex is free and not the
+blocked position has no successor, because that vertex has degree zero and no
+edge left.
 
 The other vertical decisions need no test.  Under the first change, a vertex
-at degree zero takes its horizontal edge, which leaves a loose end in its slot,
+at degree zero takes the edge to its right, which leaves a loose end in its slot,
 so the slot is no longer free.  A test in the suite checks this step on every
 state of small grids.  A free slot at any other vertical decision is therefore
 a vertex with two edges.
@@ -85,9 +98,10 @@ differ by an even amount.  So a Hamiltonian path between them exists only when
 the number of vertices, and hence of vertices per side, is odd.  At the other
 sizes the sweep returns zero.  There \seq{A121788}, indexed by cells per side,
 lists what its database entry calls ``crossing Hamiltonian
-walks''~\citep{oeis:A121788}: by our reading of its terms, the longest paths
-between opposite corners, which miss one vertex and which our rule does not
-count.  At the odd sizes the two sequences agree: for $i \ge 1$,
+walks''~\citep{oeis:A121788}: at these sizes, the paths between opposite
+corners that visit all but one vertex, as Table~6 of
+\citet{bousquetmelou2005saw} defines them.  Our rule does not count them.  At
+the odd sizes the two sequences agree: for $i \ge 1$,
 $\seq{A001184}(i) = \seq{A121788}(2i)$.  A closed path
 needs as many vertices of one colour as of the other, so Hamiltonian cycles exist only when the number of vertices per
 side is even.
@@ -98,7 +112,11 @@ The count array is smaller for cycles.  With no corner-linked end, the state
 set has $\Motz{\nverts} + \Motz{\nverts-1}$ members, against
 $\Motz{\nverts+1} - \Motz{\nverts-1}$ for paths, as in the 2013
 report~\citep[Sec.~5]{iwashita2013grid}.  At 28 vertices per side the cycle
-array is 0.54 times the size of the path array.
+array is 0.54 times the size of the path array.  Of the two array files of a
+pass (Section~\ref{sec:engine}), the one for row boundaries then holds
+$\Motz{\nverts}$ entries and the one for phase boundaries
+$\Motz{\nverts} + \Motz{\nverts-1}$, so by the write formula a pass at 28
+vertices per side with 8-byte entries writes 109.55\,TB.
 
 Under the Hamiltonian rules many entries stay zero at every layer.
 Table~\ref{tab:variant-states} gives the peak number of live states against

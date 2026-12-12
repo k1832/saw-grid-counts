@@ -1,18 +1,23 @@
 %% CONCLUSION
 %% Results, the next term's cost (from sec:threats) and the take-away.  No new
 %% claims or numbers.  The second-program check of A001184(11) never
-%% finished, so "two ... and two" is final.
+%% finished, so "two ... and two" is final.  a(28) takes 22 moduli, 20 for
+%% the value and 2 redundant, so that the margin exceeds one modulus (21 left
+%% 4 bits; external review A8, 2026-12-12); eleven two-residue passes carry
+%% 22 anyway.  Only the passes of the three disk campaigns have manifests:
+%% the a(25) pass predates them (review A15).
 \section{Conclusion}
 \label{sec:conclusion}
 
 We set out to recompute the last terms of a sequence that had gained no term
 in thirteen years, on hardware that anyone can rent, and to make the result
 inspectable without recomputing it.  To our knowledge, we report the first
-independent reproductions of $\sawcount{26}$ and $\sawcount{27}$, and four new
+reproductions of $\sawcount{26}$ and $\sawcount{27}$ that are independent in
+code, hardware and arithmetic, and four new
 terms of two Hamiltonian sequences.  The separately written Hamiltonian program
 confirms two of the four modulo two primes, and two rest on the engine alone
 (Section~\ref{sec:results}).  We did not attempt the next term,
-$\sawcount{28}$, because of its cost: its 21 moduli, two to a pass, would take
+$\sawcount{28}$, because of its cost: its 22 moduli, two to a pass, would take
 11 passes of about 203\,TB each, about 2.2\,PB of writes in all
 (Section~\ref{sec:threats}).
 
@@ -22,9 +27,9 @@ used in memory, that a layer can change whether a slot holds a loose end only
 at the slots its edge touches.  That invariant gives two phases per grid row in
 which every read and every write is one contiguous span, and a formula for the
 bytes written.  The second technique is the integrity layer.  Its spot-check
-re-execution costs 1 to 2\% of wall clock, and every computation that kept its
-array on disk comes with manifests whose internal consistency a third party
-can check in seconds.
+re-execution costs 1 to 2\% of wall clock, and every pass of the campaigns
+for $\sawcount{26}$, $\sawcount{27}$ and \seq{A003763}(14) comes with a
+manifest whose internal consistency a third party can check in seconds.
 
 We hope others reuse the integrity layer.  Its cost is small and measured, so
 an enumeration result need not be published as a number alone.

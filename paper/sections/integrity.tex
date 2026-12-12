@@ -135,8 +135,8 @@ measured their cost in the engine, and sample re-executions instead.
 \draw[arrowto] (crt.east) -- (67,16);
 \node[font=\tiny, black!65, anchor=west, align=left, text width=58mm] at (68.5,13)
   {below the provisioned range, the product of the 18 smallest moduli:
-   consistent.  Above it: the one wrong residue is named and the value still
-   comes back.  Two wrong: detected, usually reported as unattributable};
+   consistent.  Above it: one wrong residue is named, and its pass is rerun.
+   Two wrong: detected, usually as unattributable, rarely mislocated};
 
 %% ---- the verifier --------------------------------------------------------
 \node[bx, densely dashed, draw=black!55, text width=120mm, fill=black!3]
@@ -180,9 +180,10 @@ Read-back digests & a byte changing on disk between the
   the processor \\
 Spot-check re-execution & a transient compute fault, within the sampled
   fraction & a repeatable wrong answer, since both executions agree \\
-Redundant moduli & one wrong residue among $\lanes$, located and corrected,
-  if the value is below $\rnsrange$ (Theorem~\ref{thm:rns}) & two wrong are
-  detected, usually as unattributable; three or more may be missed or
+Redundant moduli & one wrong residue among $\lanes$, located if the value
+  is below $\rnsrange$ and no other residue is wrong (Theorem~\ref{thm:rns})
+  & two wrong, with the value below $\rnsrange$, are always detected, usually
+  as unattributable and rarely mislocated; three or more may be missed or
   mislocated \\
 \bottomrule
 \end{tabular}
@@ -191,8 +192,9 @@ Redundant moduli & one wrong residue among $\lanes$, located and corrected,
 \paragraph{The manifest.}
 Every run of a pass appends to the pass's manifest, a plain-text file flushed
 to disk as it grows.  Each manifest line ends with a \emph{chaining value}, a
-cryptographic hash of the previous line's chaining value and this line's text,
-so a later edit to any line is visible.  The lines record the pass's
+BLAKE3 hash of the previous line's chaining value and this line's text, so a
+later edit to any line is visible.  Every digest of the integrity layer uses
+this same cryptographic hash.  The lines record the pass's
 parameters, every resume and the point it rewound to, the residues the pass
 produced, and one line per phase carrying that phase's digests folded into a
 \emph{running hash}.  The running hash after the last phase is the pass's
@@ -202,9 +204,12 @@ produced, and one line per phase carrying that phase's digests folded into a
 Each phase re-derives the digest of the array it reads, bucket by bucket in
 the writing side's order, and compares it with what the writing phase
 committed to.  It compares at the end of the phase, before the phase commits
-anything, so a resume reads the same damaged input and stops again.  The mechanism costs
-no wall clock (Table~\ref{tab:cost}): the bytes already flow through memory
-into the unit buffer.  A separate
+anything, so a resume reads the same damaged input and stops again.  Both
+sides hash the bytes as they pass: the writing side hashes each bucket with
+several threads, and each reader thread hashes the buckets it reads.  The check
+reads nothing extra, because the bytes already flow through memory into the unit
+buffer.  In our measurement the check's cost was too small to separate from run-to-run
+variation with one pass each (Table~\ref{tab:cost}).  A separate
 verification read would read every array file a second time.
 
 \paragraph{Spot-check re-execution.}
@@ -231,8 +236,10 @@ the verifier fails a pass whose positive rate sampled nothing.
 The computation is done modulo $\lanes$ primes, and the value is reconstructed
 from the residues by the Chinese remainder theorem, which recovers an integer
 from its remainders whenever the integer is below the product of the moduli.
-All the work we surveyed computes this way, mainly to fit large numbers into
-machine words~\citep{clisby2012transfer,iwashita2013grid}.  Conway notes in
+All the counts of paths and polygons on lattices that we surveyed compute
+with residues in this way, mainly to fit large numbers into machine words,
+though their moduli are not always prime, only free of common
+factors~\citep{clisby2012transfer,iwashita2013grid}.  Conway notes in
 passing that it also gives some redundancy, because a fault in one modulus
 usually produces a large inconsistency~\citep[Sec.~6.1]{conway2017design}.
 Redundant residue number systems, which use more moduli than the value needs so
@@ -241,19 +248,22 @@ the 1960s~\citep{watson1966selfchecked,mandelbaum1972residue,barsi1973rrns}.
 
 Our part is to make that redundancy systematic.  Two redundant moduli are fixed
 in advance by the provisioning rule below, the result
-is read as an error-correcting code under a stated hypothesis, and the
+is read as an error-correcting code under stated hypotheses, and the
 reconstruction tool reports the verdict.  The decoding is
 standard~\citep{krishna1992rrns}.  Let $\rnsrange$, the \emph{provisioned
 range}, be the product of the $\lanes - 2$ smallest moduli.  If the
 reconstruction from all $\lanes$ residues is below $\rnsrange$, the set is
-consistent.  Otherwise reconstruct from each subset of $\lanes - 1$ residues:
-exactly one omission lands below $\rnsrange$, the residue it leaves out is the
-wrong one, and that reconstruction is the value.
+consistent.  Otherwise the tool reconstructs from each subset of
+$\lanes - 1$ residues.  If exactly one of these omissions lands below
+$\rnsrange$, the tool names the residue it leaves out as the wrong one.  If
+none or several do, it reports the set as unattributable.
 
 \begin{theorem}[location of a single wrong residue]
 \label{thm:rns}
-Suppose the true value $\truevalue$ satisfies $\truevalue < \rnsrange$, and at
-most one of the $\lanes$ residues is wrong.  Then reconstructing from all
+Let the $\lanes$ moduli be distinct primes.  Suppose the true value
+$\truevalue$ is an integer with $0 \le \truevalue < \rnsrange$, and at most
+one of the $\lanes$ residues differs from $\truevalue$ modulo its prime.
+Then reconstructing from all
 $\lanes$ residues lands below $\rnsrange$ if and only if no residue is wrong.
 If one is wrong, then exactly one omission lands below $\rnsrange$, the omitted
 index is the wrong one, and that reconstruction equals $\truevalue$.
@@ -282,34 +292,58 @@ For two wrong residues the same counting works only in part.  The
 reconstruction from all $\lanes$ residues still agrees with $\truevalue$ on
 $\lanes - 2$ correct moduli, so it lands at or above $\rnsrange$ and the set is
 reported as inconsistent.  Every omission leaves a wrong residue in play, so
-the set is usually reported as unattributable, but omitting a correct residue
-can land below $\rnsrange$ and name the wrong one.  Three or more wrong residues
-may be missed or mislocated.  Both residues of one pass are computed together,
-so a fault inside one pass, such as a count sent to the wrong state, can
-corrupt both of them.  Such a fault is detected but not located.
+the set is usually reported as unattributable.  Rarely, omitting a correct
+residue lands below $\rnsrange$, for random wrong residues with probability
+about $(\lanes-2)/2^{31}$, under $10^{-8}$ at our sizes.  The tool then names
+that correct residue as the wrong one and returns a wrong value.  Three or more
+wrong residues may be missed or mislocated.  Both residues of one pass are
+computed together, so a fault inside one pass, such as a count sent to the
+wrong state, can corrupt both of them.  Such a fault is always detected, but it
+is never located correctly.  Locating a faulty pass would need four redundant
+moduli and a reconstruction that leaves out a pass's two residues together.
 
 \paragraph{What the residues cannot establish.}
 The same residues arise when the value is below $\rnsrange$ and one modulus
 carries a wrong residue, and when nothing is wrong but the value is larger than
 the set of moduli was provisioned for.  No arithmetic on the residues separates
 the two.  A located fault therefore means only: \emph{if} the value is below
-$\rnsrange$, the wrong residue is the one named.  A fault-free campaign that
-fixed too few moduli may be reported as a located fault.
+$\rnsrange$ and only one residue is wrong, the wrong residue is the one named.
+The residues can show neither.  A fault-free campaign that fixed too few moduli
+may be reported as a located fault, and so may a faulty pass, as above.  We
+therefore treat a located verdict as an instruction to rerun the named pass,
+and we do not accept the corrected value as a result.
 
-We therefore fix the number of moduli in advance by the \emph{provisioning
-rule}: $\lanes - 2$ must exceed $\log_2\truevalue$ divided by $\log_2$ of the
-smallest modulus, which for our moduli, all just below $2^{31}$, is slightly
-less than 31.  The rule takes the bit length of the value, obtained independently before
-the campaign starts: from the published value when we reproduce a term, from an
-estimate for a new term.  For \seq{A003763}(14) the estimate came from the ratio of
-consecutive published terms, which put the new term at 387 to 391 bits against
-the 434 bits of provisioned range that sixteen moduli give.  For a new term of
-\seq{A007764} it would come from the fitted growth law.
+To keep the value below $\rnsrange$, we fix the number of moduli in advance by the
+\emph{provisioning rule}: $\lanes - 2$ must exceed $\log_2\truevalue$ divided
+by $\log_2$ of the smallest modulus, which for our moduli, all just below
+$2^{31}$, is slightly less than 31.  The rule takes the bit length of the
+value, obtained independently before the campaign starts: from the published
+value when we reproduce a term, from an estimate for a new term.  For
+\seq{A003763}(14) the estimate came from the ratios of consecutive published
+terms: holding the last ratio fixed gives 387 bits, and letting it keep growing
+as it did over the step before gives 391, against the 434 bits of provisioned
+range that sixteen moduli give.  For a new term of \seq{A007764} it would come
+from the fitted growth law.
 
 Choosing the number of moduli after seeing the reconstruction would be
-circular.  Instead, on every verdict the reconstruction tool prints the bit lengths of $\rnsrange$ and of the
-reconstruction, and it warns when the \emph{margin}, the number of bits by
-which the reconstruction sits below $\rnsrange$, is under one modulus.
+circular.  So each server campaign's number of passes, and with it the number
+of moduli, is fixed in its driver script, which entered the repository before
+the campaign started.  Of the desktop runs, only \seq{A001184}(11) changed its number of moduli:
+its script first planned fourteen moduli, and we cut them to twelve for memory
+after the 8-byte run reached 51\,GB, a change committed after the passes began
+but before any reconstruction.
+%% E1 (round 2): deploy/run_a26.sh a56151b, run_a27.sh 728ecac, run_ham28.sh
+%% dd2e080, each before its campaign.  engine-rs/tools/ham_records.sh: c27f73b
+%% "hampath 22 7" (packed2, 14 moduli); the mp32 12 line is in 3bde3cd
+%% (2026-09-07 00:02:50 UTC); artifacts/ham-records.log: mp32 pass 0 started
+%% 2026-09-06 22:17 UTC, pass 11 at 02:06 UTC, reconstruction after it.
+On every verdict the reconstruction tool prints the bit lengths of
+$\rnsrange$ and of the reconstruction, and it warns when the \emph{margin},
+the bit length of $\rnsrange$ less that of the value, here taken from the
+reconstruction, is under one modulus.  Because an estimate can be off, the provisioning rule also asks of a
+new term a margin of at least one modulus below its estimate.  The
+reconstructed value of every new term in this paper has such a margin
+(Section~\ref{sec:results}).
 
 \subsection{The verifier}
 \label{sec:verifier}
@@ -355,8 +389,9 @@ COVERED'', the not-fully-covered verdict.}
   count the recorded seed draws for that phase \\
 8 & array geometry & the number of entries in each of the two array files
   against the number recomputed from the grid size and the split column \\
-9 & bytes in total & the byte counter against the write formula,
-  equation~\eqref{eq:iobudget} \\
+9 & bytes in total & the byte counter against the write formula in its
+  general form $\nverts(S_0+S_1)s$, with $S_0$ and $S_1$ the entries of the
+  two array files of check~8 and $s$ the bytes per entry \\
 10 & bytes per phase & each phase's bytes written against the size of the
   set of states it writes \\
 11 & retained array & the array file kept at the end against the last phase's
@@ -378,8 +413,12 @@ residue file, which no chain covers, to the manifest.
 \label{sec:integrity-cost}
 
 Table~\ref{tab:cost} compares six passes of $\sawcount{20}$ on the desktop
-that differ in which mechanisms were on and in the memory budget.  Read-back
-digests cost no wall clock.  Sampling costs the sampled fraction of the time
+that differ in which mechanisms were on and in the memory budget.  Each
+configuration ran once, and the array files fit in the page cache.  Read-back
+digests added no measurable wall clock: with them on, the pass was 1.8 seconds
+faster than without, which we read as noise.  Hashing is work for the
+processor, so reads from the page cache, which are fast, expose its cost more
+than reads from a drive would.  Sampling costs the sampled fraction of the time
 the pass spends computing rather than moving bytes, 2.0\% of wall clock at the
 default rate.  Every configuration produced the same final hash and the same
 residue.  These are controlled measurements on one machine at one grid size.
@@ -394,7 +433,8 @@ which a phase is a single unit, so at the default rate the sample is empty and
 the verifier fails the pass.  A pass at rate $0$ gets the not-fully-covered verdict
 instead (Table~\ref{tab:checks}).  ``Read-back'' is read-back digests,
 ``sampling'' is spot-check re-execution, and ``Budget'' is the memory
-budget.}
+budget.  ``Cost of sampling'' is the time the engine's own timer measured
+re-executing the sampled units, and its share of the pass's wall clock.}
 \label{tab:cost}
 \small
 \begin{tabular}{@{}llrrr@{}}
@@ -426,7 +466,9 @@ not-fully-covered verdict, and the verifier exits successfully.
 \begin{table}[t]
 \caption{What fires when.  Each row is one injected fault and the mechanism
 that caught it.  Rows (f) and (h) corrupt nothing: they are a mistaken resume
-and a pass run with one mechanism off.}
+and a pass run with one mechanism off.  Each fault is placed by hand at one
+point, so the table shows that each check fires, not how often a random fault
+is caught.}
 \label{tab:tamper}
 \small
 \setlength{\tabcolsep}{4pt}
@@ -529,8 +571,10 @@ $\sawcount{27}$ on the $\sawcount{27}$ server, and eight for
 interrupted passes of $\sawcount{27}$ and \seq{A003763}(14), only the run that
 finished each reports that row.  The one warning is the $\sawcount{26}$ pass
 resumed on a new engine version.  Table~\ref{tab:ecc} gives the evidence for
-error-correcting memory.  Counts of checks come from the verifier's
-reports.}
+error-correcting memory.  Counts of checks, and of units re-executed, come
+from the verifier's reports, which sum over a pass's phase lines.  The final
+manifest line of a resumed pass counts only the units of the run that finished
+it, so it shows fewer.}
 \label{tab:exposure}
 \footnotesize
 \setlength{\tabcolsep}{4pt}

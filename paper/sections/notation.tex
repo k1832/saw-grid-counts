@@ -2,6 +2,10 @@
 %% Symbols and vocabulary.  main.tex's terminology contract holds the naming
 %% rules a table cannot.  The vocabulary table lists only words used in more
 %% than one section; a word one section defines and uses is defined there.
+%% Row lambda at a(28): 20 + 2 (2026-12-12, was 19 + 2).  With the 21 largest
+%% primes below 2^31 the provisioned range is 589.0 bits against 584.8 bits
+%% for the estimate log10 a(28) = 176.039, a margin under one modulus; with 22
+%% it is 620.0 bits.  Eleven two-modulus passes carry 22 anyway.
 \section{Notation and terminology}
 \label{sec:notation}
 
@@ -41,15 +45,16 @@ $\Motz{\ell}$ & the $\ell$th Motzkin number & Sec.~\ref{sec:notation} & --- \\
 $\statespace{\nverts}$ & states a single layer operates on & Sec.~\ref{sec:background} & $5.207 \times 10^{11}$ \\
 $\rho$ & ratio of the two state sets, eq.~\eqref{eq:iobudget} & Sec.~\ref{sec:engine} & $0.741$ \\
 $\splitcol$ & split column between the two phases & Sec.~\ref{sec:engine} & 13 or 14 \\
-$\lanes$ & prime moduli used for one term & Sec.~\ref{sec:integrity} & $19 + 2$ \\
+$\lanes$ & prime moduli used for one term & Sec.~\ref{sec:integrity} & $20 + 2$ \\
 $\rnsrange$ & the provisioned range, the product of the $\lanes - 2$ smallest moduli & Sec.~\ref{sec:integrity} & --- \\
 $\truevalue$ & the value a campaign reconstructs & Sec.~\ref{sec:integrity} & $\sawcount{28}$ \\
 $s$ & bytes per array entry & Sec.~\ref{sec:engine} & 4 or 8 \\
 $B$ & bytes written per pass, eq.~\eqref{eq:iobudget} & Sec.~\ref{sec:engine} & 203\,TB at $s = 8$ \\
 $m$ & middle row of the grid, Lemma~\ref{lem:glue} & Sec.~\ref{sec:discussion} & --- \\
-$u$, $y$ & numbers of partial drawings by frontier state, Lemma~\ref{lem:glue}; the sweep computes them under property (S) & Sec.~\ref{sec:discussion} & --- \\
+$u$, $y$ & numbers of partial drawings by frontier state, Lemma~\ref{lem:glue}; the sweep computes them if it counts partial drawings correctly, property (S) of App.~\ref{app:glue} & Sec.~\ref{sec:discussion} & --- \\
 $x$ & loop weight given to each cycle in the joining step & Sec.~\ref{sec:discussion} & --- \\
 $h$ & number of loose ends in one occupancy pattern of the joining step & Sec.~\ref{sec:discussion} & --- \\
+$C$ & number of frontier states on each side for one occupancy pattern & Sec.~\ref{sec:discussion} & --- \\
 $\sigma$, $\tau$ & top state, and bottom state turned; $\bar\tau$ is its half turn & Sec.~\ref{sec:discussion} & --- \\
 $i$ & index of \seq{A001184} and of \seq{A003763} & Sec.~\ref{sec:variants} & --- \\
 $d$ & the constant in a modulus written $2^{31} - d$ & Sec.~\ref{sec:results} & --- \\
@@ -74,7 +79,7 @@ partial drawing & a set of taken edges the sweep can still extend: no cycle, no 
 partial path & a connected piece of a partial drawing with at least one edge \\
 loose end & a frontier vertex of degree one, an end of a partial path.  Its slot holds a loose end \\
 corner-linked end & the loose end whose partial path runs back to a corner \\
-frontier state & which frontier vertices are loose ends, which are joined, and the blocked position; ``state'' for short \\
+frontier state & which frontier vertices are loose ends, which are joined, and the blocked position; ``state'' for short.  In the joining lemma, without the blocked position \\
 slot & one position of a frontier state, one per frontier vertex \\
 free & said of a slot that does not hold a loose end \\
 join & the pairing of the two loose ends of one partial path \\
@@ -105,7 +110,7 @@ residue & the remainder of a count modulo one modulus \\
 modulus & one of the primes a campaign computes modulo \\
 redundant moduli & the two moduli beyond those the value needs \\
 provisioned range & $\rnsrange$, the product of the $\lanes - 2$ smallest moduli \\
-margin & how far, in bits, the value lies below $\rnsrange$ \\
+margin & the bit length of $\rnsrange$ less that of the value \\
 provisioning rule & the rule that fixes the number of moduli before a campaign starts \\
 reconstruction & rebuilding the value from its residues \\
 spot-check re-execution & recomputing a randomly sampled unit and comparing the results \\

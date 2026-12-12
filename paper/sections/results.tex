@@ -18,10 +18,12 @@ We report campaign figures and performance figures separately.  The
 campaigns ran on several machines, with different engine versions between
 passes and with resumes after interruptions, all recorded in the manifests.
 Performance figures come from
-controlled measurements on the desktop of Table~\ref{tab:hardware}, with one
-exception.  The rates for the two classes of rented volume in Table~\ref{tab:ioclass} are phase
-timings from
-the abandoned cloud attempt at $\sawcount{27}$, because these volumes exist only on the
+controlled measurements on the desktop of Table~\ref{tab:hardware}, except
+three kinds that come from rented machines: the transition rates of the
+campaign passes, the waiting times of one pass of $\sawcount{27}$ in
+Section~\ref{sec:overlap}, and the rates for the two classes of rented volume
+in Table~\ref{tab:ioclass}.  Those rates are phase timings from the abandoned
+cloud attempt at $\sawcount{27}$, because these volumes exist only on the
 cloud machines.
 
 The controlled measurements did not all use one engine version.  Each figure
@@ -29,8 +31,8 @@ entered the repository in the revision that added the code it measured.
 Table~\ref{tab:engine-perf} and the cost of the two-residue mode come from
 revision \texttt{ab94a20}, except the last row of that table, which comes from
 revision \texttt{c8d4fa3}.  Table~\ref{tab:cost} and the verifier timing of
-Section~\ref{sec:verifier} come from revision \texttt{19f9b1d}, the waiting
-times of Section~\ref{sec:overlap} from \texttt{6758307}, and the desktop
+Section~\ref{sec:verifier} come from revision \texttt{19f9b1d}, the desktop
+waiting times of Section~\ref{sec:overlap} from \texttt{6758307}, and the desktop
 reading times of Section~\ref{sec:ioclass} from \texttt{1f733ba}.
 
 A later revision, \texttt{1d466dd}, changed the inner loop and made the engine
@@ -89,7 +91,8 @@ Dedicated, \seq{A003763}(14) server & 16 & 128\,GB & about 7.6\,TB local NVMe
 used, including two redundant ones for $\sawcount{26}$ and $\sawcount{27}$.
 The $\sawcount{25}$ row is one desktop pass with two residues and no
 redundancy.  Each residue matches the published value modulo its prime, and the
-term was not reconstructed from them.  ``Written'' is the total over the passes
+term was not reconstructed from them.  That pass predates the manifest, and
+its log records the per-phase hash chain.  ``Written'' is the total over the passes
 of the campaign (Table~\ref{tab:budget} gives one pass).}
 \label{tab:results-saw}
 \small
@@ -118,8 +121,8 @@ the first independent reproduction of that term.
 Three columns of Table~\ref{tab:a26-passes} are also cross-checks.  Every
 pass wrote the same number of bytes, the number that the write formula,
 equation~\eqref{eq:iobudget}, predicts.  Every pass applied the same number of
-transitions, on three configurations of cloud machine and seven engine
-versions.  And every pass re-executed the same number of sampled units, because
+transitions, on three configurations of cloud machine and seven repository
+revisions, which hold three versions of the engine's source.  And every pass re-executed the same number of sampled units, because
 the seed of the sample is fixed across passes.
 
 In nine of the ten passes, none of the thirteen verifier checks fails or warns,
@@ -148,11 +151,13 @@ that leave out two of the twenty residues give the same value.  To our
 knowledge this is the first independent reproduction of that term.
 
 The value has 543 bits against the 558 bits of the provisioned range, a
-margin of 15.7 bits, less than one modulus, which is why the reconstruction
-tool printed a warning.  Theorem~\ref{thm:rns} assumes that the value lies below
-the provisioned range, which the residues alone cannot show.  As for every
+margin of 15 bits, less than one modulus, which is why the reconstruction
+tool printed a warning.  Theorem~\ref{thm:rns} locates a wrong residue only if
+the value lies below the provisioned range and at most one residue is wrong,
+and the residues alone can show neither.  As for every
 reproduced term, the provisioning rule of Section~\ref{sec:integrity} takes
-this bound from the published value, which does lie below the range.  The match with the published value does not depend on the
+the first, the bound on the value, from the published value, which does lie
+below the range.  The match with the published value does not depend on the
 margin, because the twenty moduli together cover more than 600 bits.  The three
 cross-checks of the $\sawcount{26}$ passes hold here too, and in all ten passes
 no verifier check fails or warns, with the same two skipped by design.
@@ -272,7 +277,21 @@ The first, on a high-memory cloud machine, ended when we stopped using the
 cloud machines.  The second ran modulo $2^{31}-1$ alone on the
 $\sawcount{27}$ server after the $\sawcount{27}$ campaign ended, and we stopped
 it after 11.7 days to limit its cost.
-The 23-vertex count therefore rests on the engine alone.
+The 23-vertex count therefore rests on the engine alone.  The three new
+values, \seq{A001184}($i$) for $i = 9$, 10 and 11, are
+%% Copied by script from artifacts/ham/hampath-N18, -N20, -N22/crt.txt
+%% ("value" lines), in groups of ten digits.
+\begin{center}
+\small
+\begin{tabular}{@{}l@{\quad}l@{}}
+$i = 9$ & \texttt{3624535898 3731023881 3608243449 9102953622 0887894903} \\
+ & \texttt{58} \\
+$i = 10$ & \texttt{1061560749 4189598975 8149020889 9122032990 1669217260} \\
+ & \texttt{6529748551 93818} \\
+$i = 11$ & \texttt{6900251970 3020323628 6433324333 0663001614 2751734004} \\
+ & \texttt{6501809453 8353223823 37695594} \\
+\end{tabular}
+\end{center}
 
 The reproduced terms \seq{A003763}(11) and \seq{A003763}(12) match the
 published values.  Their margins are under one modulus.  As for every reproduced term, the upper
@@ -286,10 +305,10 @@ between opposite corners on $2i+1$ vertices per side, and \seq{A003763}($i$)
 Hamiltonian cycles on $2i$ vertices per side.  ``Method'' says where the count array lived:
 in the desktop's memory, updated in place, or on disk under the disk schedule
 of Section~\ref{sec:engine}, on the \seq{A003763}(14) server of
-Table~\ref{tab:hardware} with the whole integrity layer on.  ``Margin'' is
-how far the reconstructed value sits below the provisioned range, the product
-of the moduli less the two redundant ones, so a margin under 31 bits is under
-one modulus.  ``Reproduction'' marks a published term that our value matches,
+Table~\ref{tab:hardware} with the whole integrity layer on.  The provisioned
+range is the product of the moduli other than the two redundant ones, and
+``Margin'' is its bit length less that of the reconstructed value, so a margin
+under 31 bits is under one modulus.  ``Reproduction'' marks a published term that our value matches,
 which checks the rule changes.  ``Confirmed''
 means the separately written Hamiltonian program (Table~\ref{tab:programs}),
 from a separate session of the same AI tool (Section~\ref{sec:ai-use}),
@@ -378,15 +397,22 @@ and for cycles it would already need an estimated 180\,GB of memory at
 24 vertices per side.  The term is therefore not independently confirmed.  It
 rests on the engine alone and on sixteen mutually consistent residues from one
 server, whose consistency rules out a fault in one pass, but not a repeatable
-fault of that machine or a logic error.  Two other checks bear on the cycle rule.  The same rule changes
-reproduce \seq{A003763}(11) and \seq{A003763}(12), and on small grids our tests
-check that the engine on disk gives the same value and the same final count
-array as the engine in memory.
+fault of that machine or a logic error.  Two other checks bear on the cycle
+rule.  The same rule changes reproduce \seq{A003763}(11) and
+\seq{A003763}(12), computed in memory.  The engine on disk applies the rule
+through the same transition function as the engine in memory, but for cycles
+it was compared with the engine in memory only on small grids, at 10 and 12
+vertices per side, where our tests require the same value and the same final
+count array.
+%% A1: tests/aligned_writes.rs (HamCycle, N = 9 cells) and tests/hamiltonian.rs
+%% the_out_of_core_engine_matches_the_serial_sweep (N = 10..12 cells; only
+%% N = 11 is non-zero for cycles); m2disk.rs calls engine2::expand2_into.
 
 \paragraph{Terms that rest on the engine alone.}
 Like \seq{A003763}(14), the new term \seq{A001184}(11) rests on the engine
 alone.  It was computed in memory on the
-desktop, whose memory has no error correction.  The only check on it is that
+desktop, whose memory has no error correction, by a build with uncommitted
+changes (Section~\ref{sec:repro}).  The only check on it is that
 its twelve residues are mutually consistent, which rules out a fault confined
 to one pass but not a fault that the machine repeats.  For both terms, what we
 checked does not cover a logic error in the rule changes of
@@ -394,6 +420,14 @@ Section~\ref{sec:variants} that shows only on grids wider than those we
 compared: 24 vertices per side for cycles, where we reproduced
 \seq{A003763}(12), and 21 for paths, where the separately written Hamiltonian
 program confirmed \seq{A001184}(10).
+
+The plausibility check of Table~\ref{tab:ham28-trend} also applies to the new
+path terms.  The second differences of $\log_{10}\seq{A001184}(i)$ are 1.3476
+and 1.3471 at $i = 7$ and 8, from published terms, and 1.3467, 1.3464 and
+1.3462 at $i = 9$ to 11, from ours, so the trend stays smooth.  As for the
+cycle term, this catches only gross errors.
+%% A25: recomputed from lit/b121788.txt (A001184(i) = A121788(2i)) and the
+%% three crt.txt values; the second differences fall smoothly from i = 4 on.
 
 In the work we surveyed, each new record term came from a single program,
 validated, when at all, by reproducing previously published smaller
@@ -531,14 +565,15 @@ $i$ & Vertices per side & $L(i)$ & Second difference \\
 \caption{The campaigns in calendar time (coordinated universal time), from the
 dates in the campaign logs.  Each bar is one group of machines working on one
 term.  Where a log gives only a bound, the bar starts at the earliest time it
-allows.  The tick in the $\sawcount{26}$ bar is when the engine version run by
-its other eight machines was added to the repository, a lower bound for their
+allows.  The tick in the $\sawcount{26}$ bar is the earliest commit time of
+the repository revisions its other eight machines ran, a lower bound for their
 start.  Ticks in the two dedicated-server bars mark the passes the verifier
 attested, and each of those bars ends when it attested the last pass.}
 \label{fig:timeline}
 \end{figure}
 
 \subsection{Cost of a term}
+\label{sec:cost-term}
 
 Table~\ref{tab:campaign-cost} puts the three completed campaigns side by side,
 and Figure~\ref{fig:timeline} places them in calendar time.  For
@@ -568,10 +603,16 @@ it.
 The drives' own counters agree with the even split.  Between readings during
 pass 8 and after pass 9, each drive's count of bytes written rose by 54.3\,TB,
 108.6\,TB in all, against 109.17\,TB on the engine's byte counter, a ratio of
-0.995.  Their wear indicators, 2\% and 6\% at both readings, include use from
+0.995.  The earlier reading was taken while a phase of pass 8 was being
+written.  The drives had counted part of that phase before the reading, and
+the engine's counter counted all of it after, which explains a shortfall of up
+to that phase's 1.46\,TB.  The earlier reading also has a resolution of
+0.1\,TB per drive.  The drives' wear indicators, 2\% and 6\% at both readings, include use from
 before we rented the server.
 %% Drive counters: artifacts/a27/hel1/nvme-health-2026-10-17.txt and
-%% nvme-health-2026-10-23.txt (the second file states the ledger span).
+%% nvme-health-2026-10-23.txt (the second file states the ledger span, the
+%% phase in flight, phase index 22 of pass 8, and the 0.1 TB resolution).
+%% Phase 22 written=1458827677864 B in a27/hel1/pass8.manifest.
 
 %% Hourly rates and money: artifacts/costs/hetzner-invoice-2026-09.txt (server plus
 %% IPv4 address per hour; the 324 h line is the a(27) server, the 297 h line the
@@ -655,7 +696,25 @@ and another the in-memory rows of Table~\ref{tab:results-ham}.
 In the logs of that script, the passes for \seq{A001184}(9), (10) and (11) and
 \seq{A003763}(11) and (12) peaked at no more than 0.81, 6.4, 25.8, 9.9 and
 39.8\,GiB of resident memory, and the 40 passes that gave the residues took
-12.3 hours in all.
+12.3 hours in all.  The residue files name the build of each in-memory row of
+Table~\ref{tab:results-ham}:
+revision \texttt{c27f73b} for \seq{A001184}(9) and (10) and
+\seq{A003763}(11), and revision \texttt{f32ea29} with uncommitted changes for
+\seq{A001184}(11) and \seq{A003763}(12).  Those changes were not saved.  The
+run script of that revision already holds the settings of the
+\seq{A003763}(12) run, and those of the \seq{A001184}(11) run appear first in
+the next revision, \texttt{3bde3cd}.  The files that hold the transition rule
+are identical in these three revisions and in the build that computed
+\seq{A003763}(14).
+One pass of each, rerun from a clean build of \texttt{3bde3cd}, gave the same
+residue modulo $2^{31}-1$ as the original pass.
+%% Spot check 2026-12-12: artifacts/ham/rerun-3bde3cd/ (both residues match).
+%% A2/B1: residue-file headers "code=c27f73b" and "code=f32ea29+dirty";
+%% ham_records.sh appends +dirty on any repository-wide git diff; 3bde3cd
+%% changes only engine-rs/tools/ham_records.sh ("hampath 22 mp32 12") and
+%% deploy/upgrade_a27.sh; the "hamcycle 23 mp32 12" line entered in c8f21a8,
+%% before f32ea29.  git log c27f73b..247b8bb on engine2.rs, state2.rs,
+%% rank.rs, motzkin.rs and weight.rs is empty (adjud-hamengine.md A2/B1).
 
 \paragraph{Days to weeks, on rented machines.}  The campaigns are released as
 the scripts that ran them, with their settings, and as the per-pass files

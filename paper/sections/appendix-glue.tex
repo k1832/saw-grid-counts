@@ -1,6 +1,7 @@
 %% APPENDIX: full proofs of Lemma lem:glue (outlined in the discussion) and
 %% Proposition prop:rowcut.  Property (S) is stated, sketched and checked here,
-%% not proved.  The lemma-check results are stated in full only here.
+%% not proved.  The lemma-check results are stated in full only here.  The
+%% second appendix, app:rule, writes out the transition rule (added 2026-12-12).
 %% Status: real prose.
 \section{Proof of the joining lemma}
 \label{app:glue}
@@ -20,7 +21,8 @@ appendix.
 Write a vertex as $(r,c)$, in row $r$ and column $c$, with
 $0 \leq r, c \leq \nverts-1$.  Two vertices at distance one are adjacent, and
 each adjacent pair is an edge.  Row $0$ holds the start corner $p = (0,0)$, and the end
-corner is $q = (\nverts-1, \nverts-1)$.  A \emph{walk} is a corner-to-corner
+corner is $q = (\nverts-1, \nverts-1)$, which differs from $p$ because we take
+$\nverts \geq 2$.  A \emph{walk} is a corner-to-corner
 self-avoiding walk, as in Section~\ref{sec:intro}, while \emph{path} and
 \emph{cycle} keep their meaning from graph theory.  We identify a walk with its
 set of edges, from which it can be read back by starting at $p$.  For a set $X$ of edges and a vertex $v$, write
@@ -210,9 +212,10 @@ layer extends each choice by skipping or taking its edge, and it discards only t
 extensions that break one of these rules.  If that statement holds after every
 layer, then at the two moments above the choices counted are exactly the
 partial drawings of Definition~\ref{def:app-drawing}, because every edge at $p$
-has been decided by then, and (S) follows.  Turning this into a proof needs
-the transition rule of Section~\ref{sec:background} written out formally,
-which this paper does not do.
+has been decided by then, and (S) follows.  Appendix~\ref{app:rule} writes
+out the transition rule case by case.  Turning this sketch into a proof means
+checking every case of that rule against the statement above, and this paper
+does not do that.
 
 \paragraph{Where (S) is checked.}
 The drawing check enumerates the partial drawings of the top part, and of the
@@ -644,3 +647,70 @@ ends in the same slots.  At 3 to 5 vertices per side it confirms, pair by
 pair, that the legal pairs are exactly the pairs whose union is a walk.  It
 also checks Lemma~\ref{lem:app-sequence} on every pair of pairings of up to
 nine loose ends, crossing ones included, which is 893\,025 pairs at nine.
+
+\section{The transition rule}
+\label{app:rule}
+%% Drafted in adjud-theory.md (2026-12-09) from engine-rs/src/engine2.rs
+%% (expand2_into, layer_plan, initial_state, deferred_target; Problem::Saw,
+%% Epilogue::Deferred) and re-read against that code on 2026-12-12.  A literal
+%% Python implementation of this table (theory-scripts/table.py, session
+%% scratchpad, NOT in tools/) gives the b-file values at 2 to 8 vertices per
+%% side and equals engine.py, projected to these symbols, on every layer before
+%% the end corner enters engine.py's frontier (9, 20, 35, 54 and 77 layers at
+%% 3 to 7 vertices per side, no difference).  Copy the script into tools/
+%% before the prose cites that check.
+
+This appendix writes out the transition rule of Section~\ref{sec:background}
+for \seq{A007764}, as the engine applies it.  Section~\ref{sec:variants}
+describes the changes for the Hamiltonian counts.  The rule works on the
+strings of Figure~\ref{fig:frontier}, one symbol per slot: \texttt{.} for a
+free slot, \texttt{(} for a left end, \texttt{)} for a right end and
+\texttt{*} for the blocked position.  Table~\ref{tab:rule} gives the
+horizontal edge decisions.
+
+\begin{table}[t]
+\caption{The transition rule for \seq{A007764} at the horizontal edge between
+slots $i$ and $i+1$.  The symbols are those of Figure~\ref{fig:frontier}:
+\texttt{.} free, \texttt{(} left end, \texttt{)} right end, \texttt{*} the
+blocked position.  Columns $a$ and $b$ give the symbols of slots $i$ and
+$i+1$.  Skipping the edge always gives one successor: the same state, with
+\texttt{.} in place of a \texttt{*} at slot $i$.  Taking the edge gives the
+successor whose slots $i$ and $i+1$ the third column shows, or none.  Each successor receives the count of
+the state, and the counts of equal successors are added.  The \emph{partner}
+of a loose end is the other end of its pair, found by nesting, and the
+corner-linked end has none.  When both slots hold loose ends, taking the edge
+joins their two partners into one pair, and if one of the two slots holds the
+corner-linked end, the partner of the other becomes the corner-linked end.}
+\label{tab:rule}
+\small
+\begin{tabular}{@{}ccL{86pt}L{150pt}@{}}
+\toprule
+$a$ & $b$ & Slots $i$, $i+1$ after taking & Note \\
+\midrule
+\texttt{*} & any & no successor & slot $i$ already has two edges \\
+\texttt{(} & \texttt{)} & no successor & the edge would close a cycle \\
+\texttt{.} & \texttt{.} & \texttt{(}\,\texttt{)} & a new partial path \\
+\texttt{.} & \texttt{(} & \texttt{(}\,\texttt{*} & the loose end moves left \\
+\texttt{.} & \texttt{)} & \texttt{)}\,\texttt{*} & the loose end moves left \\
+\texttt{(} & \texttt{.} & \texttt{.}\,\texttt{(} & the loose end moves right \\
+\texttt{)} & \texttt{.} & \texttt{.}\,\texttt{)} & the loose end moves right \\
+\texttt{(} & \texttt{(} & \texttt{.}\,\texttt{*} & the partner of slot $i+1$ becomes \texttt{(} \\
+\texttt{)} & \texttt{)} & \texttt{.}\,\texttt{*} & the partner of slot $i$ becomes \texttt{)} \\
+\texttt{)} & \texttt{(} & \texttt{.}\,\texttt{*} & no other symbol changes \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The sweep starts from the state with \texttt{)} at slot $0$ and \texttt{.}
+elsewhere: the start corner is the corner-linked end of a partial path with no
+edge yet.  In every row but the last, the decision on the horizontal edge
+between slots $c$ and $c+1$ is followed by the decision on the vertical edge
+below slot $c$, and the row ends with the vertical edge below slot
+$\nverts-1$.  Each vertical decision is forced: a loose end continues
+down and keeps its symbol, and a free slot takes no edge.  A \texttt{*}, which
+a vertical decision meets only at the last column, becomes \texttt{.}, so each
+of these rows ends with no blocked position.  The last row has no vertical
+decisions, and its last edge is not taken when slot $\nverts-1$ already holds a
+loose end, because the end corner has only one edge.  After that edge, the
+count of the state with \texttt{)} at slot $\nverts-1$ and \texttt{.}
+elsewhere is $\sawcount{\nverts}$.

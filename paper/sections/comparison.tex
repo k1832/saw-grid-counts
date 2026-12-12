@@ -1,6 +1,14 @@
 %% COMPARISON
 %% Give prior work its full due, never mischaracterise a system, mark any cell
 %% whose source we have not read directly, and caveat wall clock in the caption.
+%% Cells filled 2026-12-12 from the external-review citation check: D(9)
+%% figures are from arXiv:2304.03039v3 (Sec. 4: 47'000 FPGA hours, about 3
+%% months real-time, an estimate from throughput; no memory figure), because
+%% the cited TRETS version could not be fetched.  Q(27): the article went
+%% online before the count finished, so the count and the duration come from
+%% the project page (preusser2016q27), which gives no memory figure.
+%% Gerrymander (arXiv:2211.14482v2, Sec. 3): no check of the new terms is
+%% reported; values and part of the source code are on their GitHub.
 \section{How this compares with neighbouring records}
 \label{sec:comparison}
 
@@ -10,11 +18,12 @@ enumerations~\citep{iwashita2013grid,clisby2012transfer}, and two count
 different objects on the same
 lattice~\citep{pettersson2014hamiltonian,guttmann2023gerrymander}.  The others
 are the ninth Dedekind number $D(9)$~\citep{vanhirtum2024d9,jaekel2023d9}, the
-count $Q(27)$ of solutions of the 27-queens problem, computed on
-reconfigurable hardware~\citep{preusser2017queens} and recounted on graphics
-processors~\citep{nqueens2025gpu}, and the
-integrity design of PrimeGrid, a distributed search for large
-primes~\citep{li2022modexp}.
+count $Q(27)$ of solutions of the 27-queens problem, and the integrity design
+of PrimeGrid, a distributed search for large primes~\citep{li2022modexp}.
+The count $Q(27)$ was computed on reconfigurable
+hardware~\citep{preusser2017queens}, and its project page reports the count
+and how long it took~\citep{preusser2016q27}.  It was later recounted on
+graphics processors~\citep{nqueens2025gpu}.
 
 The comparison rests on the last two columns.  Every project in the table
 takes correctness seriously, but in different senses: recomputing values
@@ -27,8 +36,7 @@ authors did to gain confidence in a \emph{new} result, not in values someone
 had already published.  ``Evidence'' is what a third party can inspect without
 recomputing.  Wall clock shows only the scale of each undertaking.  It is not
 comparable across table rows, because the problems, the years and the hardware
-differ.  Table cells marked TBD come from sources we have read only in part.
-Where a source gives processor time and no wall clock, the table cell says so.
+differ.  Where a source gives processor time and no wall clock, the table cell says so.
 A dash marks a figure the source does not give.  FPGA (field-programmable gate
 arrays, reconfigurable hardware) stands in place of a core count.  PrimeGrid
 runs on volunteer computers whose number the source does not give, written
@@ -58,13 +66,14 @@ Pettersson 2014
   & none published \\
 Guttmann and Jensen 2023
   & \seq{A348456}, $23 \times 23$ vertices & under 1\,TB & 48 & 4\,h each
-  & \tbd & \tbd \\
+  & none reported
+  & none.  The values and part of the source code are public \\
 Van Hirtum et al.\ 2024
-  & $D(9)$ & \tbd & FPGA & \tbd
+  & $D(9)$ & --- & FPGA & 47\,000 FPGA hours, about 3 months (estimated; arXiv version)
   & a concurrent computation by another group
   & $4.9 \times 10^{8}$ sub-results, each checkable \\
 Preu\ss er and Engelhardt 2017
-  & $Q(27)$ & \tbd & FPGA & about a year
+  & $Q(27)$ & --- & FPGA & about a year
   & none at the time.  An independent recomputation, reported nine years later
     in a preprint, reproduced the total
   & none published \\

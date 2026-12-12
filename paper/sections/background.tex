@@ -32,8 +32,11 @@ all branching comes from horizontal edges~\citep[Sec.~3.1]{iwashita2013grid}.
 
 Second, partial paths in the plane cannot cross, so the joins nest like
 brackets, and a state need not store which loose end goes with which.  Each
-slot records one of four things: free and not blocked, the left end of a pair,
-the right end of a pair, or the blocked position.
+slot records one of four things: free and not blocked, a left end, a right
+end, or the blocked position.  A left end opens a pair, and a right end either
+closes one or is the corner-linked end.  Table~\ref{tab:rule} in
+Appendix~\ref{app:rule} writes out the transition rule on these four symbols,
+case by case.
 
 \begin{figure}[t]
 \centering
@@ -158,8 +161,9 @@ left end and \texttt{)} a right end.  Nesting gives the pairing, so no partner
 index is stored, and the corner-linked end is an unmatched right end.  Panel
 (d) applies the next layer, one edge decision applied to every state, which
 gives one successor per way to decide the edge.  In the second, \texttt{*}
-marks the blocked position: slot 3 has two edges and can take no edge to its
-right.  Every state, string and count here was computed with the Python
+marks the blocked position: slot 3 now has two edges.  Inside a row the marker
+forbids the next horizontal edge.  Here slot 3 is the last column, which has
+none.  Every state, string and count here was computed with the Python
 prototype (Table~\ref{tab:programs}) and checked by enumerating all partial
 drawings.}
 \label{fig:frontier}
@@ -170,8 +174,9 @@ drawings.}
 Because the joins nest, counting states becomes counting paths of up, down and
 level steps, which the Motzkin numbers $\Motz{\ell}$ count
 (Section~\ref{sec:notation}).  The states with no blocked position
-number $\Motz{\nverts+1} - \Motz{\nverts}$, those with one blocked position
-number $\Motz{\nverts} - \Motz{\nverts-1}$, and the set a layer operates on
+number $\Motz{\nverts+1} - \Motz{\nverts}$, those with a blocked position,
+which in a given layer can only be the slot at the sweep's position, number
+$\Motz{\nverts} - \Motz{\nverts-1}$, and the set a layer operates on
 has
 \begin{equation}
 \label{eq:statespace}
@@ -320,14 +325,25 @@ an array on disk with no redistribution.
 
 \subsection{Where the half-grid alternative comes from}
 \label{sec:halfgrid-origin}
+%% Source for the 2013 report's Section 6.2: lit/iwashita-tcstr-13-64.txt
+%% 583-605 (quoted words "might be at a disadvantage", "preliminary
+%% experiments", "integer size can be halved").  Figure 9, read from page 18
+%% of lit/iwashita-tcstr-13-64.pdf on 2026-12-12: 6 x 6 vertices, each part
+%% three rows, the two boundary states on different rows.
 
 Cutting the grid across the middle, sweeping the two parts, and combining
 their boundary vectors, the count arrays at the cut, is an old idea of
 uncertain origin, and we do not claim it.  For this
-problem, Section~6.2 of the 2013 report~\citep{iwashita2013grid} describes it
-and rejects it, because the joining step, which combines the two vectors, grew
-faster with grid size than the sweep (Section~\ref{sec:halfgrid} gives the
-numbers).
+problem, Section~6.2 of the 2013 report~\citep{iwashita2013grid} describes it,
+rotating the bottom part by half a turn so that one sweep serves both parts.
+The report notes that it halves the memory, because the counts need only half as many bits, and judges
+that it ``might be at a disadvantage'' in running time, because in preliminary
+experiments the joining step, which combines the two vectors, grew faster with
+grid size than the sweep.  The report gives the joining condition by one
+example, on a grid with an even number of vertices per side cut between two
+rows.  Section~\ref{sec:halfgrid} and Appendix~\ref{app:glue} state the
+condition, prove it for both odd and even numbers of vertices per side, with a
+cut through the middle row when the number is odd, and give the costs.
 
 Neither the series-analysis papers~\citep{bousquetmelou2005saw,guttmann2022domain}
 nor Jensen's parallel algorithm~\citep{jensen2003parallel} cuts the grid.  They

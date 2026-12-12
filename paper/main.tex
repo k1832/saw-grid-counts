@@ -59,7 +59,10 @@
 %%   engine version a compiled revision of the engine; "build" only as a
 %%                 verb.  A git commit is a "repository revision", so
 %%                 "commit" keeps only the manifest's sense.
-%%   moduli        the primes; "modulo k primes" stays as a verb phrase.
+%%   moduli        the numbers a count is reduced modulo.  Ours are primes;
+%%                 the 2013 driver's are not all prime, and the surveyed
+%%                 lattice enumerations use numbers with no common factor.
+%%                 "modulo k primes" stays as a verb phrase.
 %%                 "redundant moduli", NEVER "spare", "extra" or "lane".
 %%   manifest line one line of a manifest ("phase line", "resume line",
 %%                 "final line").  NEVER "entry", NEVER "record": a record
@@ -80,9 +83,11 @@
 %%                 never "half".  "alternating sequence", never
 %%                 "alternating walk": a walk is corner to corner.
 %%   confirm       only for program-to-program agreement and checker
-%%                 results; a formula and a measurement "agree to three
-%%                 digits".  A value only the engine computed "rests on the
-%%                 engine alone" (label "engine alone").
+%%                 results; a measurement "comes within" a formula (the
+%%                 engine's own byte count equals the write formula by
+%%                 construction, so it is not a measurement).  A value only
+%%                 the engine computed "rests on the engine alone" (label
+%%                 "engine alone").
 %%
 %% PROGRAMS, one name each: the Python prototype, the half-grid prototype,
 %% the engine, the verifier, the reconstruction tool, the reconstruction

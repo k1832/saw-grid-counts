@@ -101,6 +101,17 @@ The standard alternative, the hash-based delayed duplicate detection of
 \citet{korf2004frontier}, scatters the states into memory-sized partitions.  By
 our estimate it would about double the bytes written per pass, because each
 state is written once into its partition and again after it is processed.
+Our grouping is a special case of a second idea from external-memory search,
+structured duplicate detection~\citep{zhou2004sdd}.  It groups the states by a
+coarser description of each state, chosen so that the successors of one group
+fall into a few known groups, and keeps those groups in memory while it
+processes the group, so equal states meet in memory and are merged at once.
+In each phase of our schedule the successors of a group stay in that group,
+and the file order of Figure~\ref{fig:layout} lets both phases read their
+groups as contiguous spans.
+%% Zhou and Hansen read in full (AAAI-04 PDF, pp. 683-688; adjud-citations.md
+%% A19(b)).  No novelty claimed for alternating two groupings: their IJCAI-07
+%% edge partitioning was read only in part.
 
 \begin{figure}[t]
 \centering
@@ -119,7 +130,9 @@ state is written once into its partition and again after it is processed.
 
 %% panel (a): the first phase of a row
 %% The unit is two key pairs wide; key pair (4,5) shows the move of the
-%% layer across the split.
+%% layer across the split.  Its edge also flips slot j-1, the highest bit of
+%% the prefix key, so the move goes half the buckets down: row 1 to row 4 of
+%% the six drawn (m2proto.rs layout; adjud-hamengine.md B21).
 \begin{scope}
   \foreach \r in {0,...,5} \foreach \c in {0,...,7} \node[cell] at (\c,-\r) {};
   \foreach \r in {0,...,5} \foreach \c in {2,...,5} \node[hot] at (\c,-\r) {};
@@ -130,11 +143,11 @@ state is written once into its partition and again after it is processed.
   \node[tny, figorange, anchor=north, inner sep=1pt] at (4.5,-5.9) {key pair};
   \draw[figorange, line width=0.6pt,
         {Straight Barb[length=0.8mm]}-{Straight Barb[length=0.8mm]}]
-    (3.8,-1) -- (5.2,-1);
-  \draw[arrowto, figorange] (8.5,-0.45) -- (5.35,-0.95);
+    (3.8,-1) -- (5.2,-4);
+  \draw[arrowto, figorange] (8.5,-0.45) -- (4.5,-2.2);
   \node[tny, figorange, anchor=west, align=left, text width=19mm]
-    at (8.5,-0.45) {layer across the split: moves a state between the two
-    keys of a pair, and no further};
+    at (8.5,-0.45) {layer across the split: a state it moves goes to the other
+    key of its pair, and to the other half of the buckets};
   \draw[arrowto, figorange] (8.5,-3.6) -- (5.6,-3.0);
   \node[tny, figorange, anchor=west, align=left, text width=19mm]
     at (8.5,-3.9) {one span: this bucket's share of the unit};
@@ -184,7 +197,10 @@ other slots.  A unit is the part of the array held in memory at one time.  A
 suffix keys that differ only in the bit of the split column's own slot, so they
 are neighbours on a line.  (a)~In the first phase every layer but one leaves
 the suffix key alone, and that one, whose edge crosses the split column, moves
-a state only within its key pair.  So a unit is a window of whole key pairs
+a state only within its key pair.  A state it moves to the other key of the
+pair also lands in another bucket, half the buckets away, because the edge
+also changes the bit of the slot just left of the split column, the highest
+bit of the prefix key.  So a unit is a window of whole key pairs
 across every bucket, one span per bucket.  (b)~In the second phase every layer
 leaves the prefix key alone, so a unit is one whole bucket, one contiguous
 span.  No phase writes outside the unit it holds in memory.  Table~\ref{tab:spans} gives measured span lengths.}
@@ -344,12 +360,42 @@ B \;=\; 2\nverts \cdot \frac{1 + \rho}{2} \cdot \statespace{\nverts} \cdot s,
 bytes, where $s$ is the number of bytes in an array entry.  We call
 equation~\eqref{eq:iobudget} the \emph{write formula}: $2\nverts$ phases each
 write on average the fraction $(1+\rho)/2$ of the larger set of states, $0.870$
-at $\nverts = 25$.  The engine checks its byte counter against it at the end of
-every pass.
+at $\nverts = 25$.  In terms of the two array files, with $S_0$ entries in the
+file of states without a blocked position and $S_1$ in the other, the write
+formula is $B = \nverts (S_0 + S_1) s$.  Equation~\eqref{eq:iobudget} is this
+with the state counts of \seq{A007764}, $S_0 = \Motz{\nverts+1} -
+\Motz{\nverts}$ and $S_1 = \Motz{\nverts+1} - \Motz{\nverts-1} =
+\statespace{\nverts}$, so that $\rho = S_0/S_1$.  The Hamiltonian cycles of
+Section~\ref{sec:variants} have smaller files, and a pass for them at 28
+vertices per side carrying two residues writes 109.55\,TB.  The verifier compares the byte counter in each
+manifest with this form of the write formula (verifier check~9,
+Table~\ref{tab:checks}).
+%% B20: check 9 is manifest.rs expected_bytes_written = n (slots + bp_slots)
+%% slot_bytes, with the run's own array sizes.  Cycles: slots = M_28, bp_slots
+%% = M_28 + M_27, 28 (2 M_28 + M_27) 8 B = 109,548,169,745,280 B, as in the
+%% A003763(14) manifests.
 
 One pass at 25 vertices per side carrying two residues wrote 7.82\,TB
-(Table~\ref{tab:budget}), which agrees with the write formula to three
-digits.  Both residues matched the published value.  The time per grid row was
+(Table~\ref{tab:budget}), and both residues matched the published value.  The
+7.82\,TB is exactly the write formula's value.  It is the engine's own count of
+the bytes each phase hands to the operating system.  Each phase writes one
+whole set of states, so this count must equal the write formula exactly, and
+the agreement checks the engine's bookkeeping, not the drive.  Section~\ref{sec:cost-term}
+compares the count with the drives' own counters.
+
+We ran no other on-disk method as a baseline.  So that a reader can compare
+the engine on disk with the in-memory rates of Table~\ref{tab:engine-perf},
+we give its rates on disk.  It applied $8.6 \times 10^{8}$ transitions per
+second over the $\sawcount{25}$ pass.  The uninterrupted campaign passes ran at $3.3$ to $3.7 \times 10^{8}$ on the
+eight-core cloud machines for $\sawcount{26}$, $6.2 \times 10^{8}$ on the
+sixteen-core server for $\sawcount{27}$, and $2.5 \times 10^{8}$ for
+\seq{A003763}(14), whose passes write more bytes per transition.
+%% A7: "transitions/sec" lines of artifacts/a25/a25-desktop.log (8.598e8),
+%% a26/p*/pass*.log (3.316e8 to 3.685e8 without the resumed pass 0), a27/hel1
+%% (6.178e8 to 6.202e8 without the resumed passes 3 and 7) and ham28/hel2
+%% (2.452e8 to 2.489e8 without the resumed pass 2).
+
+The time per grid row of the $\sawcount{25}$ pass was
 nearly constant.  From the tenth to the twenty-fourth of the 25 grid rows, the
 first phase of a row took 360 to 365 seconds, except one row at 402 seconds,
 and the second phase took 607 to 615 seconds.  The first nine rows, while the
@@ -383,12 +429,13 @@ $\sawcount{28}$ & 28 & $5.207\times10^{11}$ & 7.25\,TB & 203\,TB & --- & write f
 \end{tabular}
 \end{table}
 
-\subsection{The memory bound}
+\subsection{The memory plan}
 \label{sec:rambound}
 
 Before a pass applies a single transition, the engine's sizing mode reports the
 smallest usable unit at the chosen split column, the budget that unit needs,
-and the peak resident memory the pass will reach.  That peak includes reading
+and an estimate of the peak resident memory the pass will reach, which leaves
+out the engine's tables.  That estimate includes reading
 overlapped with computing, that is, reading the next unit while computing the
 current one (Section~\ref{sec:overlap}), which keeps one extra unit buffer,
 and spot-check re-execution (Section~\ref{sec:integrity}), which keeps two
@@ -396,7 +443,7 @@ unit-sized snapshots.  Table~\ref{tab:sizing} gives the plan for
 $\sawcount{28}$ and for \seq{A003763}(14).
 
 For $\sawcount{28}$, the plan with both reading overlap and spot-check
-re-execution on needs 128\,GB.  A 64\,GB machine suffices only with spot-check
+re-execution on needs 128\,GB.  By the plan, a 64\,GB machine suffices only with spot-check
 re-execution off, which gives up that coverage (Section~\ref{sec:integrity}),
 or with the overlap off as well, and a report of the result would have to
 state that choice.
@@ -406,7 +453,9 @@ fits a 64\,GB machine such as the desktop with both reading overlap and
 spot-check re-execution on.  Its campaign ran on a dedicated server with
 128\,GB (Section~\ref{sec:results}), where each uninterrupted pass, with both
 on, peaked at 44.8\,GB (41.7\,GiB) resident, about 6\% above the plan of
-42.3\,GB.  That is below 64\,GB, and below the 53.7\,GB that the engine's
+42.3\,GB.  It is the only campaign run from such a plan, so the plan's other
+figures, including those for $\sawcount{28}$ above, carry the same
+uncertainty.  The measured peak is below 64\,GB, and below the 53.7\,GB that the engine's
 documentation tells an operator to provide in this configuration, 2.5 times
 the 20\,GiB memory budget.
 %% Plan 42.3 GB: deploy/run_ham28.sh header; 2.5x rule: --ram-cap help.  Peak
@@ -455,11 +504,22 @@ We measured the change only on the desktop, on a pass at 21 vertices per side
 whose array fits in the page cache, the kernel's copy in memory of recently
 used file pages.  With the overlap off, the computation waited for all
 32.3 seconds of reading and writing.  With it on, it waited 6.2 seconds, but
-the wall clock did not change beyond measurement noise.  The two passes wrote
-manifests identical byte for byte.
+the wall clock went only from 249.4 to 246.2 seconds, a difference too small
+to separate from run-to-run variation with one pass each.  The two passes wrote manifests
+identical byte for byte.
+
+We have no pass on disk with the overlap off.  The campaign logs show what the
+overlap hides there: in pass 0 of $\sawcount{27}$, an 82.9-hour pass, the
+reading and writing stages, which also decode, encode and hash, took
+48.0 hours, and the computation waited for the disk for 4.6 hours.
 %% Phase 0: artifacts/a25/a25-desktop.log.  32.3 s (= 15.2 s read + 17.1 s
-%% write, overlap off) and 6.2 s: engine-rs/README.md "Overlapping I/O with
-%% compute", F, N = 20 cells.
+%% write, overlap off), 6.2 s and the wall clocks 249.4 s / 246.2 s:
+%% engine-rs/README.md "Overlapping I/O with compute", F, N = 20 cells.  a(27)
+%% pass 0: sums over the 54 phase lines of artifacts/a27/hel1/pass0.log, read-s
+%% 10.61 h + write-s 37.36 h = 47.97 h, stall-s 4.58 h (the compute stage
+%% waiting for a filled unit); "wall clock 298433.1 s (82.90 h)".  read-s and
+%% write-s include decode/encode and BLAKE3 hashing (m2disk.rs, the read_secs
+%% and write_secs fields).
 
 \subsection{Four causes of slow input and output on rented volumes}
 \label{sec:ioclass}
@@ -468,8 +528,7 @@ Our first attempt at $\sawcount{27}$ ran on six cloud machines
 (Table~\ref{tab:hardware}) and was abandoned when our cloud credits ran out.
 It found four separate causes of slow input and output.  The machines used two classes of network volume, the slower backed by
 hard disk drives (HDD) and the faster by solid-state drives (SSD).  We report
-the four together because fixing any one alone leaves most of the loss in
-place.  Table~\ref{tab:ioclass} gives the rates and phase times before and after each
+the four together.  Table~\ref{tab:ioclass} gives the rates and phase times before and after each
 change.
 
 \paragraph{Cause 1: one request at a time.}
@@ -477,10 +536,16 @@ A unit of the first phase reads one span per bucket, and the first version of
 the reader issued those reads one after another.  Spans shorten as the split
 column rises and the memory budget falls (Table~\ref{tab:spans}).  In the cloud
 attempt a unit read one span of about 32\,KB from each of eight thousand
-buckets.  Thousands of such reads, one outstanding at a time, are limited by
-the latency of a network volume, not its bandwidth.  Both classes answered far
-below their streaming rate, and the write stream of the phase slowed with the
-reads.
+buckets.  Thousands of such reads, one outstanding at a time, would be limited by
+the latency of a network volume, not its bandwidth.  Apart from phase 0, which
+reads the starting array, no first phase ran with one request outstanding at
+27 vertices per side, so the effect of this cause was not measured on its own, and
+Table~\ref{tab:ioclass} has no row for it.
+%% W1 (round 2): fleet-watch.log has no first phase (kind A) after phase 0 at
+%% split 13 under the old reader other than phase 0, which reads the seed
+%% array (1.08e12 B in about 970 s, not a volume rate).  The 30 and
+%% 280 MB/s rows are second phases (1.459e12 B read in 49388 s on saw-q0 and
+%% in 5276 s on saw-q4), not first phases as README G says.
 
 We now spread a unit's spans over several reader threads, sixteen at first
 in the cloud attempt, each with its own
@@ -505,16 +570,19 @@ the next read-ahead, and the same read with a read-ahead size of 16\,MB ran ten
 times faster.  The setting has to be widened on the volume before the engine
 starts, because a value set afterwards does not reach a file already open.
 
-With causes 1 and 2 fixed, a first phase on the slower class streams at the
-volume's rated throughput, reading and writing at once, and the phase that had
-not finished in 13.7 hours took 2.7 hours.  Neither change alters a result.  The
+With the wider read-ahead, a second phase on the slower class streams at the
+volume's rated throughput, reading and writing at once, and took 2.7 hours
+where it had taken 13.7.  We attribute this gain to the read-ahead size, because a plain sequential
+read on that volume became ten times faster with it (Table~\ref{tab:ioclass}).  At split
+column 12 each unit of a second phase is one bucket, read as one span by one
+thread, so the reader threads of cause~1 do not act on it.  Neither of the two
+changes alters a result.  The
 concurrent reader gives the same final hash (Section~\ref{sec:integrity}) and
 manifests identical byte for byte, and the read-ahead size is a setting of the
 operating system, outside the engine.
 
 \paragraph{Cause 3: writes that end inside a page.}
-On the slower class, one first phase was on course for about 47 hours where it
-should take under three.  The volume reported small random reads that the phase
+On the slower class, one first phase was on course for about 47 hours.  The volume reported small random reads that the phase
 had never asked for, and whenever we looked, the writer thread was inside the
 kernel path that prepares a page for a partial write.
 
@@ -554,7 +622,7 @@ of the file.
 On the faster class the phase was then limited by the processor: of its
 4\,726 seconds, 3\,768 were computing.  On the slower class the average
 read reaching the volume fell to about 40\,KB, close to a span, and the phase
-took 4.3 hours (Table~\ref{tab:ioclass} gives the stream rates).
+took 4.3 hours, and later first phases 4.3 to 4.5 (Table~\ref{tab:ioclass} gives the stream rates).
 
 None of the four causes appears on the desktop drive.  The desktop's page cache
 holds the pages a phase has just written, so no page is read back before a
@@ -562,8 +630,14 @@ write, and a short span often costs no request at all.  What does reach the
 drive returns in tens of microseconds, at a request rate a network volume does
 not offer.
 
-So a schedule validated on local storage can run five to sixteen times slower
-on a network volume with no defect in the schedule.  The symptoms looked like
+So a schedule validated on local storage can run on a network volume about
+five times slower, and by one projection more than ten times slower, than the same
+kind of phase on the same volume after the fixes, with no defect in the
+schedule.  On the slower class, a second phase took 13.7 hours before the
+first two fixes, at split column 13, and 2.7 hours after them, at split
+column 12.  A first phase was on course for 47 hours before the third fix,
+where later first phases of the same pass took 4.3 to 4.5 hours after all
+four.  The symptoms looked like
 a bandwidth limit but were not one.  Each kind of phase has to be measured on
 its own: the read-ahead size has no single right value (cause~4), and the memory
 budget and the split column set the request size, which decides which of the
@@ -578,7 +652,7 @@ overlap on.
 %% 32.2 s and 7.0 s: README table of commit 1f733ba (read time, 1 vs 16
 %% reader threads, same N = 20 cells run, overlap on); 32.3 s: commit 6758307.
 
-None of the four changes was in the engine version that ran the ten passes of
+None of the four changes was in any engine version that ran the ten passes of
 $\sawcount{26}$ (Table~\ref{tab:a26-passes}), so their wall clock is what a pass
 costs without them.  All four were in place on the two dedicated servers,
 rented physical machines (Table~\ref{tab:hardware}) that computed
@@ -601,8 +675,20 @@ a phase of a pass.  A write row that names a read ran in the same phase.  In
 the last group of rows the two reader settings were measured in different
 phases, and rates count the bytes a phase used rather than the bytes the volume
 moved.  HDD-backed and SSD-backed volumes are network volumes on hard disk
-drives and on solid-state drives.  A dash marks a measurement not taken.}
+drives and on solid-state drives.  In the first two groups the phase is a
+second phase, which reads whole buckets in file order, at split column 13
+before the fixes and 12 after.  After the fixes each of its units is one
+bucket, read as one span by one thread, so of the reader changes only the wider
+read-ahead can act on it.  In the last two it is a first phase, which
+reads one 64\,KB span per bucket, so its reads are slower at the same reader
+settings.  A dash marks a measurement not taken.}
 \label{tab:ioclass}
+%% First two groups (artifacts/fleet-watch.log, phase 1 or 3, kind B, units
+%% 4096): before = split 13 (layers 14/27, 8192 buckets, two spans per unit),
+%% saw-q0 49437 s, saw-q4 5794 s; after = split 12 (layers 15/29, 4096
+%% buckets, one span per unit, read_unit in m2disk.rs gives one task per
+%% bucket), saw-q0 9870 s with read-s 7571, saw-q4 3582 s with read-s 2541;
+%% a phase-B read is 1458827677864 B (artifacts/a27/hel1/pass0.log).
 \small
 \setlength{\tabcolsep}{4pt}
 \begin{tabular}{@{}L{200pt}rr@{}}
@@ -611,13 +697,13 @@ Measurement & \begin{tabular}[b]{@{}r@{}}HDD-backed\\volume\end{tabular}
   & \begin{tabular}[b]{@{}r@{}}SSD-backed\\volume\end{tabular} \\
 \midrule
 \multicolumn{3}{@{}l}{\emph{Causes 1 and 2, before: one request at a time, 128\,KB read-ahead}} \\
-Phase read, 32\,KB spans, one request outstanding & 30 & 280 \\
+Second-phase read, one request outstanding & 30 & 280 \\
 Phase write, beside that read & --- & 46 \\
 Sequential read, 128\,KB read-ahead size & 24 & --- \\
-Time for that phase, in hours & over 13.7 & 1.6 \\
-\multicolumn{3}{@{}l}{\emph{Causes 1 and 2, after: sixteen requests, 16\,MB read-ahead}} \\
+Time for that phase, in hours & 13.7 & 1.6 \\
+\multicolumn{3}{@{}l}{\emph{Causes 1 and 2, after: 16\,MB read-ahead, split column 12}} \\
 Sequential read, 16\,MB read-ahead size & 249 & --- \\
-Phase read, 64\,KB spans, sixteen requests outstanding & 193 & 574 \\
+Second-phase read, whole buckets, one span per unit & 193 & 574 \\
 Phase write, beside that read, into a file not yet fully written & 152 & 903 \\
 Time for that phase, in hours & 2.7 & 1.0 \\
 \midrule
@@ -642,8 +728,10 @@ Time for that phase, in hours & 4.3 & 1.3 \\
 
 \begin{table}[t]
 \caption{Span length, set by the split column and the memory budget together,
-decides whether the latency or the bandwidth of a volume limits a phase.  A unit
-reads one span per bucket.  ``Vertices'' is vertices per side.  The row at 26
+decides whether the latency or the bandwidth of a volume limits a phase.  In
+the first phase of a row a unit reads one span from each bucket.  ``Span'' is
+their average length: the size of the array file that phase reads, divided by
+the number of buckets and by the units per phase.  ``Vertices'' is vertices per side.  The row at 26
 vertices is the $\sawcount{26}$ campaign.  The rows at 27 vertices are the
 abandoned cloud attempt at $\sawcount{27}$, and the last is the setting its
 machines moved to after the measurements of Table~\ref{tab:ioclass}.}
@@ -653,14 +741,16 @@ machines moved to after the measurements of Table~\ref{tab:ioclass}.}
 \toprule
 Machine & Vertices & Split column & Units per phase & Span \\
 \midrule
-Desktop & 25 & 8 & 128 & 5.5\,MB \\
+Desktop & 25 & 8 & 128 & 4.1\,MB \\
 Cloud & 26 & 10 & 512 & 720\,KB \\
 Cloud & 27 & 13 & 4096 & 32\,KB \\
 Cloud & 27 & 12 & 4096 & 64\,KB \\
 \bottomrule
 \end{tabular}
 \end{table}
-%% Split columns: 8 in artifacts/a25/a25-desktop.log; 10 in the a(26)
+%% Desktop span: 133011327800 B (the file phase A reads, a25-desktop.log) /
+%% (256 buckets x 128 units) = 4.06 MB; the earlier 5.5 MB divided the larger
+%% file (README.md:1136).  Split columns: 8 in artifacts/a25/a25-desktop.log; 10 in the a(26)
 %% manifests; 13 by default in deploy/launch_a27.sh; 12 from "layers 12/24"
 %% in the later first phases of artifacts/fleet-watch.log.
 
@@ -779,8 +869,8 @@ engine's residues.
 %% Required by Springer Nature's AI policy (describe generative-AI use in the
 %% methods) and ACM's.  Written to be fair in both directions: the author's
 %% role as the author states it (2026-10-25), every kind of AI use, and what
-%% the checks do and do not cover.  Do not add "the author checked the proofs":
-%% the author has not said so.
+%% the checks do and do not cover.  Author decision 2026-12-12: the author did
+%% not check the proofs line by line, so the text says that no human has.
 \subsection{Use of AI tools}
 \label{sec:ai-use}
 
@@ -827,6 +917,7 @@ programs we call separately written came from separate sessions of the same
 tool.  They share no code beyond what
 Table~\ref{tab:programs} lists, but they may share the tool's habits, so we do not
 count them as independent in the sense of two human teams.  The proofs of
-Appendix~\ref{app:glue} were reviewed by the tools above and tested by
-programs at small sizes, not by a second human mathematician.  The author is
+Appendix~\ref{app:glue} were reviewed by the tools above, in sessions separate
+from the one that drafted them, and tested by programs at small sizes.  No
+human has checked them line by line.  The author is
 responsible for all of the paper, including what the tools produced.

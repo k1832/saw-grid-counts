@@ -27,7 +27,7 @@ and every other vertex all of whose grid edges lie in the given set has
 degree $0$ or $2$.
 Its frontier state on row $m$ records which slots of row $m$ hold loose ends,
 which loose end is joined to which, and which one runs back to the corner, as
-in Section~\ref{sec:background}.  For a frontier state $\sigma$ of row $m$, let $u[\sigma]$ be the number of
+in Section~\ref{sec:background} but without the blocked position.  For a frontier state $\sigma$ of row $m$, let $u[\sigma]$ be the number of
 partial drawings of the top part from the start corner with state $\sigma$,
 and let $y[\sigma]$ be the same number for the top part less the horizontal
 edges of row $m$.  Then
@@ -36,7 +36,8 @@ edges of row $m$.  Then
 \]
 summed over the legal pairs $(\sigma, \tau)$.  Here $\sigma$ is the \emph{top
 state}, and $\tau$ is the \emph{bottom state} in turned coordinates: its half
-turn $\bar\tau$, which reverses the order of the slots, is the state of a
+turn $\bar\tau$, which moves the loose end at slot $c$ to slot $\nverts-1-c$
+and keeps the joins, is the state of a
 partial drawing of the bottom part from its own corner, the end corner.  The
 \emph{corner-linked end} of a state is its loose end that runs back to its own
 corner.  A pair is \emph{legal} when $\sigma$ and $\bar\tau$ satisfy three
@@ -56,8 +57,9 @@ them.  A sweep of the top part from the start corner computes both $u$ and $y$. 
 array after the last vertical edge into row $m$ gives $y$, and its count array
 after the horizontal edges of row $m$ gives $u$, once the counts of sweep
 states, the possibly richer states a program stores, that share one frontier
-state are added together.  This is property~(S) of Appendix~\ref{app:glue},
-which we do not prove in general.  The drawing check confirms~(S) state
+state are added together.  That the sweep's counts, added this way, equal
+these numbers of partial drawings is property~(S) of
+Appendix~\ref{app:glue}, which we do not prove in general.  The drawing check confirms~(S) state
 by state at 3 to 7 vertices per side against the Python prototype, which it
 imports, so it is not independent of that prototype (Appendix~\ref{app:glue}).
 
@@ -175,24 +177,26 @@ against the published terms at the sizes the half-grid prototype reaches: 3 to
 cut between rows.
 
 We do not use the half-grid alternative, because its joining step costs more
-than halving the sweep saves.  The joining step combines every top state with
-every bottom state of the same occupancy pattern, so its cost is quadratic in
-the number of states with that pattern, which is large on large grids
-(Table~\ref{tab:glue}).  At the next term,
-$\sawcount{28}$, the joining step would be $2.8 \times 10^{17}$ operations,
-about nine core-years at $10^9$ operations a second.  Halving the sweep would
-save roughly $3 \times 10^{14}$ transitions a pass.  The half-grid alternative
-loses by about three orders of magnitude.  These counts put a number on a
-sentence in the 2013 report~\citep{iwashita2013grid}
-(Section~\ref{sec:halfgrid-origin}), which rejected the
-half-grid alternative because the joining step grew faster than the sweep,
-without saying by how much.
+than halving the sweep saves.  Done pair by pair, the joining step combines
+every top state with every bottom state of the same occupancy pattern, so its
+cost is quadratic in the number of states with that pattern, which is large on
+large grids (Table~\ref{tab:glue}).  At the next term, $\sawcount{28}$, that
+would be $2.8 \times 10^{17}$ operations, about nine core-years at $10^9$
+operations a second.  Halving the sweep would save roughly $3 \times 10^{14}$
+transitions a pass, so pair by pair the half-grid alternative loses by about
+three orders of magnitude.  The faster evaluation described below still loses,
+by a factor of about 28.  These counts put a number on a sentence in the 2013
+report~\citep{iwashita2013grid} (Section~\ref{sec:halfgrid-origin}), which
+judged from preliminary experiments that the half-grid alternative ``might be
+at a disadvantage'' in running time, because the joining step grew faster than the
+sweep, without saying by how much.
 
 \begin{table}[t]
 \caption{Cost of combining the two parts.  An occupancy pattern here is a set
 of $h$ slots holding loose ends, $h$ odd.  On each side it has a Catalan number
 of frontier states, the one of index $(h+1)/2$: the ways to pair all loose ends
-but the corner-linked one without crossings.  Pairs are counted exactly,
+but the corner-linked one so that no two pairs cross and no pair encloses the
+corner-linked end.  Pairs are counted exactly,
 pattern by pattern, and each pair costs one operation per loose end of its
 pattern, the length of the alternating sequence the test of the joining
 condition follows.  ``Transitions saved'' is what a full pass spends on the
@@ -215,28 +219,56 @@ $\nverts = 28$ & $1.3 \times 10^{16}$ & $2.8 \times 10^{17}$ & $\approx 3.3 \tim
 \end{tabular}
 \end{table}
 
-The open question is whether the joining step can be done faster than pair by
-pair.  Within one occupancy pattern, each of the two frontier states of a pair
-is a non-crossing near-perfect matching of the pattern's loose ends: a pairing
-in which no two pairs cross and exactly one loose end, the corner-linked one,
-is left unpaired.  The pair is legal when the union of the two matchings has
-no cycle.
+%% B9 (ext review, 2026-12-12).  Matrix: difrancesco1997meanders Sec. 7, eq. (7.2),
+%% one open arch: entries q^c with c = cycles + 1.  Operation counts recomputed from
+%% the tab:glue definitions: factorised = sum over odd h of C(n,h) m (2 C_m 2^m +
+%% binom(2m,m)), m = (h+1)/2: 4.63e13, 6.56e14, 9.33e15 at n = 24, 26, 28; one
+%% operation per loose end per state: 7.02e12 at n = 28.  The identity and the
+%% interpolation were checked exactly for up to 9-11 loose ends in the review round
+%% (scratch scripts, not in tools/), so the text makes no "we checked" claim.
+The joining step need not go pair by pair.  Fix an occupancy pattern of $h$
+loose ends, and let $C$ be its number of frontier states on each side.  A pair
+of states is legal when the two pairings together contain no cycle, where two
+loose ends joined to each other in both states form a cycle of length two.
+Give every cycle a weight $x$, the loop weight.  The sum, over the pairs with
+that pattern, of $u[\sigma]\, y[\tau]$ times $x$ raised to the number of
+cycles is then a polynomial in $x$ of degree below $(h+1)/2$.  Its coefficient
+of $x^0$ is the quantity wanted, and interpolation recovers it from the values
+at $(h+1)/2$ distinct non-zero choices of $x$.  The polynomial is a sum of
+products of one entry from each count array, and its matrix, with one row per
+state $\sigma$ and one column per state $\bar\tau$, has been studied in work on
+meanders.  Up to one factor of $x$, for the path through the two corner-linked
+ends, it is the Gram matrix, the matrix of a bilinear form, that
+\citet[Sec.~7]{difrancesco1997meanders} define for non-crossing pairings with
+one open end.
 
-Give every cycle of the union a weight $x$, the loop weight.  The sum, over the
-pairs with that occupancy pattern, of $u[\sigma]\, y[\tau]$ times $x$ raised
-to the number of cycles is then a polynomial in $x$.  It is also a bilinear
-form in the two count arrays, a sum of products of one entry from each array.
-Its coefficient of $x^0$ is the quantity wanted.  Each cycle uses at least two
-loose ends, so the degree is at most half the number of loose ends in the
-pattern, and the coefficient of $x^0$ can be recovered by interpolation, from
-the values at a few choices of $x$.  So a fast way to evaluate the form at
-those values would give a fast joining step.
+That form can be evaluated faster than pair by pair, by writing the loop
+weight as a sum over the two orientations of each loop.  Add a slot left of
+the row and join the corner-linked end to it.  Each state then pairs $h+1$
+points, and the two states of a pair close into loops, one more than the
+cycles above.  Label each point up or down, and give each pair of a state the
+factor $t$ if its left point is up and $t^{-1}$ if it is down.  For
+$x = t^2 + t^{-2}$, $x$ raised to the number of loops is the sum, over the
+labellings in which every pair of both states joins an up point to a down
+point, of the product of the factors of both states.  So the form at one value
+of $x$ is a dot product of two vectors indexed by labellings, each built from
+one count array at $2^{(h+1)/2}$ labellings per state.  That costs about
+$2C \cdot 2^{(h+1)/2} + \binom{h+1}{(h+1)/2}$ operations per value of $x$,
+and $(h+1)/2$ times that per pattern, against $hC^2$ per pattern pair by pair.
+By our count, over all patterns and their $(h+1)/2$ values of $x$, at
+$\nverts = 28$ it totals $9.3 \times 10^{15}$ operations, if one multiply-add
+modulo the prime counts as one operation, against $2.8 \times 10^{17}$ pair by
+pair.  That is still about 28 times the $3.3 \times 10^{14}$ transitions the
+half-grid alternative saves (Table~\ref{tab:glue}), so it does not change our
+choice.  We do not claim this way of evaluating the form as new.
 
-Our attempts at one failed.  A scan from left to right over both states at
-once must track how their unfinished pairs connect.  That record is itself a
-non-crossing matching, and it has as many possible values as the quantity being summed.  We expect any solution to use the algebraic structure of
-the form, in particular the way the loop weight enters, and we do not know
-whether one exists.
+The open question is therefore whether the joining step can be made
+near-linear in the number of states that share one occupancy pattern, at
+about one operation per loose end per state of each count array.  At
+$\nverts = 28$ that would total $1.4 \times 10^{13}$ operations for the two
+arrays, well below the transitions saved.
+%% N1 (round 2): sum over odd h of C(28,h) h C_{(h+1)/2} = 7.02e12 per side,
+%% 1.40e13 for both (adjud-theory.md gives the one-side 7.0e12).
 
 \subsection{What the integrity layer does not establish}
 
@@ -244,8 +276,9 @@ The integrity layer does not establish that the values we report are correct.
 It is built to detect, with high probability, a random fault of the class
 named in Section~\ref{sec:integrity} that changes the value, mainly through the
 redundant moduli.  We measure its cost and show that each mechanism fires on
-injected faults, but we do not measure its detection probability.  Faults
-outside that class go through it undetected.
+a fault placed by hand (Table~\ref{tab:tamper}), but we do not measure its
+detection probability.  No random fault was injected into the count array of a
+running pass.  Faults outside that class go through it undetected.
 
 The manifest records what was written, not whether the arithmetic was right,
 which is why spot-check re-execution and the redundant moduli exist.
@@ -255,12 +288,17 @@ run the same code on the same machine, so a mistake in the program and a
 processor that is reliably wrong in the same way both survive it.
 
 Locating a wrong residue assumes that the value is below the provisioned
-range $\rnsrange$, an assumption no arithmetic on the residues can check, and
-we control it with the provisioning rule of Section~\ref{sec:integrity}.
+range $\rnsrange$ and that only one residue is wrong.  No arithmetic on the
+residues can check either.  We control the first with the provisioning rule of
+Section~\ref{sec:integrity}.  The second fails when a fault inside a pass
+changes both of its residues, which is why a located verdict only tells us to
+rerun the named pass and never supplies the value.
 
-Finally, nothing here proves that the sweep counts what we say it counts.  We
-check that against published values
-at small sizes and against the Python prototype (Table~\ref{tab:programs}).  A machine-checked proof of the transition rule is the natural next step and is
+Finally, nothing here proves that the sweep counts what we say it counts.
+Appendix~\ref{app:rule} writes out the transition rule, but we do not prove
+that the sweep it defines counts partial drawings correctly.  We check the
+sweep's final counts against published values at small sizes and against the
+Python prototype (Table~\ref{tab:programs}).  A machine-checked proof of the transition rule is the natural next step and is
 not in this paper.
 
 \subsection{A stronger guarantee, and why it is not in this paper}
@@ -319,7 +357,12 @@ computed is checked against its published value, which others computed
 independently of us.  For the path rule and the cycle rule,
 Table~\ref{tab:variant-checks} shows that this covers every published count of
 Hamiltonian paths between opposite corners, and every published cycle count but
-those at 16 and 26 vertices per side, sizes we never ran.
+those at 16 and 26 vertices per side, sizes we never ran.  The new cycle term
+came from the on-disk engine, whose cycle path we compared only with the
+in-memory engine, and only at 10 and 12 vertices per side.  The two engines
+share the code that applies the transition rule, so the published values check
+that rule, but the parts of the disk schedule specific to cycles were checked
+only at those two small sizes.
 
 The cycle-rule mistake of Section~\ref{sec:variants} was caught the same way,
 by published values and not by inspection.  For \seq{A007764} alone there is a second check.  The
@@ -356,19 +399,23 @@ Sequence & Exact value & One residue & All residues & Published, not checked
 \end{table}
 
 \paragraph{External.}
-Every performance number in this paper comes from the desktop, except the
-phase timings of Table~\ref{tab:ioclass}, which come from the abandoned cloud
-attempt at $\sawcount{27}$ on two classes of rented volume
-(Section~\ref{sec:ioclass}).  We do not claim that the
-disk schedule's advantage holds on other storage.  The one result we expect to
+Most performance numbers in this paper come from the desktop.  The exceptions
+come from rented machines: the wall clocks and transition rates of the
+campaign passes (Sections~\ref{sec:engine} and~\ref{sec:results}), the waiting times of pass 0 of $\sawcount{27}$
+(Section~\ref{sec:overlap}), and the phase timings of
+Table~\ref{tab:ioclass}, which come from the abandoned cloud attempt at
+$\sawcount{27}$ on two classes of rented volume (Section~\ref{sec:ioclass}).  We compared the disk schedule with no other
+on-disk method, and we do not claim that its measured rates hold on other
+storage.  The one result we expect to
 transfer is the write formula, equation~\eqref{eq:iobudget}, because it counts
 bytes, not time.  Wall-clock figures from interruptible rented machines are
 ranges and not comparable with the desktop figures.
 
-Section~\ref{sec:ioclass} shows this threat in practice.  Before four fixes, the engine
-ran five to sixteen times slower on a rented volume than the desktop
-measurements predicted.  The causes lay in how its reads and writes met a
-network volume, none of them in the disk schedule.  We found and fixed all four without
+Section~\ref{sec:ioclass} shows this threat in practice.  On one class of
+rented volume, a second phase ran about five times slower before the first two
+fixes than after them, and a first phase was on course to run more than ten
+times slower before the third fix than later first phases after all four.  The causes lay in how the engine's reads and writes met a network
+volume, none of them in the disk schedule.  We found and fixed all four without
 changing any result, but we cannot claim to have found every such cause.  A
 third class of volume may hold a fifth, and a reader porting this engine should measure read and write
 throughput per phase before extrapolating wall clock from a desktop machine.
@@ -404,11 +451,14 @@ $\sawcount{28}$, whose plan fits 64\,GB only with spot-check re-execution off
 (Section~\ref{sec:rambound}).
 
 Under the provisioning rule of Section~\ref{sec:integrity}, a campaign for
-$\sawcount{28}$ would carry 21 moduli, 19 for the value and 2 redundant
-(Table~\ref{tab:notation}).  At two moduli a pass,
-that is eleven passes of 203\,TB each (Table~\ref{tab:budget}), about
-2.2\,PB written in all.
-%% 21 = 19 + 2 from tab:notation; 11 passes = ceil(21 / 2); 11 x 203 TB =
+$\sawcount{28}$ needs 22 moduli, 20 for the value and 2 redundant
+(Table~\ref{tab:notation}).  With 21, the margin below the estimate would be
+only 4 bits, under the one modulus the rule asks of a new term.  At two moduli
+a pass, 22 moduli are eleven passes of 203\,TB each (Table~\ref{tab:budget}),
+about 2.2\,PB written in all.
+%% 22 = 20 + 2 (ext review A8, adjud-integrity.md): log2(10^176.039) = 584.79
+%% bits; with 21 moduli just below 2^31, R = 589.00 bits, a 4.21-bit margin;
+%% with 22, R = 620.00 bits, 35.2 bits.  11 passes = 22 / 2; 11 x 203 TB =
 %% 2233 TB.  a(27) peaks: "peak RSS" 61451-61453 MiB in the pass*.log of the
 %% eight uninterrupted passes (artifacts/a27/hel1).  Cloud attempt: "units
 %% 4096" per phase in artifacts/fleet-watch.log against "units 2048" on the
