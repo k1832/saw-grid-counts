@@ -8,4 +8,4 @@
 *.toc
 *.fls
 *.fdb_latexmk
-main.pdf
+# main.pdf is tracked on purpose: the user reviews the rendered paper on GitHub.
