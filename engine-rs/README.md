@@ -458,10 +458,14 @@ Then the two sizes past the previous ceiling, at 20 threads (`N = 19` best of
 two, `N = 20` a single run). `N = 20` is the largest `a(N)` this engine has
 computed; both residues match the b-file:
 
-| N | peak states = array slots | transitions | secs | trans/sec | peak RSS MiB |
-| --- | --- | --- | --- | --- | --- |
-| 19 | 124348275 | 105200282083 | 141.50 | 7.43e8 | 1910 |
-| 20 | 349911204 | 328337338303 | 410.29 | 8.00e8 | 5358 |
+| N | peak states = array slots | transitions | secs | trans/sec | peak RSS MiB | a(N) mod 2^61-1 |
+| --- | --- | --- | --- | --- | --- | --- |
+| 19 | 124348275 | 105200282083 | 141.50 | 7.43e8 | 1910 | 1451962770218514055 |
+| 20 | 349911204 | 328337338303 | 410.29 | 8.00e8 | 5358 | 1756514607207840900 |
+
+Those two are b-file entries 20 and 21 reduced mod `2^61 - 1`; the `N = 16..18`
+residues are the ones in the single-thread table above, and every row of the
+thread matrix reproduced them.
 
 Extrapolating the serial rate (~1.5e8/s), `N = 20` would be ~36 minutes on one
 thread against the 6.8 measured, and `N = 19` ~11.7 minutes against 2.4.
@@ -485,11 +489,14 @@ descending order of what they explain here:
 1. **The box, not the code — this is the binding constraint at 20 threads.** A
    control run of 20 *independent* single-threaded sweeps (embarrassingly
    parallel: no shared array, no synchronisation, nothing to load-balance)
-   reached 8.88e8 aggregate transitions/s at `N = 15` and 9.27e8 at `N = 16` —
-   5.6x and 5.9x the single-process rate, not 20x. That is the ceiling this
-   loaded machine offers *any* parallel job, and `N = 18`'s 6.09x already meets
-   it. The 20-thread column therefore measures the machine, not the partition,
-   and the algorithm's real asymptote needs an idle box to find.
+   reached 8.88e8 aggregate transitions/s at `N = 15`, against 1.62e8 for one
+   such process alone (6.65 s), and 9.27e8 at `N = 16` against the 1.56e8 in
+   the table above. That is **5.5x and 5.9x**, not 20x, and it is the ceiling
+   this loaded machine offers *any* parallel job. The engine's own 20-thread
+   figure against the same serial baseline is 4.55x at `N = 18`
+   (6.87e8 / 1.51e8) — about 80% of everything the box had left to give. So the
+   20-thread column is mostly measuring the machine, and the partition's real
+   asymptote needs an idle box to find.
 2. **Per-layer dispatch, which is why small `N` scales worse.** Every layer is a
    global barrier plus a fresh dispatch of 64-256 rayon tasks. Forcing the
    parallel path all the way down (`--min-slots 1`, 20 threads) makes that cost
@@ -504,8 +511,8 @@ descending order of what they explain here:
    | 15 | 2046207 | 6.600 | 6.390 | 1.03x |
 
    Break-even is 2e6 slots, hence `ParConfig::min_slots = 1 << 21`. The same
-   fixed cost is what separates `N = 16` (2.80x, ~18 ms of work per layer) from
-   `N = 18` (6.09x, ~90 ms).
+   fixed cost is what separates `N = 16` (2.80x; 544 layers, ~18 ms of work
+   each) from `N = 18` (6.09x; 684 layers, ~72 ms each).
 3. **Partition overhead, 1.29-1.51x on one thread.** A serial write is
    `next[rank]`; a partitioned one is `pieces[local[row]][offset]` — two extra
    loads and a bounds check — plus the per-layer row split and task collection.
@@ -541,6 +548,13 @@ are enough groups to steal.
 ## What this stage does **not** do
 
 - No idle-machine measurement, so the scaling ceiling above is a floor.
+- **No release-build partition self-check.** The per-write ownership assertion
+  is a `debug_assert`, so it is compiled out of exactly the builds that do
+  record-scale runs. The borrow checker still rules out races and UB whatever
+  happens, but a wrongly derived invariant would land the weight in another of
+  the task's own slots and give a silently wrong answer rather than a panic.
+  Turning it into a cheap always-on check (or hashing layers, which catches it
+  anyway) is M3 scope — `../notes/m0b-design.md` §6c.
 - No in-place (single-buffer) update; the sweep still double-buffers.
 - No packed 31-bit dual-residue mode, no CRT driver, no out-of-core layer.
 - `HalfTables` still asserts `width <= 26`, and the `g`-major layout that would

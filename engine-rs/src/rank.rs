@@ -558,6 +558,13 @@ mod tests {
 
     /// `row_key` must read the same `g` bits whether a state sits in the main
     /// block or, one slot narrower, in the blocked block.
+    ///
+    /// The slot list deliberately *includes* `bp` whenever it falls inside the
+    /// prefix, so the `j == p` case is covered too: a blocked state holds `.`
+    /// there, so the honest answer is `g = 0`, and reading it off the state is
+    /// the same check as everywhere else. A `Down` layer at column `c < n - 1`
+    /// carries `bp = c + 1`, which is *not* one of the columns the layer
+    /// excludes, so that case is live in production and not just in theory.
     #[test]
     fn row_key_reads_through_the_blocked_elision() {
         for width in 4..=12usize {
@@ -566,7 +573,7 @@ mod tests {
             let m = width / 2;
             for bp in 0..width {
                 let ix = Indexer::new(&main, &elided, Some(bp));
-                let slots: Vec<usize> = (0..(width - 1) / 2).filter(|&j| j != bp).collect();
+                let slots: Vec<usize> = (0..(width - 1) / 2).collect();
                 ix.for_each(|_, st| {
                     let (row, _) = ix.locate(st);
                     let mut want = 0u32;
