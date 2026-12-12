@@ -1,0 +1,681 @@
+%% Bibliography for "Reproducing and extending A007764".
+%%
+%% PROVENANCE RULE for this file: every entry below is copied from a
+%% literature note in ../lit/ or ../notes/ that was written against the
+%% primary source.  Entries whose bibliographic details were assembled from
+%% search results rather than from the publisher record carry a
+%% "%% TODO(verify)" comment.  Do not add an entry without a note behind it.
+
+%% ---------------------------------------------------------------------
+%% The incumbent computation and its lineage
+%% ---------------------------------------------------------------------
+
+@techreport{iwashita2013grid,
+  author      = {Iwashita, Hiroaki and Nakazawa, Yoshio and Kawahara, Jun
+                 and Uno, Takeaki and Minato, Shin-ichi},
+  title       = {Efficient Computation of the Number of Paths in a Grid Graph
+                 with Minimal Perfect Hash Functions},
+  institution = {Division of Computer Science, Graduate School of Information
+                 Science and Technology, Hokkaido University},
+  number      = {TCS-TR-A-13-64},
+  type        = {TCS Technical Report},
+  address     = {Sapporo, Japan},
+  month       = apr,
+  year        = {2013},
+  url         = {http://www-alg.ist.hokudai.ac.jp/~thomas/TCSTR/tcstr_13_64/tcstr_13_64.pdf},
+  note        = {Report Series A, April 26, 2013}
+}
+
+@techreport{iwashita2012zdd,
+  author      = {Iwashita, Hiroaki and Kawahara, Jun and Minato, Shin-ichi},
+  title       = {{ZDD}-Based Computation of the Number of Paths in a Graph},
+  institution = {Division of Computer Science, Graduate School of Information
+                 Science and Technology, Hokkaido University},
+  number      = {TCS-TR-A-12-60},
+  type        = {TCS Technical Report},
+  address     = {Sapporo, Japan},
+  month       = sep,
+  year        = {2012},
+  url         = {http://www-alg.ist.hokudai.ac.jp/~thomas/TCSTR/tcstr_12_60/tcstr_12_60.pdf},
+  note        = {Report Series A, September 18, 2012}
+}
+
+@misc{ggcount,
+  author       = {Iwashita, Hiroaki},
+  title        = {{GGCount}: A {C++} Program for Fast Computation of the Number
+                  of Paths in a Grid Graph},
+  year         = {2013},
+  howpublished = {\url{https://github.com/kunisura/GGCount}},
+  note         = {Implementation accompanying TCS-TR-A-13-64; used to extend
+                  OEIS A007764 and A140517 in November 2013}
+}
+
+@misc{spaans2013,
+  author       = {Spaans, Ruben Gr{\o}nning},
+  title        = {{A007764-fast.c}},
+  year         = {2013},
+  howpublished = {\url{https://github.com/stubbscroll/OEIS/blob/master/A007764-fast.c}},
+  note         = {Independent computation of OEIS A007764 terms 23--25,
+                  February 22, 2013}
+}
+
+%% TODO(verify) exercise number and section read from lit/iwashita-2013.md; the exercise itself was not obtained (lit/bmgj-2005.md sec. 6d lists it as a coverage gap).
+@book{knuth2011taocp4a,
+  author    = {Knuth, Donald E.},
+  title     = {The Art of Computer Programming, Volume 4A: Combinatorial
+               Algorithms, Part 1},
+  publisher = {Addison-Wesley},
+  address   = {Upper Saddle River, NJ},
+  year      = {2011},
+  note      = {Exercise 225 of Section 7.1.4 is the {SIMPATH} path-enumeration
+               procedure that Iwashita et al.\ reimplement.
+              }
+}
+
+%% ---------------------------------------------------------------------
+%% Self-avoiding walks crossing a square: the series-analysis line
+%% ---------------------------------------------------------------------
+
+@article{bousquetmelou2005saw,
+  author    = {Bousquet-M{\'e}lou, Mireille and Guttmann, Anthony J. and
+               Jensen, Iwan},
+  title     = {Self-avoiding walks crossing a square},
+  journal   = {Journal of Physics A: Mathematical and General},
+  volume    = {38},
+  number    = {42},
+  pages     = {9159--9181},
+  year      = {2005},
+  month     = oct,
+  doi       = {10.1088/0305-4470/38/42/001},
+  eprint    = {cond-mat/0506341},
+  archivePrefix = {arXiv},
+  primaryClass  = {cond-mat.stat-mech},
+  publisher = {IOP Publishing}
+}
+
+%% TODO(verify) two DOIs appear in our notes for this paper: lit/bmgj-2005.md gives aca3de (checked against Crossref), lit/certified-enumeration.md gives aca192. Confirm one.
+@article{guttmann2022domain,
+  author    = {Guttmann, Anthony J. and Jensen, Iwan},
+  title     = {Self-avoiding walks and polygons crossing a domain on the square
+               and hexagonal lattices},
+  journal   = {Journal of Physics A: Mathematical and Theoretical},
+  volume    = {55},
+  number    = {48},
+  pages     = {485201},
+  year      = {2022},
+  month     = dec,
+  doi       = {10.1088/1751-8121/aca3de},
+  eprint    = {2208.06744},
+  archivePrefix = {arXiv},
+  primaryClass  = {math-ph},
+  publisher = {IOP Publishing},
+  }
+
+@article{guttmann2022within,
+  author    = {Guttmann, Anthony J. and Jensen, Iwan and Owczarek, Aleksander L.},
+  title     = {Self-avoiding walks contained within a square},
+  journal   = {Journal of Physics A: Mathematical and Theoretical},
+  volume    = {55},
+  number    = {42},
+  pages     = {425201},
+  year      = {2022},
+  doi       = {10.1088/1751-8121/ac9439},
+  eprint    = {2207.09731},
+  archivePrefix = {arXiv},
+  publisher = {IOP Publishing}
+}
+
+@article{guttmann2023gerrymander,
+  author  = {Guttmann, Anthony J. and Jensen, Iwan},
+  title   = {The gerrymander sequence, or {A348456}},
+  journal = {Advances in Applied Mathematics},
+  volume  = {148},
+  pages   = {102520},
+  year    = {2023},
+  doi     = {10.1016/j.aam.2023.102520},
+  eprint  = {2211.14482},
+  archivePrefix = {arXiv},
+  primaryClass = {math.CO}
+}
+
+@article{jensen2003parallel,
+  author  = {Jensen, Iwan},
+  title   = {A parallel algorithm for the enumeration of self-avoiding polygons
+             on the square lattice},
+  journal = {Journal of Physics A: Mathematical and General},
+  volume  = {36},
+  pages   = {5731--5745},
+  year    = {2003},
+  eprint  = {cond-mat/0301468},
+  archivePrefix = {arXiv}
+}
+
+%% TODO(verify) body text not obtained; classified from the abstract and later descriptions (lit/bmgj-2005.md sec. 6d).
+@article{enting1980finite,
+  author  = {Enting, I. G.},
+  title   = {Generating functions for enumerating self-avoiding rings on the
+             square lattice},
+  journal = {Journal of Physics A: Mathematical and General},
+  volume  = {13},
+  number  = {12},
+  pages   = {3713--3722},
+  year    = {1980},
+  doi     = {10.1088/0305-4470/13/12/021},
+  }
+
+@article{conway1993algebraic,
+  author  = {Conway, A. R. and Enting, I. G. and Guttmann, A. J.},
+  title   = {Algebraic techniques for enumerating self-avoiding walks on the
+             square lattice},
+  journal = {Journal of Physics A: Mathematical and General},
+  volume  = {26},
+  pages   = {1519--1534},
+  year    = {1993}
+}
+
+@article{clisby2012transfer,
+  author  = {Clisby, Nathan and Jensen, Iwan},
+  title   = {A new transfer-matrix algorithm for exact enumerations:
+             self-avoiding polygons on the square lattice},
+  journal = {Journal of Physics A: Mathematical and Theoretical},
+  volume  = {45},
+  number  = {11},
+  pages   = {115202},
+  year    = {2012},
+  doi     = {10.1088/1751-8113/45/11/115202},
+  eprint  = {1111.5877},
+  archivePrefix = {arXiv},
+  note    = {Moduli $2^{62}$, $2^{62}-1$, $2^{62}-3$ combined by the Chinese
+             remainder theorem, for precision only}
+}
+
+@article{schram2011sawdoubler,
+  author  = {Schram, Raoul D. and Barkema, Gerard T. and Bisseling, Rob H.},
+  title   = {Exact enumeration of self-avoiding walks},
+  journal = {Journal of Statistical Mechanics: Theory and Experiment},
+  volume  = {2011},
+  number  = {06},
+  pages   = {P06019},
+  year    = {2011},
+  doi     = {10.1088/1742-5468/2011/06/P06019},
+  eprint  = {1104.2184},
+  archivePrefix = {arXiv}
+}
+
+@incollection{enting2009exact,
+  author    = {Enting, I. G. and Jensen, Iwan},
+  title     = {Exact Enumerations},
+  booktitle = {Polygons, Polyominoes and Polycubes},
+  editor    = {Guttmann, A. J.},
+  series    = {Lecture Notes in Physics},
+  volume    = {775},
+  chapter   = {7},
+  pages     = {143--179},
+  publisher = {Springer},
+  address   = {Heidelberg},
+  year      = {2009}
+}
+
+%% ---------------------------------------------------------------------
+%% Hamiltonian paths and cycles on grids (the problem variants)
+%% ---------------------------------------------------------------------
+
+%% TODO(verify) title, author initials and page identifier are from notes/hamiltonian-side-quests.md, which cites "Pettersson EJC 21(4) 2014 #P4.7"; the paper itself was not obtained.
+@article{pettersson2014hamiltonian,
+  author  = {Pettersson, Ville H.},
+  title   = {Enumerating {H}amiltonian Cycles},
+  journal = {The Electronic Journal of Combinatorics},
+  volume  = {21},
+  number  = {4},
+  pages   = {P4.7},
+  year    = {2014},
+  note    = {Incumbent for OEIS A003763 at $26 \times 26$ vertices; reported as
+             3 core-years and 160\,GB, in core, single-threaded.
+            }
+}
+
+%% TODO(verify) title, page range and issue are reconstructed; notes/hamiltonian-side-quests.md records only "Jacobsen J. Phys. A 40 (2007)".
+@article{jacobsen2007exact,
+  author  = {Jacobsen, Jesper Lykke},
+  title   = {Exact enumeration of {H}amiltonian circuits, walks and chains in
+             two and three dimensions},
+  journal = {Journal of Physics A: Mathematical and Theoretical},
+  volume  = {40},
+  year    = {2007},
+  note    = {Incumbent for OEIS A120443 terms 1--17; hash table of cut-edge
+             configurations, at most about $10^8$ configurations.
+            }
+}
+
+%% ---------------------------------------------------------------------
+%% Separator and planar-exact-algorithm prior art (cited pre-emptively)
+%% ---------------------------------------------------------------------
+
+@article{dorn2010spherecut,
+  author  = {Dorn, Frederic and Penninkx, Eelko and Bodlaender, Hans L. and
+             Fomin, Fedor V.},
+  title   = {Efficient Exact Algorithms on Planar Graphs: Exploiting Sphere Cut
+             Decompositions},
+  journal = {Algorithmica},
+  volume  = {58},
+  number  = {3},
+  pages   = {790--810},
+  year    = {2010}
+}
+
+@inproceedings{cai2022cycles,
+  author    = {Cai, Jin-Yi and Maran, Ashwin},
+  title     = {Counting Cycles on Planar Graphs in Subexponential Time},
+  booktitle = {Computing and Combinatorics (COCOON 2022)},
+  year      = {2022},
+  eprint    = {2208.09948},
+  archivePrefix = {arXiv},
+  primaryClass  = {cs.DS},
+  note      = {Journal version: Algorithmica, 2024}
+}
+
+%% TODO(verify) venue, pages and year are from CLAUDE.md sec. 6b, which cites "Korf 2004" for delayed duplicate detection without a full record.
+@inproceedings{korf2004frontier,
+  author    = {Korf, Richard E.},
+  title     = {Best-First Frontier Search with Delayed Duplicate Detection},
+  booktitle = {Proceedings of the 19th National Conference on Artificial
+               Intelligence (AAAI-04)},
+  pages     = {650--657},
+  year      = {2004},
+  }
+
+%% ---------------------------------------------------------------------
+%% Integrity, verification and fault tolerance
+%% ---------------------------------------------------------------------
+
+@article{li2022modexp,
+  author  = {Li, Darren and Gallot, Yves},
+  title   = {An Efficient Modular Exponentiation Proof Scheme},
+  journal = {arXiv preprint arXiv:2209.15623},
+  year    = {2022},
+  note    = {Generalizes the Gerbicz--Pietrzak scheme beyond power-of-two
+             exponents; deployed at PrimeGrid. The citable reference for
+             GIMPS-style error checking and PRP proofs replacing double-checking}
+}
+
+%% TODO(verify) volume and page numbers taken from the LIPIcs series; lit/certified-enumeration.md cites only "Pietrzak, Simple Verifiable Delay Functions, ITCS 2019".
+@inproceedings{pietrzak2019vdf,
+  author    = {Pietrzak, Krzysztof},
+  title     = {Simple Verifiable Delay Functions},
+  booktitle = {10th Innovations in Theoretical Computer Science Conference
+               (ITCS 2019)},
+  series    = {LIPIcs},
+  volume    = {124},
+  pages     = {60:1--60:15},
+  year      = {2019},
+  }
+
+@article{vanhirtum2024d9,
+  author  = {Van Hirtum, Lennart and De Causmaecker, Patrick and Goemaere, Jens
+             and Kenter, Tobias and Riebler, Heinrich and Lass, Michael and
+             Plessl, Christian},
+  title   = {A Computation of the Ninth {D}edekind Number Using {FPGA}
+             Supercomputing},
+  journal = {ACM Transactions on Reconfigurable Technology and Systems},
+  year    = {2024},
+  doi     = {10.1145/3674147},
+  eprint  = {2304.03039},
+  archivePrefix = {arXiv},
+  note    = {About 490 million sub-results, each separately verifiable on a CPU}
+}
+
+%% TODO(verify) volume, pages and DOI not recorded in lit/certified-enumeration.md.
+@article{jaekel2023d9,
+  author  = {J{\"a}kel, Christian},
+  title   = {A computation of the ninth {D}edekind number},
+  journal = {Journal of Computational Algebra},
+  year    = {2023},
+  note    = {Independent, concurrent computation by a different method, three
+             days after \cite{vanhirtum2024d9}.
+            }
+}
+
+%% TODO(verify) volume, issue, pages and DOI; details in lit/certified-enumeration.md sec. 3 come from secondary sources.
+@article{preusser2017queens,
+  author  = {Preu{\ss}er, Thomas B. and Engelhardt, Matthias R.},
+  title   = {Putting Queens in Carry Chains, No.~27},
+  journal = {Journal of Signal Processing Systems},
+  year    = {2017},
+  note    = {$Q(27) = 234{,}907{,}967{,}154{,}122{,}528$, computed on FPGAs over
+             more than a year and left unconfirmed for about nine years.
+            }
+}
+
+%% TODO(verify) lit/certified-enumeration.md flags this as a secondary-source claim that must be checked directly before it is cited as fact; author list unknown.
+@article{nqueens2025gpu,
+  author  = {{Author(s) to be confirmed}},
+  title   = {High-Performance {N}-Queens Solver on {GPU}},
+  journal = {arXiv preprint arXiv:2511.12009},
+  year    = {2025},
+  note    = {Reports re-verifying $Q(27)$ in 28.4 days on eight RTX 5090 GPUs.
+            }
+}
+
+@inproceedings{dixit2021sdc,
+  author    = {Dixit, Harish Dattatraya and Pendharkar, Sneha and Beadon, Matt
+               and Mason, Chris and Chakravarthy, Tejasvi and Muthiah, Bharath
+               and Sankar, Sriram},
+  title     = {Silent Data Corruptions at Scale},
+  booktitle = {arXiv preprint arXiv:2102.11245},
+  year      = {2021},
+  note      = {Meta fleet study; silent data corruption on the order of one in
+               a thousand silicon devices, attributed to silicon effects rather
+               than particle strikes}
+}
+
+@inproceedings{hochschild2021cores,
+  author    = {Hochschild, Peter H. and Turner, Paul and Mogul, Jeffrey C. and
+               Govindaraju, Rama and Ranganathan, Parthasarathy and
+               Culler, David E. and Vahdat, Amin},
+  title     = {Cores That Don't Count},
+  booktitle = {Proceedings of the Workshop on Hot Topics in Operating Systems
+               (HotOS '21)},
+  pages     = {9--16},
+  year      = {2021},
+  doi       = {10.1145/3458336.3465297}
+}
+
+%% TODO(verify) author list assembled from search results (lit/certified-enumeration.md); check against the ACM DL.
+@inproceedings{wang2023sdc,
+  author    = {Wang, Shaobu and Zhang, Guangyan and Wei, Junyu and Wang, Yang
+               and Wu, Jiesheng and Luo, Qingchao},
+  title     = {Understanding Silent Data Corruptions in a Large Production
+               {CPU} Population},
+  booktitle = {Proceedings of the 29th Symposium on Operating Systems
+               Principles (SOSP '23)},
+  pages     = {216--230},
+  year      = {2023},
+  doi       = {10.1145/3600006.3613149},
+  }
+
+@article{huang1984abft,
+  author  = {Huang, Kuang-Hua and Abraham, Jacob A.},
+  title   = {Algorithm-Based Fault Tolerance for Matrix Operations},
+  journal = {IEEE Transactions on Computers},
+  volume  = {C-33},
+  number  = {6},
+  pages   = {518--528},
+  year    = {1984},
+  doi     = {10.1109/TC.1984.1676475}
+}
+
+%% TODO(verify) citation details assembled from search results; check against IEEE Xplore.
+@article{krishna1992rrns,
+  author  = {Krishna, Hari and Lin, Kuo-Yu and Sun, Jenn-Dong},
+  title   = {A Coding Theory Approach to Error Control in Redundant Residue
+             Number Systems --- Part {I}: Theory and Single Error Correction},
+  journal = {IEEE Transactions on Circuits and Systems II},
+  volume  = {39},
+  number  = {1},
+  pages   = {8--17},
+  year    = {1992},
+  doi     = {10.1109/82.204106},
+  }
+
+@article{mcconnell2011certifying,
+  author  = {McConnell, Ross M. and Mehlhorn, Kurt and N{\"a}her, Stefan and
+             Schweitzer, Pascal},
+  title   = {Certifying Algorithms},
+  journal = {Computer Science Review},
+  volume  = {5},
+  number  = {2},
+  pages   = {119--161},
+  year    = {2011},
+  doi     = {10.1016/j.cosrev.2010.09.009}
+}
+
+@article{blum1994memories,
+  author  = {Blum, Manuel and Evans, William S. and Gemmell, Peter and
+             Kannan, Sampath and Naor, Moni},
+  title   = {Checking the Correctness of Memories},
+  journal = {Algorithmica},
+  volume  = {12},
+  number  = {2--3},
+  pages   = {225--244},
+  year    = {1994},
+  doi     = {10.1007/BF01185212}
+}
+
+%% ---------------------------------------------------------------------
+%% Proof artifacts for large computations
+%% ---------------------------------------------------------------------
+
+@inproceedings{bryant2023cpog,
+  author    = {Bryant, Randal E. and Nawrocki, Wojciech and Avigad, Jeremy and
+               Heule, Marijn J. H.},
+  title     = {Certified Knowledge Compilation with Application to Verified
+               Model Counting},
+  booktitle = {26th International Conference on Theory and Applications of
+               Satisfiability Testing (SAT 2023)},
+  series    = {LIPIcs},
+  volume    = {271},
+  pages     = {6:1--6:20},
+  publisher = {Schloss Dagstuhl -- Leibniz-Zentrum f{\"u}r Informatik},
+  year      = {2023},
+  doi       = {10.4230/LIPIcs.SAT.2023.6}
+}
+
+@inproceedings{heule2016pythagorean,
+  author    = {Heule, Marijn J. H. and Kullmann, Oliver and Marek, Victor W.},
+  title     = {Solving and Verifying the {B}oolean {P}ythagorean Triples Problem
+               via Cube-and-Conquer},
+  booktitle = {Theory and Applications of Satisfiability Testing (SAT 2016)},
+  series    = {LNCS},
+  volume    = {9710},
+  pages     = {228--245},
+  year      = {2016},
+  doi       = {10.1007/978-3-319-40970-2_15},
+  note      = {DRAT proof of about 200\,TB}
+}
+
+@inproceedings{heule2018schur,
+  author    = {Heule, Marijn J. H.},
+  title     = {Schur Number Five},
+  booktitle = {Proceedings of the Thirty-Second AAAI Conference on Artificial
+               Intelligence (AAAI-18)},
+  pages     = {6598--6606},
+  year      = {2018},
+  note      = {DRAT proof exceeding 2\,PB; LRAT checked with an ACL2-verified
+               checker at about 36 CPU-years}
+}
+
+@article{bbchallenge2025bb5,
+  author  = {{The bbchallenge Collaboration}},
+  title   = {Determination of the Fifth Busy Beaver Value},
+  journal = {arXiv preprint arXiv:2509.12337},
+  year    = {2025},
+  note    = {$S(5) = 47{,}176{,}870$; the proof is verified in Coq/Rocq}
+}
+
+%% ---------------------------------------------------------------------
+%% Sum-check and succinct arguments (the stretch goal)
+%% ---------------------------------------------------------------------
+
+@article{lund1992algebraic,
+  author  = {Lund, Carsten and Fortnow, Lance and Karloff, Howard and
+             Nisan, Noam},
+  title   = {Algebraic Methods for Interactive Proof Systems},
+  journal = {Journal of the ACM},
+  volume  = {39},
+  number  = {4},
+  pages   = {859--868},
+  year    = {1992},
+  doi     = {10.1145/146585.146605}
+}
+
+@article{goldwasser2015muggles,
+  author  = {Goldwasser, Shafi and Kalai, Yael Tauman and Rothblum, Guy N.},
+  title   = {Delegating Computation: Interactive Proofs for Muggles},
+  journal = {Journal of the ACM},
+  volume  = {62},
+  number  = {4},
+  pages   = {27:1--27:64},
+  year    = {2015},
+  doi     = {10.1145/2699436}
+}
+
+@inproceedings{thaler2013timeoptimal,
+  author    = {Thaler, Justin},
+  title     = {Time-Optimal Interactive Proofs for Circuit Evaluation},
+  booktitle = {Advances in Cryptology -- CRYPTO 2013},
+  series    = {LNCS},
+  volume    = {8043},
+  pages     = {71--89},
+  year      = {2013},
+  doi       = {10.1007/978-3-642-40084-1_5}
+}
+
+@inproceedings{setty2020spartan,
+  author    = {Setty, Srinath},
+  title     = {Spartan: Efficient and General-Purpose {zkSNARKs} Without
+               Trusted Setup},
+  booktitle = {Advances in Cryptology -- CRYPTO 2020},
+  series    = {LNCS},
+  volume    = {12172},
+  pages     = {704--737},
+  year      = {2020},
+  doi       = {10.1007/978-3-030-56877-1_25}
+}
+
+@inproceedings{arun2024jolt,
+  author    = {Arun, Arasu and Setty, Srinath and Thaler, Justin},
+  title     = {Jolt: {SNARKs} for Virtual Machines via Lookups},
+  booktitle = {Advances in Cryptology -- EUROCRYPT 2024},
+  series    = {LNCS},
+  volume    = {14656},
+  pages     = {3--33},
+  year      = {2024},
+  doi       = {10.1007/978-3-031-58751-1_1}
+}
+
+@misc{setty2023lasso,
+  author       = {Setty, Srinath and Thaler, Justin and Wahby, Riad},
+  title        = {Unlocking the Lookup Singularity with {Lasso}},
+  year         = {2023},
+  howpublished = {Cryptology ePrint Archive, Paper 2023/1216},
+  note         = {\url{https://eprint.iacr.org/2023/1216}}
+}
+
+@inproceedings{angel2024reef,
+  author    = {Angel, Sebastian and Ioannidis, Eleftherios and
+               Margolin, Elizabeth and Setty, Srinath and Woods, Jess},
+  title     = {Reef: Fast Succinct Non-Interactive Zero-Knowledge Regex Proofs},
+  booktitle = {33rd USENIX Security Symposium (USENIX Security '24)},
+  year      = {2024},
+  note      = {Automaton states and transitions in a verifier-derivable lookup
+               table, folded via Nova; documented up to $3 \times 10^7$ steps}
+}
+
+@inproceedings{kothapalli2022nova,
+  author    = {Kothapalli, Abhiram and Setty, Srinath and Tzialla, Ioanna},
+  title     = {Nova: Recursive Zero-Knowledge Arguments from Folding Schemes},
+  booktitle = {Advances in Cryptology -- CRYPTO 2022},
+  series    = {LNCS},
+  volume    = {13510},
+  pages     = {359--388},
+  year      = {2022},
+  doi       = {10.1007/978-3-031-15985-5_13}
+}
+
+%% ---------------------------------------------------------------------
+%% Surveys used as negative evidence in the related-work section
+%% ---------------------------------------------------------------------
+
+%% TODO(verify) title, article number and page range; our note records only "Kauers-Koutschan-Spahn 2022 (JIS 25, on the gerrymander sequence)".
+@article{kauers2022gerrymander,
+  author  = {Kauers, Manuel and Koutschan, Christoph and Spahn, Thibaut},
+  title   = {Gerrymandering Trajectories},
+  journal = {Journal of Integer Sequences},
+  volume  = {25},
+  year    = {2022},
+  note    = {A survey of transfer-matrix optimisations that does not mention
+             cutting the lattice mid-sweep}
+}
+
+%% ---------------------------------------------------------------------
+%% OEIS entries (ground truth; b-files only)
+%% ---------------------------------------------------------------------
+
+@misc{oeis:A007764,
+  author       = {{OEIS Foundation Inc.}},
+  title        = {Entry {A007764}: Number of nonintersecting (or self-avoiding)
+                  rook paths joining opposite corners of an $n \times n$ grid},
+  howpublished = {The On-Line Encyclopedia of Integer Sequences,
+                  \url{https://oeis.org/A007764}},
+  year         = {2025},
+  note         = {Version~\#143. Terms 1--20 by I. Jensen; 21--22 by
+                  H. Iwashita, J. Kawahara and S. Minato; 23--25 by
+                  R. G. Spaans; 26 and 27 by H. Iwashita (April 11, 2013 and
+                  November 18, 2013). Accessed August 31, 2026}
+}
+
+@misc{oeis:A140517,
+  author       = {{OEIS Foundation Inc.}},
+  title        = {Entry {A140517}: Number of cycles in an $n \times n$ grid},
+  howpublished = {The On-Line Encyclopedia of Integer Sequences,
+                  \url{https://oeis.org/A140517}},
+  year         = {2018},
+  note         = {Terms 20--26 by H. Iwashita, April 26, 2013 and
+                  November 18, 2013. Accessed August 31, 2026}
+}
+
+@misc{oeis:A003763,
+  author       = {{OEIS Foundation Inc.}},
+  title        = {Entry {A003763}: Number of {H}amiltonian cycles in the
+                  $2n \times 2n$ grid graph},
+  howpublished = {The On-Line Encyclopedia of Integer Sequences,
+                  \url{https://oeis.org/A003763}},
+  year         = {2026},
+  note         = {Record term $n = 13$ by V. Pettersson, 2014. b-file accessed
+                  September 6, 2026}
+}
+
+@misc{oeis:A001184,
+  author       = {{OEIS Foundation Inc.}},
+  title        = {Entry {A001184}: Number of {H}amiltonian paths joining
+                  opposite corners of a $(2n+1) \times (2n+1)$ grid},
+  howpublished = {The On-Line Encyclopedia of Integer Sequences,
+                  \url{https://oeis.org/A001184}},
+  year         = {2026},
+  note         = {Equals A121788$(2n)$. The b-file is synthesized by the OEIS
+                  from the entry data; A121788's b-file is the ground truth we
+                  test against. Accessed September 6, 2026}
+}
+
+@misc{oeis:A121788,
+  author       = {{OEIS Foundation Inc.}},
+  title        = {Entry {A121788}: Number of corner-to-corner paths of maximum
+                  length in an $n \times n$ grid of cells},
+  howpublished = {The On-Line Encyclopedia of Integer Sequences,
+                  \url{https://oeis.org/A121788}},
+  year         = {2026},
+  note         = {Record term $n = 17$ by I. Jensen. Accessed
+                  September 6, 2026}
+}
+
+@misc{oeis:A348456,
+  author       = {{OEIS Foundation Inc.}},
+  title        = {Entry {A348456}: The gerrymander sequence},
+  howpublished = {The On-Line Encyclopedia of Integer Sequences,
+                  \url{https://oeis.org/A348456}},
+  year         = {2026},
+  note         = {Record term $n = 11$ by A. J. Guttmann and I. Jensen, 2022.
+                  Accessed September 6, 2026}
+}
+
+@misc{oeis:A120443,
+  author       = {{OEIS Foundation Inc.}},
+  title        = {Entry {A120443}: Number of undirected {H}amiltonian paths in
+                  the $n \times n$ grid graph},
+  howpublished = {The On-Line Encyclopedia of Integer Sequences,
+                  \url{https://oeis.org/A120443}},
+  year         = {2026},
+  note         = {Terms 1--17 by J. L. Jacobsen, 2007; term 18 by
+                  O. R. Bellwood, October 2025, with no method, paper or code
+                  recorded in the entry history. Accessed September 6, 2026}
+}

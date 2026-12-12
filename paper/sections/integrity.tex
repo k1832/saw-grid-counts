@@ -1,0 +1,294 @@
+%% INTEGRITY LAYER
+%% The claim here is narrow and must stay narrow: a stated fault model, four
+%% mechanisms, a measured cost, and an explicit statement of what is not
+%% established.  The word "certified" must not appear.  Every guarantee names
+%% its hypothesis in the same sentence.  Numbers live in Tables 8-10.
+%% Status: real prose, except the last subsection.
+\section{An integrity layer with a stated fault model}
+\label{sec:integrity}
+
+\subsection{The fault model}
+
+We defend against random hardware faults: a processor that computes a wrong
+result occasionally, a memory word that flips, a byte that changes on the drive
+between the phase that wrote it and the phase that reads it.  Fleet studies
+support that model~\citep{dixit2021sdc,hochschild2021cores,wang2023sdc}.  At
+our scale it is not hypothetical.  One term at record size is weeks of wall
+clock, on the order of $10^{15}$ transitions, and hundreds of terabytes of
+writes through memory without error-correcting codes.
+
+We do not defend against a dishonest prover.  Every digest we check is one the
+computing process itself produced, so a process that wanted to lie could
+produce a consistent record of a wrong computation.  We also do not defend
+against a deterministic mistake in the program.  Two executions of the same
+wrong code agree, and no mechanism here will say otherwise.
+Section~\ref{sec:threats} returns to both boundaries rather than leaving them
+to be inferred.
+
+Three older lines of work stand behind the mechanisms below.  Fault tolerance
+built into an algorithm rather than around it dates to checksum-carrying matrix
+operations~\citep{huang1984abft}.  Checking that a memory returns what was
+stored in it, at a cost far below re-reading everything, is the memory-checking
+line~\citep{blum1994memories}.  And the general pattern of a computation that
+emits something a reader can check is the certifying-algorithms
+programme~\citep{mcconnell2011certifying}.  The nearest prior work in practice
+is distributed primality search.  That community made
+this argument first, when it replaced double-checking with a cheap
+in-computation check and a quickly-verifiable certificate around
+2018~\citep{li2022modexp,pietrzak2019vdf}.  We cannot reuse the mechanism.
+Their check works because modular exponentiation is invertible and
+multiplicative, so an aggregate can be computed two ways and compared.  Our
+layer transition is a sparse map that is neither invertible nor multiplicative,
+over a state set whose shape changes at every layer.  No analogue exists, and
+saying exactly why is part of what this section contributes.
+
+\begin{figure}[t]
+\centering
+\figplaceholder{58mm}{FIGURE 4 (to draw).  Data flow, left to right.  Left: the
+two array files, with one phase reading one and writing the other.  Centre:
+three arrows leaving that phase.  (i) A digest per bucket entering the chained
+record, drawn as a chain whose every link carries the previous link's value.
+(ii) A sampled unit forking into a second execution taken from a copy of its
+input made before the first, with a comparison of the two results.  (iii) The
+read side re-deriving the digest of what it reads and comparing it against what
+the writing phase committed to.  Right: this pass's residue joining the others
+in the reconstruction, with the two redundant moduli drawn differently and a
+box listing the three possible verdicts.  Bottom: the verifier, taking the
+record and the residues and producing thirteen checks and one verdict.  Label
+each arrow with the fault class it catches, and label the chain arrow as the
+one that catches nothing about the arithmetic.}
+\caption{How the four mechanisms fit together.  The chained record binds what
+was written, not that it was computed correctly.  Closing that gap is the job
+of the two arrows in the middle and of the redundant moduli on the right.}
+\label{fig:integrity}
+\end{figure}
+
+\subsection{Four mechanisms}
+
+Table~\ref{tab:mechanisms} states what each mechanism catches and what it
+cannot.  The rest of this subsection is the detail the table cannot carry.
+
+\begin{table}[t]
+\caption{The four mechanisms and the boundary of each.  They are complementary
+in one specific way: the chained record binds what was written and says nothing
+about whether it was computed correctly, and the other three exist to close
+that gap.}
+\label{tab:mechanisms}
+\small
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}L{110pt}L{130pt}L{125pt}@{}}
+\toprule
+Mechanism & Catches & Does not catch \\
+\midrule
+Chained record of a run & a run's record disagreeing with itself, and a
+  damaged, truncated or reordered log & anything about the arithmetic \\
+Digests re-derived on read-back & a byte changing on the drive between the
+  phase that wrote it and the phase that reads it & a fault inside memory or
+  the processor \\
+Spot-check re-execution & a transient compute fault, within the sampled
+  fraction & a repeatable wrong answer, since both executions agree \\
+Redundant moduli & one wrong residue among $\lanes$, located and corrected &
+  two or more, which it reports as unattributable \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{The chained record.}
+Every run appends to a plain-text file that is flushed to the drive as it
+grows.  Each line ends with a value chaining a cryptographic hash over the
+previous line's value and this line's text, so a later edit to any line is
+visible.  The lines record the run's parameters, one entry per phase carrying
+that phase's digests folded into a running value, every resume and the point it
+rewound to, and the residues the run produced.
+
+\paragraph{Digests re-derived on read-back.}
+Each phase re-derives the digest of the array it reads, bucket by bucket, in
+the same canonical order the writing side used, and compares it against what
+the writing phase committed to.  The comparison happens at the end of the
+phase, which is the earliest moment at which a bucket has been read in full,
+and before anything has been committed.  A resume therefore reads the same
+damaged input and stops again, which is the behaviour we want.  This mechanism
+is free in wall clock (Table~\ref{tab:cost}), because the bytes are already
+passing through memory on their way into the unit buffer and the digest
+machinery is the writing side's, reused.  A separate verification pass over the
+same file would have cost half a pass of reads.
+
+\paragraph{Spot-check re-execution.}
+With probability $1/64$ a unit is recomputed from a copy of its input made
+before the first execution, and the two results are compared slot by slot.
+Four properties matter.  The copy is made first, so a disagreement is a compute
+fault rather than an artifact of scheduling.  The sample is drawn from a
+recorded seed, so a reader of the record can say which units were checked, and
+a resume re-checks exactly the units the interrupted run would have.  The count
+is therefore recomputable rather than merely reported, and the verifier redraws
+it for every phase entry, including entries a resume superseded.  A run cannot
+inflate its own coverage.  Finally the sampling is invisible in the result:
+runs at rates $0$, $1/8$ and $1$ produce one hash, one residue, one byte count
+and one transition count.
+
+The unit is the resolution of this mechanism, and that caveat deserves emphasis.
+The fraction of computation repeated equals the sampling rate whatever the
+memory budget.  What the budget changes is whether the sample is non-empty.
+With a budget large enough to hold the whole array a pass is one unit per
+phase, and a rate of $1/64$ then samples nothing.  A sampling rate quoted
+without its unit count is meaningless, and the verifier fails a run whose rate
+sampled nothing rather than let it pass as covered.
+
+\paragraph{Redundant moduli.}
+The computation is done modulo $\lanes$ primes and the answer is reconstructed
+from the residues by the Chinese remainder theorem, which recovers an integer
+from its remainders as long as the integer is smaller than the product of the
+moduli.  Working this way is universal in this literature, where it is used to
+fit large numbers into machine words~\citep{clisby2012transfer,iwashita2013grid}.
+Our difference is to add two moduli beyond what precision needs and read the
+result as an error-correcting code, which is textbook for redundant residue
+arithmetic~\citep{krishna1992rrns}.  Let $\rnsrange$ be the product of the
+$\lanes - 2$ smallest moduli.  Reconstruct from all $\lanes$ residues.  If the
+result is below $\rnsrange$ the set is consistent.  Otherwise reconstruct from
+each subset of $\lanes - 1$ residues: exactly one omission lands below
+$\rnsrange$, that omitted modulus is the faulty one, and the reconstruction is
+the answer.
+
+\begin{theorem}[location of a single faulty residue]
+\label{thm:rns}
+Suppose the true value $\truevalue$ satisfies $\truevalue < \rnsrange$, and at
+most one of the $\lanes$ residues is wrong.  Then reconstructing from all
+$\lanes$ residues lands below $\rnsrange$ if and only if no residue is wrong.
+If one is wrong, then exactly one omission lands below $\rnsrange$, the omitted
+index is the faulty one, and that reconstruction equals $\truevalue$.
+\end{theorem}
+
+The argument is a counting one, and it is exact rather than probabilistic.
+Omitting any index other than the faulty one leaves the faulty residue in play.
+That reconstruction agrees with $\truevalue$ on the $\lanes - 2$ remaining
+moduli, so it equals $\truevalue + tM$ where $M$ is the product of those moduli
+and $t$ is a non-zero integer.  Now $M \geq \rnsrange$, because $\rnsrange$ is
+the product of the $\lanes - 2$ \emph{smallest} moduli.  So $t \geq 1$ puts the
+reconstruction at or above $\rnsrange$, and $t \leq -1$ puts it below zero,
+which a reconstruction cannot be.
+
+\paragraph{The hypothesis is not free, and the residues cannot establish it.}
+Two situations produce identical residues.  In the first, the value is below
+$\rnsrange$ and one modulus carries a wrong residue.  In the second, nothing is
+wrong and the value is larger than the set of moduli was provisioned for.  No
+arithmetic on the residues separates them.  A located fault therefore reads
+literally as: \emph{if} the value is below $\rnsrange$, the faulty residue is
+the one named.  A clean run with too few moduli is reported as a located fault.
+
+We therefore treat provisioning as part of the protocol.  The number of moduli
+is fixed before the run from a bound obtained independently: the published term
+when reproducing one, and the fitted growth law when computing a new one.  For
+31-bit moduli that is
+$\lanes \geq \lceil \log_2 \truevalue / 31 \rceil + 2$.  Choosing the number of
+moduli after seeing the reconstruction would be circular.  The tool prints the
+size of $\rnsrange$ beside the size of the reconstruction on every verdict and
+warns when the margin is under one modulus.
+
+\subsection{The verifier}
+
+One command reads the record of a pass and prints a one-page attestation.  It
+re-derives the chaining values.  It recomputes the running hash from the phase
+digests.  It checks that the pass finished, that no fault injection was
+requested, that read-back checking was enabled, that the sample of re-executed
+units was non-empty, and that the recorded sample counts are the ones the
+recorded seed draws.  It recomputes the geometry from the grid size and the
+split column.  It checks the byte counter against the closed form of
+equation~\eqref{eq:iobudget}, in total and per phase.  It checks the retained
+array file against the last phase's digest.  It reconstructs from the residues.
+And it checks that the residue file is the one the record commits to.  Thirteen
+checks, in 0.14 seconds on a pass of $\sawcount{20}$.
+
+Four of those checks exist because a run's record can flatter it.  A run can
+turn its own instruments off, so ``read-back was on'' and ``no fault was
+injected'' are checked rather than assumed.  A run can report re-executions it
+did not perform, so the counts are redrawn from the seed rather than believed.
+The residue file lies outside every chain, so it is bound to the record
+explicitly.
+
+\subsection{What the layer costs}
+\label{sec:integrity-cost}
+
+Table~\ref{tab:cost} is four passes of $\sawcount{20}$ on the desktop that
+differ only in which mechanisms were switched on.  Re-derived digests are free.
+Sampling at the default rate costs 2.0\% of wall clock.  In each case the cost
+of re-execution is the sampled fraction of the time the pass spends computing
+rather than moving bytes.  Every configuration produced the same hash and the
+same residue, so the instrument does not move the measurement.
+
+\begin{table}[t]
+\caption{Cost of the integrity layer.  Four passes of $\sawcount{20}$ on the
+desktop, identical except for which mechanisms were on, at a memory budget that
+divides the pass into 320 units.  The bottom two rows show what happens at a
+budget large enough that a phase is a single unit: the sampled fraction of
+computation is unchanged, but at the default rate the sample is empty, which
+the verifier reports as a run that is consistent but not covered.}
+\label{tab:cost}
+\small
+\begin{tabular}{@{}llrrr@{}}
+\toprule
+Mechanisms on & Budget & Wall clock & Units sampled & Cost of sampling \\
+\midrule
+none & 256\,MiB & 75.1\,s & 0 of 320 & --- \\
+read-back & 256\,MiB & 73.3\,s & 0 of 320 & --- \\
+read-back, sampling $1/64$ & 256\,MiB & 75.2\,s & 6 of 320 & 1.5\,s (2.0\%) \\
+read-back, sampling $1/8$ & 256\,MiB & 84.0\,s & 51 of 320 & 10.0\,s (12\%) \\
+read-back, sampling $1/64$ & 4\,GiB & 67.9\,s & 0 of 40 & --- \\
+read-back, sampling $1/8$ & 4\,GiB & 76.0\,s & 4 of 40 & 7.2\,s (9.4\%) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{What fires when}
+
+Table~\ref{tab:tamper} lists an injected fault per row and the mechanism that
+caught it.  Every row is also a regression test.  Rows (a), (b) and (e) stop
+the pass before the offending phase is committed, so they leave the record
+short rather than wrong, and the verifier then fails four or five of its
+thirteen checks on what survives.  Row (f) needed no tampering at all.  A pass
+stopped and resumed with a different sampling seed keeps an intact chain,
+finishes, and is still caught, because the sample counts are redrawn rather
+than believed.  That is a plausible operator mistake as much as a dishonesty
+story.  Row (h) is disclosure rather than a gate: a pass run with sampling off
+is reported as consistent but not covered, and the verifier exits successfully.
+
+\begin{table}[t]
+\caption{What fires when.  Each row is one injected fault and the mechanism
+that caught it.  Rows (f) and (h) involve no corruption of any kind: they are a
+mistaken resume and a pass run with one mechanism switched off.}
+\label{tab:tamper}
+\small
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lL{170pt}L{175pt}@{}}
+\toprule
+& Injected & What caught it \\
+\midrule
+(a) & one bit in a checkpointed array file between phases & the resume, which
+  re-derives that file's digest before continuing \\
+(b) & one bit in an array file being written & the next phase's read-back
+  digest \\
+(c) & one residue of twelve, altered & the reconstruction, which named the
+  modulus and the correct residue, and the corrected value matched the
+  published term \\
+(d) & one character of a line of the record, its chaining value left alone &
+  the chain, which broke at that line \\
+(e) & one slot of the second execution of a sampled unit & the comparison,
+  which named the phase, row, unit and first differing slot \\
+(f) & \emph{nothing}: a resume given a different sampling seed & the redrawn
+  sample, which disagreed with eleven phase entries \\
+(g) & one digit of the residue file, which no chain covers & the check binding
+  the residue file to the record \\
+(h) & \emph{nothing}: a pass run with sampling switched off & the verdict,
+  which reported the pass as consistent but not covered \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Faults observed during the campaigns}
+%% OUTLINE, and potentially the highest-value table in the paper.  Report every
+%% real fault the campaigns detected: the mechanism that caught it, the machine
+%% class, the point in the pass, and whether the pass was resumed or restarted.
+%% If the count is zero, SAY SO and give the exposure that produced the zero
+%% (bytes written, machine hours, whether the memory had error correction),
+%% because a zero with a stated exposure is also a measurement.
+\todo{fill in from the campaign records: detected faults, or a zero with the
+exposure that produced it.}

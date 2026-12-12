@@ -1,0 +1,89 @@
+%% COMPARISON
+%% This table is what makes the second half of the headline claim survive
+%% review, so it is written early and kept honest.  Rules applied: give prior
+%% work its full due, never mischaracterise a system, and mark any cell whose
+%% source we have not read directly.  Columns that invite a false comparison
+%% (raw wall clock across different problems) carry a caveat in the caption.
+\section{How this compares with neighbouring records}
+\label{sec:comparison}
+
+Table~\ref{tab:comparison} places this work beside seven computations of
+similar ambition.  Two are the closest grid
+enumerations~\citep{iwashita2013grid,clisby2012transfer}.  Two more count
+different objects on the same
+lattice~\citep{pettersson2014hamiltonian,guttmann2023gerrymander}.  One is a
+combinatorial record on other objects~\citep{vanhirtum2024d9,jaekel2023d9}, one
+a hardware-assisted search~\citep{preusser2017queens,nqueens2025gpu}, and one a
+long-running distributed computation with a mature integrity
+design~\citep{li2022modexp}.  The columns to read across are the last two.
+Every project in the table takes correctness seriously in some sense.  They
+differ in what that sense is: recomputing values someone else published, an
+independent second computation, a decomposition into separately checkable
+pieces, or a check inside the computation itself.
+
+The wall-clock column is not a fair comparison and we do not use it as one.
+The problems differ, the years differ, and the hardware differs by orders of
+magnitude.  It is there because a reader wants to know the scale of each
+undertaking.
+
+\begin{table}[t]
+\caption{Neighbouring records and their evidence.  ``Verification'' is what the
+authors did to gain confidence in a \emph{new} result, not in values someone
+had already published.  ``Evidence'' is what a third party can inspect without
+recomputing.  Wall clock is not comparable across rows, because the problems
+differ; it is given so the reader can see the scale of each undertaking.  Cells
+marked TBD come from sources we have read only in part.  The last row before
+ours is thousands of volunteer machines rather than one, so its core count is
+written as ``many''.}
+\label{tab:comparison}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}L{54pt}L{40pt}L{30pt}L{24pt}L{40pt}L{80pt}L{68pt}@{}}
+\toprule
+Work & Result & Memory & Cores & Wall clock & Verification & Evidence \\
+\midrule
+Iwashita et al.\ 2013
+  & $\sawcount{26}$, $\sawcount{27}$ & 1.4\,TB & 30 & 3 weeks
+  & recomputed terms others had published
+  & one spare modulus, in a script, undocumented \\
+Clisby and Jensen 2012
+  & polygon series & 2.5\,TB & to 1000 & 25\,000 core-h
+  & none reported
+  & none; the several moduli are for precision \\
+Pettersson 2014
+  & \seq{A003763}, $26 \times 26$ & 160\,GB & 1 & 3 core-y
+  & small cases agree, and adding moduli does not move the answer
+  & none published \\
+Guttmann and Jensen 2022
+  & \seq{A348456}, $22 \times 22$ & under 1\,TB & 48 & 4\,h each
+  & \tbd & \tbd \\
+Van Hirtum et al.\ 2023
+  & $D(9)$ & \tbd & FPGA & \tbd
+  & a concurrent computation by another group
+  & $4.9 \times 10^{8}$ sub-results, each checkable \\
+Preusser and Engelhardt 2016
+  & $Q(27)$ & \tbd & FPGA & over a year
+  & none at the time, and a recomputation nine years later
+  & none published \\
+Distributed primality search
+  & Mersenne primality & small & many & hours to days
+  & an in-computation check, and a certificate checked far faster than a
+    second run
+  & the certificate \\
+\midrule
+This work
+  & \tbd & 64\,GB & 20 & \tbd
+  & disjoint sets of moduli on different machines, against published terms and
+    the fitted growth law
+  & the record of each pass, its digests, its re-executions, its residues \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Two observations follow from the table, and both are narrower than they may
+look.  First, the two rows closest to our problem carry the least inspectable
+evidence, and neither result has been independently recomputed.  Second, the
+design we adopt is not new in computing at large.  The distributed primality
+search row has had a stronger mechanism deployed at far greater scale since
+2018.  Our claim is therefore about where the design has been applied, not
+about the design.

@@ -1,0 +1,97 @@
+%% NOTATION AND TERMINOLOGY
+%% The single place where symbols and vocabulary are defined.  No other
+%% section may define a symbol.  Rules applied: one notation table, one name
+%% per object, every specialist term glossed in one line at first use, no
+%% coined names.  The terminology contract at the top of main.tex is the
+%% enforcement copy of Table 3.  Status: real prose.
+\section{Notation and terminology}
+\label{sec:notation}
+
+One trap runs through this literature.  The sequence database counts
+\emph{vertices} per side and our program counts \emph{cells}, so the same grid
+carries two numbers that differ by one.  We write $\sawcount{\nverts}$ for the
+published term, always with $\nverts$ vertices per side, and
+$\Ncells = \nverts - 1$ for the number of cells.  The current record
+$\sawcount{27}$ is a grid of $26 \times 26$ cells.  The target
+$\sawcount{28}$ is $27 \times 27$ cells.  Every grid size in this paper names
+its unit.
+
+Two terms from the sources need a plain gloss before Table~\ref{tab:notation}
+uses them.  A \emph{Motzkin number} $\Motz{k}$ counts the paths of $k$ steps
+that go up, down, or level, start and end at height zero, and never go below
+it.  They appear here because the frontier states of
+Section~\ref{sec:background} are in bijection with such paths.  A
+\emph{minimal perfect hash} is a map from a known set of $m$ items onto
+$0, \ldots, m-1$ with no collisions and no gaps, which is what lets the table of
+counts be a flat array with no keys stored beside the values.
+
+\begin{table}[t]
+\caption{Symbols.  The last column gives the value at the record target
+$\sawcount{28}$, or a dash where the symbol has no single value there.}
+\label{tab:notation}
+\small
+\begin{tabular}{@{}llll@{}}
+\toprule
+Symbol & Meaning & Introduced in & At $\sawcount{28}$ \\
+\midrule
+$\nverts$ & vertices per side, the published index & Sec.~\ref{sec:notation} & 28 \\
+$\Ncells$ & cells per side, $\Ncells = \nverts - 1$ & Sec.~\ref{sec:notation} & 27 \\
+$\fw$ & frontier width in slots, $\fw = \nverts$ & Sec.~\ref{sec:background} & 28 \\
+$\sawcount{\nverts}$ & term $\nverts$ of \seq{A007764} & Sec.~\ref{sec:intro} & 177 digits, predicted \\
+$\growth$ & growth constant of \seq{A007764} & Sec.~\ref{sec:intro} & $1.7445498$ \\
+$\Motz{k}$ & the $k$th Motzkin number & Sec.~\ref{sec:notation} & --- \\
+$\statespace{\nverts}$ & states a single layer operates on & Sec.~\ref{sec:background} & $5.207 \times 10^{11}$ \\
+$\rho$ & ratio of the two state sets, eq.~\eqref{eq:iobudget} & Sec.~\ref{sec:engine} & $0.740$ \\
+$\startheight$ & start height of a frontier state & Sec.~\ref{sec:variants} & 1 for paths, 0 for cycles \\
+$\gmap$ & slot map used for grouping, $\gmap(\text{free}) = 0$ & Sec.~\ref{sec:engine} & --- \\
+$\splitcol$ & split column between the two phases & Sec.~\ref{sec:engine} & 12 or 13 \\
+$\prefixkey$ & the $\gmap$ bits of slots left of $\splitcol$ & Sec.~\ref{sec:engine} & --- \\
+$\suffixkey$ & the $\gmap$ bits of slots from $\splitcol$ on & Sec.~\ref{sec:engine} & --- \\
+$\modulus{i}$ & the $i$th prime modulus of the schedule & Sec.~\ref{sec:integrity} & 31 or 61 bits \\
+$\lanes$ & prime moduli used for one term & Sec.~\ref{sec:integrity} & $19 + 2$ \\
+$\rnsrange$ & product of the $\lanes - 2$ smallest moduli & Sec.~\ref{sec:integrity} & --- \\
+$\truevalue$ & the value being computed & Sec.~\ref{sec:integrity} & $\sawcount{28}$ \\
+$s$ & bytes per table entry & Sec.~\ref{sec:engine} & 4 or 8 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[t]
+\caption{Vocabulary.  Each word is used in this sense and no other throughout
+the paper.  The first six describe the algorithm, the next five the schedule
+on disk, and the last four the integrity layer.}
+\label{tab:vocabulary}
+\small
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lL{300pt}@{}}
+\toprule
+Word & Meaning \\
+\midrule
+frontier & the boundary between the visited and the unvisited part of the
+  grid, $\fw$ vertices wide \\
+frontier state & one summary of the frontier: which of its vertices are loose
+  ends of a partial path, and which loose end is joined to which \\
+slot & one position of a frontier state, one per frontier vertex \\
+layer & one edge decision applied to the whole set of states.  A layer is
+  what the hash chain commits to \\
+row & one grid row of the sweep, a fixed list of layers \\
+sweep & one traversal of the grid, row by row \\
+count array & the flat array of weights, one per frontier state \\
+pass & one sweep carrying one or two residues.  A pass may be executed by
+  several operating-system runs if it is interrupted and resumed \\
+phase & one half of a row: the first phase covers the columns left of the
+  split column, the second the columns from it on \\
+bucket & all states that agree on the grouping bits left of the split column,
+  or all states that agree on the bits from it on \\
+unit & the block of the count array held in memory and computed as one item of
+  work.  It is also the granularity of re-execution \\
+span & one contiguous positioned read or write inside a unit: one bucket's
+  share of that unit \\
+audit & shorthand for spot-check re-execution, that is, recomputing a randomly
+  sampled unit a second time and comparing the two results slot by slot \\
+manifest & the append-only, hash-chained record a run writes about itself \\
+attestation & the verifier's one-page report on a finished run \\
+integrity layer & the four mechanisms of Section~\ref{sec:integrity}, together \\
+\bottomrule
+\end{tabular}
+\end{table}

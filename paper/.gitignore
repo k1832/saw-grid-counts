@@ -1,0 +1,11 @@
+# LaTeX build products.  The sources are main.tex, macros.tex, refs.bib,
+# sections/*.tex, the Makefile and check.sh.
+*.aux
+*.bbl
+*.blg
+*.log
+*.out
+*.toc
+*.fls
+*.fdb_latexmk
+main.pdf

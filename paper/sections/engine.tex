@@ -1,0 +1,260 @@
+%% THE ENGINE
+%% Systems design, kept separate from the theory of Section 3.  Order:
+%% in-memory first, then the disk schedule, then the cost model, then the two
+%% lessons the campaigns taught.  Rules applied: numbers live in
+%% Tables 5-7 rather than in the prose, no source or log filenames, no coined
+%% names, one gloss per specialist term.
+%% Status: real prose except the two subsections marked OUTLINE.
+\section{Computing a term: the sweep in memory and on disk}
+\label{sec:engine}
+
+\subsection{In memory}
+
+The program stores a frontier state as a code of two bits per slot and
+addresses the count array by ranking that code, using the half-split minimal
+perfect hash of Iwashita et al.  Ranking is a base offset plus one table lookup
+per half of the string, and the lookup tables are small next to the array.  At
+the record width they occupy 3.5\,GB of address space and about 245\,MB of
+resident memory, because they are allocated zeroed and written only at the
+codes that are valid.
+
+Arithmetic is modular.  A pass carries either one 61-bit residue per 64-bit
+array entry or two 31-bit residues in the same entry.  The two-residue mode
+retires two moduli per sweep and costs 6\% in transitions per second, which is
+a good trade, because the sweep is what costs terabytes.
+
+Threads divide the state set rather than a work list.  Map each slot to a bit,
+zero when the slot is free and one when it holds a loose end, and group states
+by those bits outside the two columns the current layer touches.  No transition
+leaves a group.  The only writes are at the two active columns, plus at most one
+change at the far end of a pair between a left and a right end, which does not
+change the bit.  Groups are therefore independent, and the result is identical
+bit for bit to a single-threaded sweep at any thread count.  Measured
+throughput is in Table~\ref{tab:engine-perf}.  The profile is bound by memory
+latency rather than by bandwidth: halving the width of an array entry does not
+double the rate.
+
+\begin{table}[t]
+\caption{In-memory performance on the desktop of Table~\ref{tab:hardware}, 20
+threads, two residues per array entry, one pass per row.  ``Transitions''
+counts edge decisions applied to individual states.  The last row uses the
+variant that updates one array in place, which is the only way that size fits.
+Every residue in this table was checked against the published term.}
+\label{tab:engine-perf}
+\small
+\begin{tabular}{@{}rrrrr@{}}
+\toprule
+Cells $\Ncells$ & Term & Array entries & Transitions/s & Peak memory \\
+\midrule
+20 & $\sawcount{21}$ & $3.499 \times 10^{8}$ & $1.15 \times 10^{9}$ & 5.2\,GiB \\
+21 & $\sawcount{22}$ & $9.872 \times 10^{8}$ & $1.15 \times 10^{9}$ & 14.7\,GiB \\
+22 & $\sawcount{23}$ & $2.792 \times 10^{9}$ & $1.12 \times 10^{9}$ & 41.7\,GiB \\
+23 & $\sawcount{24}$ & $7.914 \times 10^{9}$ & \tbd & 42.6\,GiB \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{On disk: two phases over buckets that no layer can leave}
+
+Past $\Ncells = 23$ cells the count array does not fit in 64\,GB, and the sweep
+has to be rebuilt around what is resident.  This is the out-of-core setting:
+the array lives on a drive and only a slice of it is in memory at any moment.
+The requirement is sharper than simply working out of core.  Every read and
+every write should be sequential, and the number of times the array is
+traversed per grid row should be as small as possible, because each traversal
+is terabytes of writes against a finite drive endurance budget.
+
+The schedule follows from the same grouping bits the threads use.  Fix a split
+column $\splitcol$.  Every layer whose two active columns lie at or to the
+right of $\splitcol$ leaves the bits of the slots left of $\splitcol$ untouched.
+Grouping states by those bits is therefore preserved by all such layers at
+once.  The mirror statement holds for the layers on the other side.  So a grid
+row divides into two phases, and each phase can be executed one memory-sized
+bucket at a time with no traffic between buckets.
+
+One layer resists the division, and an earlier version of this design was wrong
+because of it.  The layer whose two active columns straddle the split touches
+both sides and belongs to neither phase.  The fix is to run the first phase
+over \emph{pairs} of buckets whose keys differ only in the bit at the split
+column.  That layer writes only that one slot on the right-hand side, so a pair
+is closed under it.  With the array ordered by the left-hand key, then the
+right-hand key, then the rank within a bucket, the first phase reads aligned
+ranges of right-hand keys across all buckets and the second phase reads whole
+buckets in order.  No reshuffling pass exists anywhere in the schedule.  The alternative we did
+not need is the standard one from the external-search literature, which
+scatters states into memory-sized partitions by a hash and pays roughly twice
+the input and output for it~\citep{korf2004frontier}.
+
+\begin{figure}[t]
+\centering
+\figplaceholder{60mm}{FIGURE 3 (to draw).  The array drawn as a rectangle, the
+left-hand bucket key on the vertical axis and the right-hand key on the
+horizontal, with the file's linear order shown as a snake through it.
+(a) First phase: a unit is a full-height vertical strip covering a whole number
+of key pairs; shade it and draw its spans as one short segment per bucket, with
+a callout giving the span length at two settings, about 720\,KB and about
+32\,KB.  (b) Second phase: a unit is a horizontal band of whole buckets, whose
+spans are adjacent, hence one long sequential run.  (c) The two array files,
+with arrows showing that a phase reads one and writes the other, and the
+checkpoint naming the one that is intact.  Inset on (a): why a pair of buckets,
+and not a single bucket, is closed under the layer that straddles the split.}
+\caption{The disk schedule.  The first phase of a row traverses pairs of
+right-hand buckets and the second traverses left-hand buckets, so no transition
+ever leaves the block of the array that is in memory.  Each phase reads one of
+the two array files and writes the other, which is why a crash can damage only
+the file the checkpoint does not name.}
+\label{fig:schedule}
+\end{figure}
+
+Three details of the realisation are where the cost lives.
+
+\paragraph{The layout is a closed form, not a stored directory.}
+A valid state splits into which slots are non-free and what those slots say.
+What they say is a sequence of $\pm 1$ steps from the start height down to zero
+that never goes negative, and the number of such sequences depends only on how
+many non-free slots there are, not on where they sit.  So the length of every
+block is a table lookup and the position of every block is a prefix sum over
+two small tables.  At $\Ncells = 24$ cells the larger table is 9.4\,MB against
+a 180\,GB array.  Half of the possible patterns have the wrong parity, contain
+no states, and are skipped.
+
+\paragraph{A unit is a rectangle and a span is a bucket's share of it.}
+Units are the granularity of memory residence, of parallelism, and of
+re-execution (Section~\ref{sec:integrity}).  The memory budget chooses the
+largest unit that fits, so that spans stay long.  The second phase's spans are
+adjacent, so that phase is strictly sequential.  The first phase's spans are
+strided, which is the price this design pays for having no reshuffling pass.
+
+\paragraph{Two array files, with fixed roles.}
+A row boundary always has no blocked position and a phase boundary always has
+one at the split column, so there are exactly two sets of states on disk.  Each
+gets its own file, and a phase reads one and writes the other.  Crash recovery
+is then free: the file being written is the only one that can be torn, the
+checkpoint names the other, and a resume redoes the interrupted phase.  Peak
+disk occupancy is both files at once, which is 1.74 times one set of states.
+
+\subsection{What a pass costs}
+
+Write volume decides whether a campaign is affordable, so it is worth having
+exactly rather than approximately.  Every phase writes what the next phase
+reads.  A row writes the set of states without a blocked position once and the
+set including them once, so a pass writes
+\begin{equation}
+\label{eq:iobudget}
+B \;=\; 2\nverts \cdot \frac{1 + \rho}{2} \cdot \statespace{\nverts} \cdot s,
+\qquad
+\rho \;=\; \frac{\Motz{\nverts+1} - \Motz{\nverts}}
+                {\Motz{\nverts+1} - \Motz{\nverts-1}},
+\end{equation}
+bytes, where $s$ is the number of bytes in an array entry.  In words: there are
+$2\nverts$ phases, and each writes on average the fraction $(1+\rho)/2$ of the
+larger set of states.  At $\nverts = 25$ that fraction is $0.870$.  The program
+checks its own byte counter against this closed form at the end of every run.
+
+Table~\ref{tab:budget} is the measurement and the extrapolation from it.  One
+pass of $\Ncells = 24$ cells carrying two residues wrote 7.82\,TB.  That is
+$0.870$ of the naive figure of $2\nverts$ traversals of the larger set of
+states, and it agrees with equation~\eqref{eq:iobudget} to three digits.  Both
+residues matched the published term.  The pass is also flat.  After the first four rows fill the array, the
+two phases of every row cost $361 \pm 2$ and $612 \pm 3$ seconds for 24 rows in
+a row.  Flatness is what makes extrapolation to a record size credible.
+
+\begin{table}[t]
+\caption{Measured cost of one pass carrying two residues, and the
+extrapolation to the campaign sizes.  The first row is measured on the
+desktop; the rest scale the measurement by the closed form of
+equation~\eqref{eq:iobudget}.  ``Files'' is peak occupancy, both array files at
+once.  Times for the cloud rows are ranges because those machines are
+interruptible.}
+\label{tab:budget}
+\small
+\begin{tabular}{@{}llrrrrl@{}}
+\toprule
+Term & Cells & Array entries & Files & Written & Wall clock & Status \\
+\midrule
+$\sawcount{25}$ & 24 & $2.248\times10^{10}$ & 313\,GB & 7.82\,TB & 6.28\,h & measured \\
+$\sawcount{26}$ & 25 & $6.396\times10^{10}$ & \tbd & \tbd & \tbd & \tbd \\
+$\sawcount{27}$ & 26 & $1.824\times10^{11}$ & \tbd & \tbd & \tbd & \tbd \\
+$\sawcount{28}$ & 27 & $5.207\times10^{11}$ & 7.3\,TB & $\approx 200$\,TB & \tbd & predicted \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Two lessons from running the campaigns}
+
+\paragraph{Overlap the reading with the computing.}
+The first version of the disk sweep read a unit, computed it, and wrote it, one
+after the other on a single thread of control.  On the measured pass of
+Table~\ref{tab:budget} that left about a quarter of the wall clock as time the
+processor spent waiting.  One extra unit buffer removes it.  The answer cannot
+move, because the change affects when bytes are moved and not which bytes.
+
+\paragraph{Watch the request size, not the request rate.}
+The campaign found a failure mode that is invisible on a desktop and worth
+reporting for that reason.  A unit in the first phase reads one span per
+bucket, and the reader issued those reads one at a time.  Span length falls as
+the split column rises and as the memory budget falls, and
+Table~\ref{tab:spans} shows how far.  At the larger campaign size a span is
+about 32\,KB, and eight thousand unrelated reads of that size with one request
+outstanding is a latency problem rather than a bandwidth problem.  The network
+volumes answered far below the rate at which they stream, and the reads starved
+the writer sharing the phase.
+
+The fix is queue depth, not a redesign.  A unit's spans are spread over sixteen
+reader threads on their own pool, each with its own staging buffer and its own
+slice of the destination.  The digests of Section~\ref{sec:integrity} cannot
+move, because a unit contributes exactly one contiguous span to each bucket, so
+no bucket is split across threads and each still receives one ascending range
+of bytes per unit.
+
+\begin{table}[t]
+\caption{Span length is set by the split column and the memory budget
+together, and it decides whether a volume is asked for bandwidth or for
+latency.  The last two columns are what a single outstanding request costs on
+two classes of network volume.  Desktop figures are for the local drive, whose
+page cache hides most of the effect.}
+\label{tab:spans}
+\small
+\begin{tabular}{@{}llrrrr@{}}
+\toprule
+Setting & Cells & Units/phase & Span & Read rate & Per request \\
+\midrule
+Desktop, coarse split & 24 & 128 & 5.5\,MB & \tbd & \tbd \\
+Cloud, coarse split & 25 & 512 & 720\,KB & \tbd & \tbd \\
+Cloud, fine split, network HDD & 26 & 4096 & 32\,KB & 30\,MB/s & $\approx 1$\,ms \\
+Cloud, fine split, network SSD & 26 & 4096 & 32\,KB & 280\,MB/s & 117\,\textmu s \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+On the desktop, where the page cache serves most spans, reading time over a
+whole pass fell from 32.2\,s to 7.0\,s with the manifests identical byte for
+byte.  \todo{the fleet measurement is the one that matters and is not in hand:
+fill the two blank rows of Table~\ref{tab:spans}, and report read throughput
+per phase before and after on both volume classes.}
+
+The general lesson for this class of engine: a disk schedule is specified by
+its access \emph{order}, but its performance is set by the request \emph{size}
+that follows from it, and the memory budget and the split column set that size
+jointly.  Both look like free parameters and are not.
+
+\subsection{Checkpoint and resume}
+%% OUTLINE, about half a page.  Material is in the engine notes.  Points, in
+%% order: the checkpoint records the phase index, which array file is intact,
+%% and its digest; a resume re-derives that digest from the drive before
+%% continuing; a resume with different parameters is refused rather than
+%% continued into; a resume onto a damaged array stops instead of carrying the
+%% damage into the answer; the kill-and-resume test reproduces the
+%% uninterrupted pass's residue, hash, byte count and transition count exactly.
+%% Close on why this matters for interruptible cloud machines: a preemption
+%% costs one phase, not one pass.
+\fixme{outline only, see the comment in the source}
+
+\subsection{Implementation and testing}
+%% OUTLINE, about half a page.  Rust, no unsafe code, thin link-time
+%% optimisation.  The differential test against the independent reference
+%% implementation; the rule that every change must reproduce a pinned run hash
+%% before it is deployed mid-campaign; continuous integration against the
+%% published terms a(1) to a(13); test counts; and the pointer to the
+%% reproducibility appendix.  Numbers go in a table, not here.
+\fixme{outline only, see the comment in the source}

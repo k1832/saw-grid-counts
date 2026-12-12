@@ -1,0 +1,57 @@
+%% macros.tex --- notation macros and drafting aids.
+%%
+%% Every symbol defined here appears in the notation table (Section 2).  If a
+%% symbol is not in that table, do not introduce a macro for it here; add the
+%% table row first.
+
+%% ---- drafting aids -------------------------------------------------------
+%% \todo{...}  an open question or an unverified fact.  Never guess a number:
+%%             write \todo{} instead.  \tbd is the table-cell form.
+%% Both are visible in the review build and can be switched off for camera
+%% ready by setting \draftmodefalse below.
+\newif\ifdraftmode
+\draftmodetrue
+
+\newcommand{\todo}[1]{%
+  \ifdraftmode
+    \textcolor{red}{\sffamily\bfseries [TODO: #1]}%
+  \fi}
+\newcommand{\tbd}{\ifdraftmode\textcolor{red}{\sffamily\bfseries TBD}\else--\fi}
+
+%% \fixme{} is for prose that is a placeholder rather than a missing fact.
+\newcommand{\fixme}[1]{\ifdraftmode\textcolor{blue}{\sffamily [#1]}\fi}
+
+%% ---- figure placeholders -------------------------------------------------
+%% Draws a boxed area of the given height with the artwork brief inside it, so
+%% that the layout is honest about the space each diagram needs.
+\newcommand{\figplaceholder}[2]{%
+  \fbox{\parbox[c][#1][c]{\dimexpr\linewidth-2\fboxsep-2\fboxrule\relax}{%
+    \centering\footnotesize\sffamily\color{black!60} #2}}}
+
+%% ---- notation ------------------------------------------------------------
+%% Sizes.  \Ncells is the engine's parameter, \nverts the OEIS index.
+\newcommand{\Ncells}{N}                 % cells per side
+\newcommand{\nverts}{n}                 % vertices per side, = N+1, the OEIS index
+\newcommand{\fw}{w}                     % frontier width, = n
+\newcommand{\Motz}[1]{M_{#1}}           % Motzkin number
+\newcommand{\statespace}[1]{S(#1)}      % size of the layer state family
+\newcommand{\sawcount}[1]{a(#1)}        % OEIS A007764 term
+\newcommand{\growth}{\lambda}           % growth constant of A007764
+
+%% Residues.
+\newcommand{\modulus}[1]{p_{#1}}
+\newcommand{\lanes}{k}                  % number of residues (lanes) in a run
+\newcommand{\rnsrange}{R}               % product of the k-2 smallest primes
+\newcommand{\truevalue}{V}              % the value being computed
+
+%% Schedule.
+\newcommand{\splitcol}{j}               % split column
+\newcommand{\prefixkey}{P}              % prefix key (g-bits left of the split)
+\newcommand{\suffixkey}{S}              % suffix key (g-bits right of the split)
+\newcommand{\gmap}{g}                   % slot to bucket-bit map
+\newcommand{\startheight}{h_0}          % start height of a frontier state
+
+%% ---- text conventions ----------------------------------------------------
+%% Sequence names are set in small caps so that A007764 and A140517 do not read
+%% as arbitrary tokens in running text.
+\newcommand{\seq}[1]{\textsc{#1}}

@@ -1,0 +1,25 @@
+%% CONCLUSION
+%% Short by design: restate what was computed, what it cost, and the one thing
+%% we would like the reader to take away.  No new claims, no new numbers.
+%% Status: real prose, with the result sentence pending the campaigns.
+\section{Conclusion}
+\label{sec:conclusion}
+
+We set out to move a thirteen-year-old enumeration record on hardware that
+anyone can rent, and to make the result inspectable without recomputing it.
+\todo{restate the outcome in one sentence once the campaigns finish, using the
+wording of Section~\ref{sec:intro} and no stronger.}
+
+Two things carried the computation.  Keeping the count array on disk is a
+scheduling problem rather than a storage problem, and the schedule falls out of
+a property the transition rule already had: a layer changes the grouping bits
+only at the two columns it touches.  That gives two phases per grid row, all
+input and output sequential, and a write volume in closed form.  The integrity
+layer costs 2.0\% of wall clock and turns a result whose only evidence was a
+decimal number into one accompanied by a record that a third party can check in
+under a second.
+
+The part we would most like to see used elsewhere is the least glamorous.
+Publishing a number without an inspectable record is now a choice rather than a
+necessity, and the cost of the alternative is small enough to measure and to
+absorb.

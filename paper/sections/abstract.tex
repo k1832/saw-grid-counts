@@ -1,0 +1,24 @@
+%% Abstract.  Rules applied: context first, self-contained, 150-250 words, one
+%% result per sentence, no coined terms, no claim stronger than what is
+%% proven.  The word "certified" must not appear.  Every number the campaigns
+%% have not yet produced is a \todo, never a guess.
+Counting the self-avoiding walks that join opposite corners of a square grid
+is a standard test of exact enumeration.  The last new term of this sequence,
+entry \seq{A007764} of the On-Line Encyclopedia of Integer Sequences, was
+computed in 2013 on a server with 1.5\,TB of memory.  It was never published
+outside a table of values, and no one has recomputed it since.
+
+We report \todo{a(28), if the campaign lands; otherwise delete this clause and
+retitle} together with the first independent recomputation of the two
+preceding terms, on a 20-core desktop with 64\,GB of memory and on rented
+machines of the same class.  Two things make that possible.  The first is a
+sweep that keeps its array of counts on disk.  Each grid row is processed in
+two phases over groups of states that no transition can leave, so every read
+and write is sequential and a row costs two traversals of the array.  The
+volume written follows a closed form that we confirm to three digits at every
+size measured.  The second is an integrity layer with a stated fault model and
+a measured detection cost.  It chains a hash per phase, re-derives digests when
+data is read back, re-executes randomly sampled units of work at 2.0\% of wall
+clock, and carries redundant residues that locate one faulty modulus.  We state
+plainly what the layer does not establish.  The same program counts
+Hamiltonian paths and cycles under two changes to one rule.

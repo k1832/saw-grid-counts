@@ -1,0 +1,155 @@
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%% Reproducing and extending A007764: a disk-resident frontier sweep with an
+%% integrity layer.
+%%
+%% Target venue: ACM Journal of Experimental Algorithmics (JEA).
+%% Build: make          (pdflatex, bibtex, pdflatex, bibtex, pdflatex x2)
+%%        make check    (fails on overfull or underfull hboxes, undefined
+%%                       references or citations, and missing characters)
+%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%% TERMINOLOGY CONTRACT --- every section must use these words, and only
+%% these words, for these things.  Reviewers of the author's previous paper
+%% named inconsistent terminology and coined names as a decisive weakness, so
+%% this block is a hard constraint, not a preference.  The rendered version is
+%% Table 3 (Section 2).  Add a word here before using it anywhere.
+%%
+%%   frontier            the boundary between the visited and the unvisited
+%%                       part of the grid, w vertices wide.
+%%   frontier state      one summary of the frontier.  NEVER "mate state",
+%%                       "signature", "profile", "boundary trace" or bare
+%%                       "configuration".
+%%   slot                one position of a frontier state.
+%%   layer               one edge decision applied to the whole state set.
+%%   row                 one grid row of the sweep, a fixed list of layers.
+%%   sweep               one traversal of the grid, row by row.
+%%   count array         the flat array of weights, one per frontier state.
+%%   pass                one sweep carrying one or two residues.  NEVER use
+%%                       "run" and "pass" interchangeably: a run is an
+%%                       operating-system process, and several runs can
+%%                       execute one pass if it is resumed.
+%%   phase               one half of a row under the disk schedule.
+%%   bucket              all states agreeing on the grouping bits on one side
+%%                       of the split column.
+%%   unit                the block of the count array held in memory and
+%%                       computed as one item of work.
+%%   span                one contiguous positioned read or write inside a
+%%                       unit: one bucket's share of it.
+%%   audit               spot-check re-execution of a sampled unit.
+%%   manifest            the append-only, hash-chained record of a run.
+%%   attestation         the verifier's report on a finished run.
+%%   integrity layer     the four mechanisms of Section 5, together.
+%%
+%% BANNED COINAGES (each was a working name in our notes and must not reach
+%% the paper): "mate-encoded", "g-schedule", "paired-bucket g-schedule",
+%% "ping-pong files" (write: the two array files, used alternately),
+%% "residue packing" (write: two residues per 64-bit array entry),
+%% "layer-family array" (write: the states a layer operates on),
+%% "Motzkin bound" (write: the closed form of eq. 1), "lane" (write:
+%% modulus).  If a plain phrase does the work, use the plain phrase.
+%%
+%% WORDING RULES (these are correctness claims, not style):
+%%   - NEVER call this work "certified".  In the satisfiability community that
+%%     word means a checkable artifact plus a formally verified checker.  Ours
+%%     is fault-DETECTING.  Write "integrity layer with a stated fault model
+%%     and measured detection cost".
+%%   - NEVER write "first certified enumeration record", "we prove our result
+%%     is correct", or "no prior record has any correctness assurance".
+%%   - Absolute words ("exhaustive", "exact", "verified", "proven", "all",
+%%     "every") only where literally true.
+%%   - INDEXING: a(n) is the published index, n = VERTICES per side; N = n - 1
+%%     is cells per side.  Every grid size names its unit.
+%%
+%% WRITING RULES carried over from notes/paper-writing-checklist.md:
+%%   numbers go in tables rather than prose; no artifact, log or source
+%%   filenames in prose; no footnotes; sparing semicolons and dashes; short
+%%   sentences, each paragraph's point statable in one sentence; every
+%%   specialist term glossed in one line at first use; figure captions
+%%   readable on their own.
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\documentclass[acmsmall,review,anonymous=false]{acmart}
+
+%% acmart already loads amsmath, booktabs, graphicx and xcolor; loading
+%% amssymb on top of newtxmath redefines \Bbbk and aborts the build.
+\usepackage{array}
+\usepackage{microtype}
+
+%% L{width}: a left-aligned paragraph column.  Ragged right on purpose: a
+%% narrow justified column in a wide table is the usual source of underfull
+%% hbox warnings, and the build check treats those as failures.
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+
+\input{macros}
+
+%% --- journal metadata ----------------------------------------------------
+\acmJournal{JEA}
+\acmVolume{0}
+\acmNumber{0}
+\acmArticle{0}
+\acmYear{2026}
+\acmMonth{1}
+\citestyle{acmauthoryear}
+
+\begin{CCSXML}
+<ccs2012>
+<concept>
+<concept_id>10003752.10003809.10003635</concept_id>
+<concept_desc>Theory of computation~Graph algorithms analysis</concept_desc>
+<concept_significance>500</concept_significance>
+</concept>
+<concept>
+<concept_id>10003752.10010070.10010071</concept_id>
+<concept_desc>Theory of computation~Dynamic programming</concept_desc>
+<concept_significance>300</concept_significance>
+</concept>
+<concept>
+<concept_id>10011007.10010940.10010992.10010993</concept_id>
+<concept_desc>Software and its engineering~Correctness</concept_desc>
+<concept_significance>300</concept_significance>
+</concept>
+</ccs2012>
+\end{CCSXML}
+
+\ccsdesc[500]{Theory of computation~Graph algorithms analysis}
+\ccsdesc[300]{Theory of computation~Dynamic programming}
+\ccsdesc[300]{Software and its engineering~Correctness}
+
+\title{Reproducing and Extending \seq{A007764}: An Out-of-Core Frontier Sweep
+       with an Integrity Layer}
+
+%% Front matter carries no \todo: acmart upper-cases the author line for the
+%% running head, which turns the colour name inside \todo into an undefined
+%% one and aborts the build.  Fill these three fields in before submission.
+\author{Author Name}
+\affiliation{%
+  \institution{Institution}
+  \country{Country}
+}
+
+\keywords{self-avoiding walks, exact enumeration, transfer matrix, external
+          memory, residue number systems, fault detection}
+
+\begin{abstract}
+\input{sections/abstract}
+\end{abstract}
+
+\begin{document}
+
+\maketitle
+
+\input{sections/introduction}
+\input{sections/notation}
+\input{sections/background}
+\input{sections/engine}
+\input{sections/integrity}
+\input{sections/variants}
+\input{sections/results}
+\input{sections/comparison}
+\input{sections/discussion}
+\input{sections/conclusion}
+
+\bibliographystyle{ACM-Reference-Format}
+\bibliography{refs}
+
+\end{document}

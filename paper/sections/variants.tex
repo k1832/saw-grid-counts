@@ -1,0 +1,113 @@
+%% PROBLEM VARIANTS
+%% Purpose: show that the same sweep answers three questions, and be precise
+%% about the one rule change that is easy to get wrong.  The 2-factor pitfall
+%% is the interesting content here: it is a mistake we made, we caught it with
+%% small published values, and reporting it is worth more than hiding it.
+%% Status: real prose.
+\section{Two more sequences from the same sweep}
+\label{sec:variants}
+
+A Hamiltonian path visits every vertex exactly once, and a Hamiltonian cycle is
+the same thing closed into a loop.  Counts of both on square grids are
+long-standing sequences with their own records: corner-to-corner paths of
+maximum length~\citep{oeis:A121788}, paths with free ends~\citep{oeis:A120443,
+jacobsen2007exact}, and cycles~\citep{oeis:A003763,pettersson2014hamiltonian}.  Both are counted by the sweep of
+Section~\ref{sec:background} with small changes to the rule that decides which
+successors of a frontier state are legal.  We describe the changes, the parity
+facts that decide which grid sizes have any solutions at all, and one mistake
+that produced a plausible wrong answer.
+
+\subsection{Corner-to-corner Hamiltonian paths}
+
+Before an edge decision, a slot reads as degree zero when it is free and not
+blocked, degree one when it holds a loose end, and degree two when it is free
+and blocked.  Requiring every vertex to be visited is then requiring that no
+vertex is left at degree zero, and that only the two corners are left at degree
+one.  Two changes implement it.  At a horizontal edge decision, a vertex of
+degree zero may not skip the edge, so only the successor that takes it
+survives.  At the last vertical decision of a row, a slot that is free and not
+blocked is a vertex of degree zero, and that successor is discarded.  Elsewhere
+a free slot at a vertical decision is provably at degree two under the first
+change, so no further test is needed.
+
+\subsection{Hamiltonian cycles, and a wrong answer that looked right}
+
+Cycles need three changes.  There are no terminal vertices, the start height of
+a frontier state is zero rather than one, and the answer is the weight of the
+empty state after the final edge decision.  The third change is the delicate
+one.  Closing a pair of adjacent loose ends into a cycle is allowed only on the
+sweep's last layer.
+
+Our first version allowed it anywhere.  The reasoning was that the requirement
+forbidding degree-zero vertices would kill any cycle closed early.  It does
+not.  After an early closure the empty state simply starts a fresh component,
+so the sweep counts every spanning set of disjoint cycles rather than the
+single spanning cycle.  The wrong rule gives 18 where the published value is 6
+on a grid of $4 \times 4$ vertices, and 13\,903 where the published value is
+1\,072 on $6 \times 6$.  Both wrong values are plausible-looking integers of
+the right magnitude, and neither is detectable without a published value to
+compare against.  This is the clearest small illustration in our work of the
+paper's own argument: an enumeration result that matches nothing external is
+worth very little.
+
+The restriction is exact, not a patch.  The last vertex the sweep visits is a
+corner.  Both of its edges belong to every Hamiltonian cycle, and its
+horizontal edge is the last one the sweep decides.  So the only legal closure
+is on the final layer, and admitting it there loses nothing.
+
+\subsection{Parity: which sizes have any solutions}
+
+Colour the grid like a chessboard.  Every edge joins the two colours, so a path
+alternates colours.  Both corners always have the same colour, whatever the
+grid size, because their coordinates differ by an even amount.  A
+corner-to-corner Hamiltonian path therefore exists only when the number of
+vertices is odd, that is, when the number of vertices per side is odd.  At the
+other sizes the sweep returns zero, and the published sequence of longest
+corner-to-corner paths counts paths that miss one vertex, which our rule does
+not count.  For cycles the condition is the opposite: an alternating closed
+walk needs the two colour classes to be equal in size, so Hamiltonian cycles
+exist only when the number of vertices per side is even.
+
+\subsection{What this costs}
+
+The state set is smaller for cycles than for paths, because a cycle has no
+loose end tied to a terminal.  Its size is $\Motz{\nverts} + \Motz{\nverts-1}$
+against $\Motz{\nverts+1} - \Motz{\nverts-1}$ for paths.
+Table~\ref{tab:variant-states} gives both, with the fraction of entries that
+are ever non-zero, which differs sharply between the two problems and decides
+which of them is worth attacking at record size.  The path variant leaves the
+array almost empty at large sizes, which is a known inefficiency of the flat
+layout and not a property of the problem.
+
+\begin{table}[t]
+\caption{Reachable frontier states by problem, at even frontier widths.  The
+last column is the fraction of the array entries that are ever non-zero, which
+falls steeply for corner-to-corner paths and slowly for cycles.  The counts are
+measured; the array sizes are the closed forms named in the text.}
+\label{tab:variant-states}
+\small
+\begin{tabular}{@{}rrrrl@{}}
+\toprule
+Width $\fw$ & Cycles & Corner-to-corner paths & Free-ended paths & Occupancy \\
+\midrule
+8  & 341     & 513       & 4\,919   & \tbd \\
+10 & 2\,120   & 3\,333     & 43\,930  & \tbd \\
+12 & 13\,943  & 22\,659    & 395\,176 & \tbd \\
+14 & 95\,660  & 159\,435   & ---      & \tbd \\
+16 & 677\,909 & 1\,152\,447 & ---      & \tbd \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Two records are within reach of a desktop with these rules.  Hamiltonian
+corner-to-corner path counts fit in memory well past the published record,
+because the array is small and mostly empty.  Hamiltonian cycle counts at
+record size are about half the array of a record attempt on \seq{A007764} and
+about a tenth of the transitions, which puts them in reach of one rented
+machine.  Section~\ref{sec:results} reports what we ran.  Two related targets are out of
+reach for us and worth naming.  Counting all simple cycles is the same size as
+a record attempt on \seq{A007764}~\citep{oeis:A140517}.  The gerrymander
+sequence carries a polynomial in the area alongside each state, which makes its
+array larger still~\citep{oeis:A348456,guttmann2023gerrymander}.  Walks
+contained in a square rather than crossing it are a third
+variant~\citep{guttmann2022within}.

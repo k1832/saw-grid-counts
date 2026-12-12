@@ -1,0 +1,172 @@
+%% DISCUSSION AND LIMITATIONS
+%% Three jobs: the half-grid alternative with its cost accounting and the open
+%% question; what the integrity layer does not establish; and a threats to
+%% validity subsection on the internal, external and construct axes, which the
+%% writing checklist requires as a real section rather than a paragraph.
+%% Status: real prose.
+\section{Discussion and limitations}
+\label{sec:discussion}
+
+\subsection{The half-grid alternative, and what it costs}
+
+Halving the sweep is tempting.  Sweep the top half of the grid, sweep the
+bottom half, and join the two boundary vectors across the cut.  The joining
+condition is clean.  At the cut, the vertical edges are forced at exactly the
+columns holding a loose end, two boundary states join legally when their sets
+of loose ends coincide, and their union must form one path from corner to
+corner with no leftover cycles.  We prove that condition, and we prove a
+variant for grids with an even number of cells per side, where cutting between
+rows does not divide the work evenly.  The variant cuts along edges rather than
+rows: the horizontal edges of the middle row go to the top part, after which
+the rotated bottom part is the same sweep minus the last row's horizontal
+edges, so one sweep produces both vectors.
+
+The reason we do not use it is arithmetic.  Joining pairs of boundary states
+within one class of matching loose-end sets is quadratic in the size of the
+class, and those classes are large at record size.  Table~\ref{tab:glue} gives
+the exact counts.  At the record target the joining pass is
+$2.8 \times 10^{17}$ operations, on the order of nine processor-years, against
+the roughly $3 \times 10^{13}$ transitions that halving the sweep would save.
+The half-grid method loses by four orders of magnitude.
+
+\begin{table}[t]
+\caption{Cost of joining two half-grids, computed exactly rather than
+estimated.  Pairs are counted within classes of matching loose-end sets, and
+operations count one walk along a joined chain per pair.  The right-hand column
+is the number of transitions that halving the sweep would have saved at the
+same size.  The saving never approaches the cost.}
+\label{tab:glue}
+\small
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+Grid & Pairs to join & Operations & Transitions saved \\
+\midrule
+$\nverts = 24$ & $3.1 \times 10^{13}$ & $5.8 \times 10^{14}$ & \tbd \\
+$\nverts = 26$ & $6.3 \times 10^{14}$ & $1.3 \times 10^{16}$ & \tbd \\
+$\nverts = 28$ & $1.3 \times 10^{16}$ & $2.8 \times 10^{17}$ & $\approx 3 \times 10^{13}$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+This puts a number on a sentence in the incumbent
+report~\citep{iwashita2013grid}, which rejected the same construction because
+the joining pass grew faster than the sweep, without saying by how much.  It
+also sharpens what is left as an open question.  Within one class, the two
+boundary states are non-crossing near-perfect matchings, and the pair is legal
+when their union has no cycle.  The quantity wanted is a weighted count of
+legal pairs, and it can be recovered from a polynomial in a loop weight by
+interpolation, because the number of cycles is bounded by half the class width.
+So the question is whether that weighted bilinear form can be evaluated faster
+than pair by pair.  Our attempts failed for a specific reason worth recording:
+a left-to-right joint scan needs the connectivity between two stacks of open
+arcs, which is itself a non-crossing matching, and its state count is as large
+as the thing being summed.  Any solution must use the algebraic structure of
+the form.  A method that evaluated an arbitrary bilinear form of this shape in
+near-linear time would solve the original counting problem by another route,
+which is a reason to expect a hardness argument as readily as an algorithm.
+
+\subsection{What the integrity layer does not establish}
+
+We restate the boundaries in one place, because the value of the layer depends
+on them being clear.
+
+The layer does not establish that our answer is correct.  It detects faults of
+the class named in Section~\ref{sec:integrity} with a probability we measure.
+Faults outside that class pass through it.
+
+The chained record does not establish that the arithmetic was right.  It binds
+what was written.  A machine that computes a wrong array and commits to it
+faithfully passes every hash check, which is why the sampled re-execution and
+the redundant moduli exist.
+
+The sampled re-execution does not catch a repeatable fault.  Both executions
+run the same code on the same machine, so a mistake in the program and a
+processor that is reliably wrong in the same way both survive it.
+
+The location of a faulty residue is conditional on the value being smaller than
+the product of the smallest moduli, and no arithmetic on the residues can
+establish that condition.  A clean run with too few moduli looks exactly like a
+single fault.  We control this by fixing the number of moduli in advance from
+an independent bound.
+
+Finally, nothing here is a proof that the sweep counts what we say it counts.
+That is an algorithm-level question, and the honest answer is that we check it
+against published values at small sizes and by an independently written
+reference implementation, not by a machine-checked proof.  A machine-checked
+proof of the transition rule is the natural next step and is not in this paper.
+
+\subsection{A stronger guarantee, and why it is not in this paper}
+%% OUTLINE, about one page.  This is the stretch contribution and it does not
+%% gate anything.  Points, in order, none of them to be written before the
+%% cited work has been read properly:
+%%  1. What a fault-detecting layer cannot do that a proof-carrying one can:
+%%     nothing here survives a dishonest prover.
+%%  2. Why the proof-artifact route that worked for other large computations
+%%     does not port: those searches decompose into independently checkable
+%%     pieces, and a fused arithmetic sweep does not.
+%%  3. What the machinery would be if it did port: a layer-by-layer sum-check
+%%     over the transition, with the repetition across layers handled by known
+%%     data-parallel technique, the sparse transition handled by a
+%%     prover-assisted evaluation, and the whole folded across layers.
+%%  4. The sharp question, which is cost and not feasibility: is the transition
+%%     table decomposable in the lookup-argument sense, and what does one layer
+%%     cost at frontier width 28?
+%%  5. Say plainly that we have a working demonstration only at grid sizes far
+%%     below the record, and give the size.
+The layer of Section~\ref{sec:integrity} detects faults.  It does not produce
+an object that convinces a reader who does not trust the machine.  Building one
+is a different problem, and it is not solved here.  The obvious route is not
+available: the large searches that ship machine-checkable proofs decompose into
+independently checkable pieces~\citep{heule2016pythagorean,heule2018schur,
+bryant2023cpog}, and a fused arithmetic sweep does not.  The machinery that
+would apply instead is the sum-check protocol~\citep{lund1992algebraic,
+goldwasser2015muggles} with the repetition across layers handled by known
+data-parallel technique~\citep{thaler2013timeoptimal}, the sparse transition
+handled by prover-assisted evaluation~\citep{setty2020spartan}, lookups into a
+transition table~\citep{setty2023lasso,arun2024jolt}, and the layers folded
+together~\citep{kothapalli2022nova}, in the manner already demonstrated for
+iterated automata at scale~\citep{angel2024reef}.  The open question is
+therefore cost rather than feasibility.
+\fixme{outline only, see the comment in the source}
+
+\subsection{Threats to validity}
+\label{sec:threats}
+
+\paragraph{Internal.}
+Both of our implementations were written by the same authors from the same
+understanding of the transition rule, so an error in that understanding would
+appear in both.  The mitigation is external: every size we can reach at all is
+checked against an independently computed published value, and the two new
+sequences of Section~\ref{sec:variants} were checked at every size for which a
+published value exists.  A second mitigation is the closed form of
+equation~\eqref{eq:statespace}: the number of reachable states is predicted
+before the run and checked after it, which catches a wide class of rule errors.
+The mistake reported in Section~\ref{sec:variants} was caught this way and not
+by inspection.
+
+\paragraph{External.}
+Every performance number in this paper comes from one desktop and one class of
+rented machine.  We do not claim that the schedule's advantage holds on other
+storage.  The one result we expect to transfer is the closed form for write
+volume, because it counts bytes rather than time.  The measurements on rented
+machines were taken while those machines were shared and interruptible, so
+their wall-clock figures are ranges rather than points, and they are not
+comparable with the desktop figures.
+
+\paragraph{Construct.}
+The detection cost we report is the cost of the mechanisms we implemented, at
+the sampling rate we chose, on runs of a size we could repeat four times.  It
+is not the cost of detecting an arbitrary fault, and it does not extrapolate to
+a different sampling rate by simple scaling, because the sample resolution
+depends on how many units the memory budget produces.  We report the unit count
+beside every sampling rate for that reason.  The fault counts in
+Section~\ref{sec:integrity} are observations from our own campaigns and are not
+a fault-rate estimate for this hardware class; the exposure is stated so a
+reader can judge what they support.
+
+\paragraph{Generalisation not established.}
+We do not claim that the two-phase schedule applies to frontier computations in
+general.  It rests on a specific property of this transition rule, that a layer
+changes the grouping bits only at the two columns it touches.  Whether an
+analogous property holds for other frontier problems is future work, not a
+claim of this paper.

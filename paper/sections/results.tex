@@ -1,0 +1,135 @@
+%% RESULTS
+%% Rule from the checklist: every configuration measured appears in a table, or
+%% the experiment does not appear at all.  No result sentence may exist without
+%% a table row behind it.  Campaign numbers (heterogeneous machines, resumes,
+%% preemptions) and performance numbers (one tagged binary, one fixed machine)
+%% are reported separately and never mixed; that separation is a protocol we
+%% fixed before the campaigns started, and it is stated in the text below.
+%% Status: OUTLINE with tables in place.  Prose is written where the shape of
+%% the claim is already fixed; every measured cell is \tbd until harvested.
+\section{Results}
+\label{sec:results}
+
+\subsection{What is measured where}
+
+We report two kinds of number and never mix them.  Campaign figures come from
+the record attempts themselves.  Those ran on several machines, with different
+builds between passes, and with resumes after interruption, and every one of
+those facts is recorded in the run's own record.  We report passes, exact bytes
+written, wall clock as a range with its operational caveats, and money spent.
+Performance figures come only from controlled runs of one tagged build on one
+documented machine, re-measured before submission.  A campaign timing never
+appears as a performance measurement.
+
+\begin{table}[t]
+\caption{Machines.  The desktop is the reference for every performance number
+in this paper.  The rented machines carried the campaign passes, one or two
+passes each, and are interruptible, which is why their wall-clock figures are
+ranges.}
+\label{tab:hardware}
+\small
+\begin{tabular}{@{}llllll@{}}
+\toprule
+Machine & Cores & Memory & Storage & Used for & Cost \\
+\midrule
+Desktop & 20 & 64\,GB DDR5 & 2\,TB consumer NVMe & performance, small terms & --- \\
+Rented, SSD volume & 16 & \tbd & \tbd\ network SSD & campaign passes & \tbd \\
+Rented, HDD volume & 16 & \tbd & \tbd\ network HDD & campaign passes & \tbd \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Terms of \seq{A007764}}
+
+\begin{table}[t]
+\caption{Terms computed.  ``Moduli'' counts the primes used, including the two
+redundant ones.  ``Agreement'' says what the result was checked against: the
+published value for a reproduction, and the fitted growth law for a new term.
+Every row is one complete set of passes.}
+\label{tab:results-saw}
+\small
+\begin{tabular}{@{}llrrrrl@{}}
+\toprule
+Term & Cells & Digits & Moduli & Passes & Written & Agreement \\
+\midrule
+$\sawcount{25}$ & 24 & 140 & 2 & 1 & 7.82\,TB & published value \\
+$\sawcount{26}$ & 25 & 151 & \tbd & \tbd & \tbd & \tbd \\
+$\sawcount{27}$ & 26 & 164 & \tbd & \tbd & \tbd & \tbd \\
+$\sawcount{28}$ & 27 & \tbd & \tbd & \tbd & \tbd & \tbd \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\todo{prose for this subsection, once the campaigns land.  It must say, in
+this order: the residues obtained, the reconstruction and its verdict, the
+comparison against the published value for the two reproductions, and for a new
+term the comparison against the predicted $\log_{10}\sawcount{28} = 176.039$,
+which agrees with the published terms from $\sawcount{22}$ to $\sawcount{27}$
+to within 0.12\%.  If the computed value disagrees with that prediction by more
+than about 0.2\%, something is wrong, and we say so before reporting the
+number.}
+
+\subsection{Hamiltonian paths and cycles}
+
+\begin{table}[t]
+\caption{Hamiltonian results from the same program under the rule changes of
+Section~\ref{sec:variants}.  ``Status'' distinguishes a term that was already
+published, which serves as a check on the rule changes, from a term this work
+adds.  Every value was reconstructed from residues with two redundant moduli.}
+\label{tab:results-ham}
+\small
+\begin{tabular}{@{}llllrl@{}}
+\toprule
+Sequence & Object & Grid & Digits & Moduli & Status \\
+\midrule
+\seq{A003763} & Hamiltonian cycles & $22 \times 22$ vertices & 71 & 10 & reproduction \\
+\seq{A121788} & corner-to-corner Hamiltonian paths & $19 \times 19$ vertices & 52 & 10 & \tbd \\
+\seq{A121788} & corner-to-corner Hamiltonian paths & $21 \times 21$ vertices & 65 & 12 & \tbd \\
+\seq{A003763} & Hamiltonian cycles & \tbd & \tbd & \tbd & \tbd \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\todo{fill Table~\ref{tab:results-ham} from the run records and check every row
+against the published table of values before writing prose around it.  Two
+cells need care.  First, which of the two path rows is a reproduction and which
+is new: the published record for corner-to-corner Hamiltonian paths stands at
+$17 \times 17$ vertices, so both rows above would be new, but that must be
+re-checked against the sequence entry on the day of submission.  Second, one of
+our cycle reconstructions had under one modulus of margin below $\rnsrange$,
+which by Section~\ref{sec:integrity} is not a safe verdict; re-run it with two
+further moduli before it appears in this table.}
+
+\begin{figure}[t]
+\centering
+\figplaceholder{52mm}{FIGURE 5 (to draw).  A timeline, one horizontal band per
+machine, calendar time along the $x$ axis.  Each band shows the passes that
+machine executed as blocks, with interruptions marked where a rented machine
+was reclaimed and the pass resumed.  Above the bands, a cumulative line of
+money spent; below them, a cumulative line of bytes written, with the drive
+endurance budget of the desktop drawn as a horizontal rule so the reader can
+see how close a campaign comes to it.  Annotate the point at which each set of
+residues was reconstructed, and mark the one pass that was rerun after a
+detected fault, if there is one.}
+\caption{The campaign as it actually ran.  Each band is one machine, each block
+one pass, and the gaps are interruptions on rented machines rather than idle
+time.  The two cumulative lines are the two budgets that bind: money and bytes
+written.}
+\label{fig:timeline}
+\end{figure}
+
+\subsection{Cost of a term}
+
+\todo{a table with one row per campaign: passes, machine class, wall clock,
+bytes written, money spent, and the fraction of drive endurance consumed.  The
+last column is the one a reader on a budget wants, and nobody in this
+literature reports it.}
+
+\subsection{Reproducibility}
+%% OUTLINE.  JEA expects an artifact statement.  Plan a tiered one: a small
+%% grid that anyone can reproduce in minutes on a laptop and that exercises the
+%% integrity layer end to end; a mid-size term that needs a desktop and a few
+%% hours; and the campaign artifacts, which are records and residues rather
+%% than something a reader will re-run.  State which tier reproduces which
+%% table.
+\fixme{outline only, see the comment in the source}
