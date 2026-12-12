@@ -1,0 +1,22 @@
+# Why the campaign service was restarted mid-pass on the two rented servers.
+# Box clocks are Europe/Berlin (CEST = UTC+2); times below are as the boxes printed them.
+# saw-hel1 (a(27)): journalctl, read 2026-10-17 16:40 UTC
+Sep 18 15:25:44 saw-hel1 systemd[1]: Starting saw-campaign.service (first start, campaign begins)
+Sep 30 06:01:08 saw-hel1 systemd[1]: Starting apt-daily-upgrade.service - Daily apt upgrade and clean activities...
+Sep 30 06:01:14 saw-hel1 apt.systemd.daily[283594]: /usr/bin/unattended-upgrade ...
+Sep 30 06:01:24 saw-hel1 systemd[1]: Reexecuting requested from client PID 284043 ('systemctl') (unit apt-daily-upgrade.service)...
+Sep 30 06:01:29 saw-hel1 systemd[1]: Stopping saw-campaign.service
+Sep 30 06:01:32 saw-hel1 systemd[1]: Starting saw-campaign.service
+Oct 15 06:43:32 saw-hel1 apt.systemd.daily[814306]: /usr/bin/unattended-upgrade ...
+Oct 15 06:43:34 saw-hel1 systemd[1]: Reexecuting requested from client PID 814579 ('systemctl') (unit apt-daily-upgrade.service)...
+Oct 15 06:43:47 saw-hel1 systemd[1]: Stopping saw-campaign.service
+Oct 15 06:43:51 saw-hel1 systemd[1]: saw-campaign.service: Deactivated successfully. (then Starting)
+# saw-hel2 (A003763(14)): journalctl, read 2026-10-15 ~07:30 UTC, before the box was cancelled
+Sep 18 15:54:44 saw-hel2 systemd[1]: Starting saw-campaign.service (first start)
+Sep 29 06:08:52 saw-hel2 systemd[1]: Stopping saw-campaign.service
+Sep 29 06:08:52 saw-hel2 systemd[1]: Starting saw-campaign.service
+# (= 04:08:52 UTC, the restart that interrupted pass 2; same daily-upgrade time window as hel1;
+#  the apt/unattended-upgrade lines for that minute on hel2 were not captured.)
+# Fix applied 2026-10-15 on both boxes: /etc/needrestart/conf.d/saw-campaign.conf
+#   $nrconf{override_rc}{qr(^saw-campaign\.service$)} = 0;   (needrestart never restarts it)
+# plus a systemd drop-in ConditionPathExists=!<artifacts>/crt-verdict.txt (never starts after the end).

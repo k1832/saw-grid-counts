@@ -1,0 +1,465 @@
+    Finished `release` profile [optimized] target(s) in 0.06s
+== hampath N=18 pass 0 (Sun Sep  6 06:10:42 AM UTC 2026)
+threads 0 (0 = one per core), prefix bits 8, min slots 2097152, in place (one array)
+problem hampath
+weight packed2 (packed2 pass 0: lane 0 = 2147483647, lane 1 = 2147483629)
+  N     peak states     array slots       transitions        secs       trans/sec  peak RSS MiB  scratch MiB            a(N) residue
+ 18        16223187        44315637       10493137471       21.70       483648906          828        482.7   1938322632 1400780871
+== hampath N=18 pass 1 (Sun Sep  6 06:11:04 AM UTC 2026)
+threads 0 (0 = one per core), prefix bits 8, min slots 2097152, in place (one array)
+problem hampath
+weight packed2 (packed2 pass 1: lane 0 = 2147483587, lane 1 = 2147483579)
+  N     peak states     array slots       transitions        secs       trans/sec  peak RSS MiB  scratch MiB            a(N) residue
+ 18        16223187        44315637       10493137471       21.92       478804252          828        482.7     530866275 317761890
+== hampath N=18 pass 2 (Sun Sep  6 06:11:26 AM UTC 2026)
+threads 0 (0 = one per core), prefix bits 8, min slots 2097152, in place (one array)
+problem hampath
+weight packed2 (packed2 pass 2: lane 0 = 2147483563, lane 1 = 2147483549)
+  N     peak states     array slots       transitions        secs       trans/sec  peak RSS MiB  scratch MiB            a(N) residue
+ 18        16223187        44315637       10493137471       21.69       483712334          828        482.7     883528534 625513270
+== hampath N=18 pass 3 (Sun Sep  6 06:11:47 AM UTC 2026)
+threads 0 (0 = one per core), prefix bits 8, min slots 2097152, in place (one array)
+problem hampath
+weight packed2 (packed2 pass 3: lane 0 = 2147483543, lane 1 = 2147483497)
+  N     peak states     array slots       transitions        secs       trans/sec  peak RSS MiB  scratch MiB            a(N) residue
+ 18        16223187        44315637       10493137471       21.66       484382112          828        482.7    295328595 2018813098
+== hampath N=18 pass 4 (Sun Sep  6 06:12:09 AM UTC 2026)
+threads 0 (0 = one per core), prefix bits 8, min slots 2097152, in place (one array)
+problem hampath
+weight packed2 (packed2 pass 4: lane 0 = 2147483489, lane 1 = 2147483477)
+  N     peak states     array slots       transitions        secs       trans/sec  peak RSS MiB  scratch MiB            a(N) residue
+ 18        16223187        44315637       10493137471       21.62       485395537          822        476.4     177686736 348279103
+residues        10 (assuming 2 of them are redundant, per CLAUDE.md §5)
+range R         75 digits (248 bits), the product of the 8 smallest primes
+verdict         CONSISTENT
+value           3624535898373102388136082434499102953622088789490358
+digits          52
+value bits      172 against R's 248 bits
+== hamcycle N=21 pass 0 (Sun Sep  6 06:12:31 AM UTC 2026)
+threads 0 (0 = one per core), prefix bits 8, min slots 2097152, in place (one array)
+problem hamcycle
+weight packed2 (packed2 pass 0: lane 0 = 2147483647, lane 1 = 2147483629)
+  N     peak states     array slots       transitions        secs       trans/sec  peak RSS MiB  scratch MiB            a(N) residue
+ 21       184037880       543310782      164427499964      395.19       416068992        10152       5992.1    1574370896 643965156
+== hamcycle N=21 pass 1 (Sun Sep  6 06:19:06 AM UTC 2026)
+threads 0 (0 = one per core), prefix bits 8, min slots 2097152, in place (one array)
+problem hamcycle
+weight packed2 (packed2 pass 1: lane 0 = 2147483587, lane 1 = 2147483579)
+  N     peak states     array slots       transitions        secs       trans/sec  peak RSS MiB  scratch MiB            a(N) residue
+ 21       184037880       543310782      164427499964      402.30       408714239        10151       5992.1   1400620458 1643912821
+== hamcycle N=21 pass 2 (Sun Sep  6 06:25:48 AM UTC 2026)
+threads 0 (0 = one per core), prefix bits 8, min slots 2097152, in place (one array)
+problem hamcycle
+weight packed2 (packed2 pass 2: lane 0 = 2147483563, lane 1 = 2147483549)
+  N     peak states     array slots       transitions        secs       trans/sec  peak RSS MiB  scratch MiB            a(N) residue
+ 21       184037880       543310782      164427499964      397.88       413260782        10151       5992.1    740874742 1571992659
+== hamcycle N=21 pass 3 (Sun Sep  6 06:32:26 AM UTC 2026)
+threads 0 (0 = one per core), prefix bits 8, min slots 2097152, in place (one array)
+problem hamcycle
+weight packed2 (packed2 pass 3: lane 0 = 2147483543, lane 1 = 2147483497)
+  N     peak states     array slots       transitions        secs       trans/sec  peak RSS MiB  scratch MiB            a(N) residue
+ 21       184037880       543310782      164427499964      402.49       408525085        10152       5992.1     604338931 527781168
+== hamcycle N=21 pass 4 (Sun Sep  6 06:39:09 AM UTC 2026)
+threads 0 (0 = one per core), prefix bits 8, min slots 2097152, in place (one array)
+problem hamcycle
+weight packed2 (packed2 pass 4: lane 0 = 2147483489, lane 1 = 2147483477)
+  N     peak states     array slots       transitions        secs       trans/sec  peak RSS MiB  scratch MiB            a(N) residue
+ 21       184037880       543310782      164427499964      405.15       405839340        10151       5992.1   1670174621 1888430723
+residues        10 (assuming 2 of them are redundant, per CLAUDE.md §5)
+range R         75 digits (248 bits), the product of the 8 smallest primes
+verdict         CONSISTENT
+value           13404209505893761748339786653564937498745897123531041248680272448954956
+digits          71
+value bits      233 against R's 248 bits
+CAVEAT          only 15 bits of headroom below R (less than one 31-bit lane).
+                Every verdict above assumes the value is below R; add primes
+                before trusting one at this margin.
+expected        matches --value
+== hampath N=20 pass 0 (Sun Sep  6 06:45:54 AM UTC 2026)
+threads 0 (0 = one per core), prefix bits 8, min slots 2097152, in place (one array)
+problem hampath
+weight packed2 (packed2 pass 0: lane 0 = 2147483647, lane 1 = 2147483629)
+  N     peak states     array slots       transitions        secs       trans/sec  peak RSS MiB  scratch MiB            a(N) residue
+ 20       122496390       349911204       98359799075      236.51       415879016         6559       3877.6   1191928859 1029615878
+== hampath N=20 pass 1 (Sun Sep  6 06:49:50 AM UTC 2026)
+threads 0 (0 = one per core), prefix bits 8, min slots 2097152, in place (one array)
+problem hampath
+weight packed2 (packed2 pass 1: lane 0 = 2147483587, lane 1 = 2147483579)
+  N     peak states     array slots       transitions        secs       trans/sec  peak RSS MiB  scratch MiB            a(N) residue
+ 20       122496390       349911204       98359799075      236.08       416641980         6559       3877.6     963878310 933594103
+== hampath N=20 pass 2 (Sun Sep  6 06:53:46 AM UTC 2026)
+threads 0 (0 = one per core), prefix bits 8, min slots 2097152, in place (one array)
+problem hampath
+weight packed2 (packed2 pass 2: lane 0 = 2147483563, lane 1 = 2147483549)
+  N     peak states     array slots       transitions        secs       trans/sec  peak RSS MiB  scratch MiB            a(N) residue
+ 20       122496390       349911204       98359799075      236.20       416429870         6559       3877.6     693751127 298685278
+== hampath N=20 pass 3 (Sun Sep  6 06:57:43 AM UTC 2026)
+threads 0 (0 = one per core), prefix bits 8, min slots 2097152, in place (one array)
+problem hampath
+weight packed2 (packed2 pass 3: lane 0 = 2147483543, lane 1 = 2147483497)
+  N     peak states     array slots       transitions        secs       trans/sec  peak RSS MiB  scratch MiB            a(N) residue
+ 20       122496390       349911204       98359799075      236.06       416676239         6558       3877.6     253059685 745536741
+== hampath N=20 pass 4 (Sun Sep  6 07:01:39 AM UTC 2026)
+threads 0 (0 = one per core), prefix bits 8, min slots 2097152, in place (one array)
+problem hampath
+weight packed2 (packed2 pass 4: lane 0 = 2147483489, lane 1 = 2147483477)
+  N     peak states     array slots       transitions        secs       trans/sec  peak RSS MiB  scratch MiB            a(N) residue
+ 20       122496390       349911204       98359799075      236.93       415141642         6559       3877.6   1951378626 1485089935
+== hampath N=20 pass 5 (Sun Sep  6 07:05:36 AM UTC 2026)
+threads 0 (0 = one per core), prefix bits 8, min slots 2097152, in place (one array)
+problem hampath
+weight packed2 (packed2 pass 5: lane 0 = 2147483423, lane 1 = 2147483399)
+  N     peak states     array slots       transitions        secs       trans/sec  peak RSS MiB  scratch MiB            a(N) residue
+ 20       122496390       349911204       98359799075      236.42       416037326         6558       3877.6     967303409 353125731
+residues        12 (assuming 2 of them are redundant, per CLAUDE.md §5)
+range R         94 digits (310 bits), the product of the 10 smallest primes
+verdict         CONSISTENT
+value           10615607494189598975814902088991220329901669217260652974855193818
+digits          65
+value bits      213 against R's 310 bits
+== hamcycle N=23 pass 0 (Sun Sep  6 07:09:32 AM UTC 2026)
+threads 0 (0 = one per core), prefix bits 8, min slots 2097152, in place (one array)
+problem hamcycle
+weight packed2 (packed2 pass 0: lane 0 = 2147483647, lane 1 = 2147483629)
+  N     peak states     array slots       transitions        secs       trans/sec  peak RSS MiB  scratch MiB            a(N) residue
+engine-rs/tools/ham_records.sh: line 33: 2387150 Killed                  $BIN/bench2 --problem "$P" --inplace --weight packed2 --pass "$I" "$N" 2>&1
+     2387151 Done                    | tee "$LOG"
+    Finished `release` profile [optimized] target(s) in 0.15s
+== hampath N=18 pass 0 already done
+== hampath N=18 pass 1 already done
+== hampath N=18 pass 2 already done
+== hampath N=18 pass 3 already done
+== hampath N=18 pass 4 already done
+residues        10 (assuming 2 of them are redundant, per CLAUDE.md §5)
+range R         75 digits (248 bits), the product of the 8 smallest primes
+verdict         CONSISTENT
+value           3624535898373102388136082434499102953622088789490358
+digits          52
+value bits      172 against R's 248 bits
+== hamcycle N=21 pass 0 already done
+== hamcycle N=21 pass 1 already done
+== hamcycle N=21 pass 2 already done
+== hamcycle N=21 pass 3 already done
+== hamcycle N=21 pass 4 already done
+residues        10 (assuming 2 of them are redundant, per CLAUDE.md §5)
+range R         75 digits (248 bits), the product of the 8 smallest primes
+verdict         CONSISTENT
+value           13404209505893761748339786653564937498745897123531041248680272448954956
+digits          71
+value bits      233 against R's 248 bits
+CAVEAT          only 15 bits of headroom below R (less than one 31-bit lane).
+                Every verdict above assumes the value is below R; add primes
+                before trusting one at this margin.
+expected        matches --value
+== hampath N=20 pass 0 already done
+== hampath N=20 pass 1 already done
+== hampath N=20 pass 2 already done
+== hampath N=20 pass 3 already done
+== hampath N=20 pass 4 already done
+== hampath N=20 pass 5 already done
+residues        12 (assuming 2 of them are redundant, per CLAUDE.md §5)
+range R         94 digits (310 bits), the product of the 10 smallest primes
+verdict         CONSISTENT
+value           10615607494189598975814902088991220329901669217260652974855193818
+digits          65
+value bits      213 against R's 310 bits
+== hamcycle N=23 pass 0 (Sun Sep  6 06:00:28 PM UTC 2026)
+threads 0 (0 = one per core), prefix bits 8, min slots 2097152, in place (one array)
+problem hamcycle
+weight packed2 (packed2 pass 0: lane 0 = 2147483647, lane 1 = 2147483629)
+  N     peak states     array slots       transitions        secs       trans/sec  peak RSS MiB  scratch MiB            a(N) residue
+    Finished `release` profile [optimized] target(s) in 0.08s
+== hampath N=18 pass 0 already done
+== hampath N=18 pass 1 already done
+== hampath N=18 pass 2 already done
+== hampath N=18 pass 3 already done
+== hampath N=18 pass 4 already done
+residues        10 (assuming 2 of them are redundant, per CLAUDE.md §5)
+range R         75 digits (248 bits), the product of the 8 smallest primes
+verdict         CONSISTENT
+value           3624535898373102388136082434499102953622088789490358
+digits          52
+value bits      172 against R's 248 bits
+== hamcycle N=21 pass 0 already done
+== hamcycle N=21 pass 1 already done
+== hamcycle N=21 pass 2 already done
+== hamcycle N=21 pass 3 already done
+== hamcycle N=21 pass 4 already done
+residues        10 (assuming 2 of them are redundant, per CLAUDE.md §5)
+range R         75 digits (248 bits), the product of the 8 smallest primes
+verdict         CONSISTENT
+value           13404209505893761748339786653564937498745897123531041248680272448954956
+digits          71
+value bits      233 against R's 248 bits
+CAVEAT          only 15 bits of headroom below R (less than one 31-bit lane).
+                Every verdict above assumes the value is below R; add primes
+                before trusting one at this margin.
+expected        matches --value
+== hampath N=20 pass 0 already done
+== hampath N=20 pass 1 already done
+== hampath N=20 pass 2 already done
+== hampath N=20 pass 3 already done
+== hampath N=20 pass 4 already done
+== hampath N=20 pass 5 already done
+residues        12 (assuming 2 of them are redundant, per CLAUDE.md §5)
+range R         94 digits (310 bits), the product of the 10 smallest primes
+verdict         CONSISTENT
+value           10615607494189598975814902088991220329901669217260652974855193818
+digits          65
+value bits      213 against R's 310 bits
+== hampath N=22 pass 0 (Sun Sep  6 06:40:06 PM UTC 2026)
+threads 0 (0 = one per core), prefix bits 8, min slots 2097152, in place (one array)
+problem hampath
+weight packed2 (packed2 pass 0: lane 0 = 2147483647, lane 1 = 2147483629)
+  N     peak states     array slots       transitions        secs       trans/sec  peak RSS MiB  scratch MiB            a(N) residue
+memory allocation of 1646019504 bytes failed
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+~/certified-saw-grid/engine-rs/tools/ham_records.sh: line 39: 2659312 Aborted                 (core dumped) $BIN/bench2 --problem "$P" --inplace --weight "$W" --pass "$I" "$N" 2>&1
+     2659313 Done                    | tee "$LOG"
+    Finished `release` profile [optimized] target(s) in 0.05s
+== hampath N=18 pass 0 already done
+== hampath N=18 pass 1 already done
+== hampath N=18 pass 2 already done
+== hampath N=18 pass 3 already done
+== hampath N=18 pass 4 already done
+residues        10 (assuming 2 of them are redundant, per CLAUDE.md §5)
+range R         75 digits (248 bits), the product of the 8 smallest primes
+verdict         CONSISTENT
+value           3624535898373102388136082434499102953622088789490358
+digits          52
+value bits      172 against R's 248 bits
+== hamcycle N=21 pass 0 already done
+== hamcycle N=21 pass 1 already done
+== hamcycle N=21 pass 2 already done
+== hamcycle N=21 pass 3 already done
+== hamcycle N=21 pass 4 already done
+residues        10 (assuming 2 of them are redundant, per CLAUDE.md §5)
+range R         75 digits (248 bits), the product of the 8 smallest primes
+verdict         CONSISTENT
+value           13404209505893761748339786653564937498745897123531041248680272448954956
+digits          71
+value bits      233 against R's 248 bits
+CAVEAT          only 15 bits of headroom below R (less than one 31-bit lane).
+                Every verdict above assumes the value is below R; add primes
+                before trusting one at this margin.
+expected        matches --value
+== hampath N=20 pass 0 already done
+== hampath N=20 pass 1 already done
+== hampath N=20 pass 2 already done
+== hampath N=20 pass 3 already done
+== hampath N=20 pass 4 already done
+== hampath N=20 pass 5 already done
+residues        12 (assuming 2 of them are redundant, per CLAUDE.md §5)
+range R         94 digits (310 bits), the product of the 10 smallest primes
+verdict         CONSISTENT
+value           10615607494189598975814902088991220329901669217260652974855193818
+digits          65
+value bits      213 against R's 310 bits
+== hampath N=22 pass 0 (Sun Sep  6 10:12:50 PM UTC 2026)
+threads 0 (0 = one per core), prefix bits 8, min slots 2097152, in place (one array)
+problem hampath
+weight packed2 (packed2 pass 0: lane 0 = 2147483647, lane 1 = 2147483629)
+  N     peak states     array slots       transitions        secs       trans/sec  peak RSS MiB  scratch MiB            a(N) residue
+Terminated
+    Finished `release` profile [optimized] target(s) in 0.01s
+== hampath N=18 pass 0 already done
+== hampath N=18 pass 1 already done
+== hampath N=18 pass 2 already done
+== hampath N=18 pass 3 already done
+== hampath N=18 pass 4 already done
+residues        10 (assuming 2 of them are redundant, per CLAUDE.md §5)
+range R         75 digits (248 bits), the product of the 8 smallest primes
+verdict         CONSISTENT
+value           3624535898373102388136082434499102953622088789490358
+digits          52
+value bits      172 against R's 248 bits
+== hamcycle N=21 pass 0 already done
+== hamcycle N=21 pass 1 already done
+== hamcycle N=21 pass 2 already done
+== hamcycle N=21 pass 3 already done
+== hamcycle N=21 pass 4 already done
+residues        10 (assuming 2 of them are redundant, per CLAUDE.md §5)
+range R         75 digits (248 bits), the product of the 8 smallest primes
+verdict         CONSISTENT
+value           13404209505893761748339786653564937498745897123531041248680272448954956
+digits          71
+value bits      233 against R's 248 bits
+CAVEAT          only 15 bits of headroom below R (less than one 31-bit lane).
+                Every verdict above assumes the value is below R; add primes
+                before trusting one at this margin.
+expected        matches --value
+== hampath N=20 pass 0 already done
+== hampath N=20 pass 1 already done
+== hampath N=20 pass 2 already done
+== hampath N=20 pass 3 already done
+== hampath N=20 pass 4 already done
+== hampath N=20 pass 5 already done
+residues        12 (assuming 2 of them are redundant, per CLAUDE.md §5)
+range R         94 digits (310 bits), the product of the 10 smallest primes
+verdict         CONSISTENT
+value           10615607494189598975814902088991220329901669217260652974855193818
+digits          65
+value bits      213 against R's 310 bits
+== hampath N=22 pass 0 (Sun Sep  6 10:17:16 PM UTC 2026)
+threads 0 (0 = one per core), prefix bits 8, min slots 2097152, in place (one array)
+problem hampath
+weight mp32 (mp32 schedule entry 0 = 2147483647)
+  N     peak states     array slots       transitions        secs       trans/sec  peak RSS MiB  scratch MiB            a(N) residue
+ 22       938109450      2791964574      916101824223     1252.40       731474832        26374      15697.7              1687964967
+== hampath N=22 pass 1 (Sun Sep  6 10:38:09 PM UTC 2026)
+threads 0 (0 = one per core), prefix bits 8, min slots 2097152, in place (one array)
+problem hampath
+weight mp32 (mp32 schedule entry 1 = 2147483629)
+  N     peak states     array slots       transitions        secs       trans/sec  peak RSS MiB  scratch MiB            a(N) residue
+ 22       938109450      2791964574      916101824300     1248.87       733545538        26374      15697.7              1507371517
+== hampath N=22 pass 2 (Sun Sep  6 10:58:58 PM UTC 2026)
+threads 0 (0 = one per core), prefix bits 8, min slots 2097152, in place (one array)
+problem hampath
+weight mp32 (mp32 schedule entry 2 = 2147483587)
+  N     peak states     array slots       transitions        secs       trans/sec  peak RSS MiB  scratch MiB            a(N) residue
+ 22       938109450      2791964574      916101824373     1247.82       734163695        26374      15697.7              1971932191
+== hampath N=22 pass 3 (Sun Sep  6 11:19:45 PM UTC 2026)
+threads 0 (0 = one per core), prefix bits 8, min slots 2097152, in place (one array)
+problem hampath
+weight mp32 (mp32 schedule entry 3 = 2147483579)
+  N     peak states     array slots       transitions        secs       trans/sec  peak RSS MiB  scratch MiB            a(N) residue
+ 22       938109450      2791964574      916101824250     1253.16       731035733        26374      15697.7               881127831
+== hampath N=22 pass 4 (Sun Sep  6 11:40:39 PM UTC 2026)
+threads 0 (0 = one per core), prefix bits 8, min slots 2097152, in place (one array)
+problem hampath
+weight mp32 (mp32 schedule entry 4 = 2147483563)
+  N     peak states     array slots       transitions        secs       trans/sec  peak RSS MiB  scratch MiB            a(N) residue
+ 22       938109450      2791964574      916101824375     1253.53       730818736        26374      15697.7               564822408
+== hampath N=22 pass 5 (Mon Sep  7 12:01:32 AM UTC 2026)
+threads 0 (0 = one per core), prefix bits 8, min slots 2097152, in place (one array)
+problem hampath
+weight mp32 (mp32 schedule entry 5 = 2147483549)
+  N     peak states     array slots       transitions        secs       trans/sec  peak RSS MiB  scratch MiB            a(N) residue
+ 22       938109450      2791964574      916101824388     1257.49       728518218        26374      15697.7               802321569
+== hampath N=22 pass 6 (Mon Sep  7 12:22:30 AM UTC 2026)
+threads 0 (0 = one per core), prefix bits 8, min slots 2097152, in place (one array)
+problem hampath
+weight mp32 (mp32 schedule entry 6 = 2147483543)
+  N     peak states     array slots       transitions        secs       trans/sec  peak RSS MiB  scratch MiB            a(N) residue
+ 22       938109450      2791964574      916101824214     1250.76       732433855        26374      15697.7              1088194965
+== hampath N=22 pass 7 (Mon Sep  7 12:43:20 AM UTC 2026)
+threads 0 (0 = one per core), prefix bits 8, min slots 2097152, in place (one array)
+problem hampath
+weight mp32 (mp32 schedule entry 7 = 2147483497)
+  N     peak states     array slots       transitions        secs       trans/sec  peak RSS MiB  scratch MiB            a(N) residue
+ 22       938109450      2791964574      916101824246     1254.97       729976660        26170      15493.8              1680305165
+== hampath N=22 pass 8 (Mon Sep  7 01:04:15 AM UTC 2026)
+threads 0 (0 = one per core), prefix bits 8, min slots 2097152, in place (one array)
+problem hampath
+weight mp32 (mp32 schedule entry 8 = 2147483489)
+  N     peak states     array slots       transitions        secs       trans/sec  peak RSS MiB  scratch MiB            a(N) residue
+ 22       938109450      2791964574      916101824301     1251.29       732124059        26374      15697.7               918724460
+== hampath N=22 pass 9 (Mon Sep  7 01:25:07 AM UTC 2026)
+threads 0 (0 = one per core), prefix bits 8, min slots 2097152, in place (one array)
+problem hampath
+weight mp32 (mp32 schedule entry 9 = 2147483477)
+  N     peak states     array slots       transitions        secs       trans/sec  peak RSS MiB  scratch MiB            a(N) residue
+ 22       938109450      2791964574      916101824395     1249.22       733337223        26374      15697.7              1463972480
+== hampath N=22 pass 10 (Mon Sep  7 01:45:56 AM UTC 2026)
+threads 0 (0 = one per core), prefix bits 8, min slots 2097152, in place (one array)
+problem hampath
+weight mp32 (mp32 schedule entry 10 = 2147483423)
+  N     peak states     array slots       transitions        secs       trans/sec  peak RSS MiB  scratch MiB            a(N) residue
+ 22       938109450      2791964574      916101824325     1253.12       731057764        26374      15697.7              1788601351
+== hampath N=22 pass 11 (Mon Sep  7 02:06:49 AM UTC 2026)
+threads 0 (0 = one per core), prefix bits 8, min slots 2097152, in place (one array)
+problem hampath
+weight mp32 (mp32 schedule entry 11 = 2147483399)
+  N     peak states     array slots       transitions        secs       trans/sec  peak RSS MiB  scratch MiB            a(N) residue
+ 22       938109450      2791964574      916101824259     1250.70       732470703        26374      15697.7              1509126004
+residues        12 (assuming 2 of them are redundant, per CLAUDE.md §5)
+range R         94 digits (310 bits), the product of the 10 smallest primes
+verdict         CONSISTENT
+value           690025197030203236286433324333066300161427517340046501809453835322382337695594
+digits          78
+value bits      259 against R's 310 bits
+== hamcycle N=23 pass 0 (Mon Sep  7 02:27:40 AM UTC 2026)
+threads 0 (0 = one per core), prefix bits 8, min slots 2097152, in place (one array)
+problem hamcycle
+weight mp32 (mp32 schedule entry 0 = 2147483647)
+  N     peak states     array slots       transitions        secs       trans/sec  peak RSS MiB  scratch MiB            a(N) residue
+ 23      1409045819      4322488212     1516419186091     2125.03       713600254        40414      23890.8              1476658118
+== hamcycle N=23 pass 1 (Mon Sep  7 03:03:05 AM UTC 2026)
+threads 0 (0 = one per core), prefix bits 8, min slots 2097152, in place (one array)
+problem hamcycle
+weight mp32 (mp32 schedule entry 1 = 2147483629)
+  N     peak states     array slots       transitions        secs       trans/sec  peak RSS MiB  scratch MiB            a(N) residue
+ 23      1409045819      4322488212     1516419186084     2136.87       709645447        40728      24205.4              1853807447
+== hamcycle N=23 pass 2 (Mon Sep  7 03:38:42 AM UTC 2026)
+threads 0 (0 = one per core), prefix bits 8, min slots 2097152, in place (one array)
+problem hamcycle
+weight mp32 (mp32 schedule entry 2 = 2147483587)
+  N     peak states     array slots       transitions        secs       trans/sec  peak RSS MiB  scratch MiB            a(N) residue
+ 23      1409045819      4322488212     1516419186121     2136.46       709780756        40414      23890.8              1176499922
+== hamcycle N=23 pass 3 (Mon Sep  7 04:14:18 AM UTC 2026)
+threads 0 (0 = one per core), prefix bits 8, min slots 2097152, in place (one array)
+problem hamcycle
+weight mp32 (mp32 schedule entry 3 = 2147483579)
+  N     peak states     array slots       transitions        secs       trans/sec  peak RSS MiB  scratch MiB            a(N) residue
+ 23      1409045819      4322488212     1516419186011     2128.10       712571099        40728      24205.4              1383516104
+== hamcycle N=23 pass 4 (Mon Sep  7 04:49:46 AM UTC 2026)
+threads 0 (0 = one per core), prefix bits 8, min slots 2097152, in place (one array)
+problem hamcycle
+weight mp32 (mp32 schedule entry 4 = 2147483563)
+  N     peak states     array slots       transitions        secs       trans/sec  peak RSS MiB  scratch MiB            a(N) residue
+ 23      1409045820      4322488212     1516419185750     2130.85       711650343        40729      24205.4               659105576
+== hamcycle N=23 pass 5 (Mon Sep  7 05:25:17 AM UTC 2026)
+threads 0 (0 = one per core), prefix bits 8, min slots 2097152, in place (one array)
+problem hamcycle
+weight mp32 (mp32 schedule entry 5 = 2147483549)
+  N     peak states     array slots       transitions        secs       trans/sec  peak RSS MiB  scratch MiB            a(N) residue
+ 23      1409045819      4322488212     1516419186104     2131.47       711442850        40728      24205.4              1726303326
+== hamcycle N=23 pass 6 (Mon Sep  7 06:00:49 AM UTC 2026)
+threads 0 (0 = one per core), prefix bits 8, min slots 2097152, in place (one array)
+problem hamcycle
+weight mp32 (mp32 schedule entry 6 = 2147483543)
+  N     peak states     array slots       transitions        secs       trans/sec  peak RSS MiB  scratch MiB            a(N) residue
+ 23      1409045820      4322488212     1516419186051     2144.63       707076890        40728      24205.4               504666713
+== hamcycle N=23 pass 7 (Mon Sep  7 06:36:33 AM UTC 2026)
+threads 0 (0 = one per core), prefix bits 8, min slots 2097152, in place (one array)
+problem hamcycle
+weight mp32 (mp32 schedule entry 7 = 2147483497)
+  N     peak states     array slots       transitions        secs       trans/sec  peak RSS MiB  scratch MiB            a(N) residue
+ 23      1409045820      4322488212     1516419186108     2133.59       710737262        40729      24205.4               757658657
+== hamcycle N=23 pass 8 (Mon Sep  7 07:12:07 AM UTC 2026)
+threads 0 (0 = one per core), prefix bits 8, min slots 2097152, in place (one array)
+problem hamcycle
+weight mp32 (mp32 schedule entry 8 = 2147483489)
+  N     peak states     array slots       transitions        secs       trans/sec  peak RSS MiB  scratch MiB            a(N) residue
+ 23      1409045820      4322488212     1516419186149     2126.74       713024559        40728      24205.4               818928130
+== hamcycle N=23 pass 9 (Mon Sep  7 07:47:34 AM UTC 2026)
+threads 0 (0 = one per core), prefix bits 8, min slots 2097152, in place (one array)
+problem hamcycle
+weight mp32 (mp32 schedule entry 9 = 2147483477)
+  N     peak states     array slots       transitions        secs       trans/sec  peak RSS MiB  scratch MiB            a(N) residue
+ 23      1409045820      4322488212     1516419186128     2131.15       711549872        40729      24205.4              1834892131
+== hamcycle N=23 pass 10 (Mon Sep  7 08:23:05 AM UTC 2026)
+threads 0 (0 = one per core), prefix bits 8, min slots 2097152, in place (one array)
+problem hamcycle
+weight mp32 (mp32 schedule entry 10 = 2147483423)
+  N     peak states     array slots       transitions        secs       trans/sec  peak RSS MiB  scratch MiB            a(N) residue
+ 23      1409045819      4322488212     1516419186063     2131.63       711388853        40728      24205.4               684625678
+== hamcycle N=23 pass 11 (Mon Sep  7 08:58:36 AM UTC 2026)
+threads 0 (0 = one per core), prefix bits 8, min slots 2097152, in place (one array)
+problem hamcycle
+weight mp32 (mp32 schedule entry 11 = 2147483399)
+  N     peak states     array slots       transitions        secs       trans/sec  peak RSS MiB  scratch MiB            a(N) residue
+ 23      1409045820      4322488212     1516419186076     2131.95       711283324        40729      24205.4               118200253
+residues        12 (assuming 2 of them are redundant, per CLAUDE.md §5)
+range R         94 digits (310 bits), the product of the 10 smallest primes
+verdict         CONSISTENT
+value           3924231694060647894532092926553286517550515989932148978428996623179638255782936503022
+digits          85
+value bits      282 against R's 310 bits
+CAVEAT          only 28 bits of headroom below R (less than one 31-bit lane).
+                Every verdict above assumes the value is below R; add primes
+                before trusting one at this margin.
+expected        matches --value
+all jobs done (Mon Sep  7 09:34:08 AM UTC 2026)
+hamref w19/w21 done
+python check done

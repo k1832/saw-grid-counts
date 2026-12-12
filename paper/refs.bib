@@ -46,39 +46,59 @@
   note        = {Report Series A, September 18, 2012}
 }
 
+%% Implementation accompanying TCS-TR-A-13-64; its README says it was used to extend
+%% OEIS A007764 and A140517 in November 2013. Year 2013 is the code's own copyright
+%% line (lit/ggcount.pl: "Copyright (c) 2013 ERATO MINATO Project"), kept as the
+%% citable year.
 @misc{ggcount,
   author       = {Iwashita, Hiroaki},
   title        = {{GGCount}: A {C++} Program for Fast Computation of the Number
                   of Paths in a Grid Graph},
   year         = {2013},
-  howpublished = {\url{https://github.com/kunisura/GGCount}},
-  note         = {Implementation accompanying TCS-TR-A-13-64; used to extend
-                  OEIS A007764 and A140517 in November 2013}
+  howpublished = {\url{https://github.com/kunisura/GGCount}}
 }
 
+%% Independent computation of OEIS A007764 terms 23--25, February 22, 2013 (OEIS entry
+%% history; lit/iwashita-2013.md:102). Never written up.
 @misc{spaans2013,
   author       = {Spaans, Ruben Gr{\o}nning},
   title        = {{A007764-fast.c}},
   year         = {2013},
-  howpublished = {\url{https://github.com/stubbscroll/OEIS/blob/master/A007764-fast.c}},
-  note         = {Independent computation of OEIS A007764 terms 23--25,
-                  February 22, 2013}
+  howpublished = {\url{https://github.com/stubbscroll/OEIS/blob/master/A007764-fast.c}}
 }
 
 %% Exercise number confirmed: Knuth's SIMPATH program is published as the program
 %% for exercise 7.1.4--225, and OEIS A007764 credits Iwashita et al.'s n=22 term to
 %% "the ZDD technique based on Knuth's The Art of Computer Programming (exercise 225
-%% in 7.1.4)".  The printed exercise text itself has still not been read.
+%% in 7.1.4)".  Exercise 225 and its answer were read in Knuth's public draft,
+%% pre-fascicle 1B, revision 6 of 22 December 2008 (lit/transfer-matrix-gaps-2026-10.md):
+%% one frontier, one pass, no cut.  The Vol. 4A errata amend only the exercise's
+%% wording.  The printed answer page of the 2011 volume is still unverified.
+%% Former note (now a comment): exercise 225 of Section 7.1.4 is the SIMPATH
+%% path-enumeration procedure that Iwashita et al. reimplement.  Where the paper says
+%% we read the exercise, cite knuth2008fasc1b.
 @book{knuth2011taocp4a,
   author    = {Knuth, Donald E.},
   title     = {The Art of Computer Programming, Volume 4A: Combinatorial
                Algorithms, Part 1},
   publisher = {Addison-Wesley},
   address   = {Upper Saddle River, NJ},
-  year      = {2011},
-  note      = {Exercise 225 of Section 7.1.4 is the {SIMPATH} path-enumeration
-               procedure that Iwashita et al.\ reimplement
-              }
+  year      = {2011}
+}
+
+%% lit/transfer-matrix-gaps-2026-10.md, "Knuth, TAOCP 4A, 7.1.4 exercise 225": the
+%% public draft in which we read exercise 225 (p. 73) and its answer (pp. 124--125).
+%% Read from the Internet Archive capture of 2009-01-16,
+%% https://web.archive.org/web/20090116010020/http://www-cs-faculty.stanford.edu/~knuth/fasc1b.ps.gz
+%% (local lit/fasc1b.pdf; title page: "Zeroth printing (revision 6), 22 December 2008").
+@misc{knuth2008fasc1b,
+  author       = {Knuth, Donald E.},
+  title        = {The Art of Computer Programming, Volume 4, Pre-Fascicle {1B}:
+                  A Draft of Section 7.1.4: Binary Decision Diagrams},
+  howpublished = {\url{https://www-cs-faculty.stanford.edu/~knuth/fasc1b.ps.gz}},
+  year         = {2008},
+  note         = {Zeroth printing (revision 6), December 22, 2008. Read from the
+                  Internet Archive capture of January 16, 2009}
 }
 
 %% ---------------------------------------------------------------------
@@ -135,6 +155,8 @@
   publisher = {IOP Publishing}
 }
 
+%% lit/review-2026-10-18-checks.md Q6: the journal article is 2023 (Adv. Appl. Math.
+%% 148, July 2023); the arXiv preprint was first posted November 26, 2022.
 @article{guttmann2023gerrymander,
   author  = {Guttmann, Anthony J. and Jensen, Iwan},
   title   = {The gerrymander sequence, or {A348456}},
@@ -142,6 +164,7 @@
   volume  = {148},
   pages   = {102520},
   year    = {2023},
+  month   = jul,
   doi     = {10.1016/j.aam.2023.102520},
   eprint  = {2211.14482},
   archivePrefix = {arXiv},
@@ -164,7 +187,8 @@
 
 %% Bibliographic record verified against Crossref.  The body text has still not been
 %% obtained; the method classification comes from the abstract and later descriptions
-%% (lit/bmgj-2005.md sec. 6d).
+%% (lit/bmgj-2005.md sec. 6d).  Body still unread as of 2026-10-18: IOP marks it free
+%% to read, but scripted fetches hit a bot check (lit/transfer-matrix-gaps-2026-10.md).
 @article{enting1980finite,
   author  = {Enting, I. G.},
   title   = {Generating functions for enumerating self-avoiding rings on the
@@ -176,6 +200,20 @@
   year    = {1980},
   doi     = {10.1088/0305-4470/13/12/021},
   }
+
+%% lit/transfer-matrix-gaps-2026-10.md (local copy cond-mat_9905291.pdf), sec. 2:
+%% polygons enumerated "by moving the intersection so as to add one vertex at a
+%% time", update rules "identical to the original work" (= Enting 1980).
+@article{jensen1999polygons,
+  author  = {Jensen, Iwan and Guttmann, Anthony J.},
+  title   = {Self-avoiding polygons on the square lattice},
+  journal = {Journal of Physics A: Mathematical and General},
+  volume  = {32},
+  number  = {26},
+  pages   = {4867--4876},
+  year    = {1999},
+  doi     = {10.1088/0305-4470/32/26/305}
+}
 
 @article{conway1993algebraic,
   author  = {Conway, A. R. and Enting, I. G. and Guttmann, A. J.},
@@ -189,6 +227,8 @@
   doi     = {10.1088/0305-4470/26/7/012}
 }
 
+%% Moduli 2^62, 2^62-1, 2^62-3 combined by the Chinese remainder theorem, for precision
+%% only.
 @article{clisby2012transfer,
   author  = {Clisby, Nathan and Jensen, Iwan},
   title   = {A new transfer-matrix algorithm for exact enumerations:
@@ -200,9 +240,7 @@
   year    = {2012},
   doi     = {10.1088/1751-8113/45/11/115202},
   eprint  = {1111.5877},
-  archivePrefix = {arXiv},
-  note    = {Moduli $2^{62}$, $2^{62}-1$, $2^{62}-3$ combined by the Chinese
-             remainder theorem, for precision only}
+  archivePrefix = {arXiv}
 }
 
 @article{schram2011sawdoubler,
@@ -218,25 +256,38 @@
   archivePrefix = {arXiv}
 }
 
-@incollection{enting2009exact,
-  author    = {Enting, I. G. and Jensen, Iwan},
-  title     = {Exact Enumerations},
-  booktitle = {Polygons, Polyominoes and Polycubes},
-  editor    = {Guttmann, A. J.},
-  series    = {Lecture Notes in Physics},
-  volume    = {775},
-  chapter   = {7},
-  pages     = {143--179},
-  publisher = {Springer},
-  address   = {Dordrecht},
-  year      = {2009},
-  doi       = {10.1007/978-1-4020-9927-4_7}
+%% enting2009exact (Enting and Jensen, "Exact Enumerations", LNP 775, 2009) was
+%% dropped (adjudication CI-1): the chapter was never obtained (lit/bmgj-2005.md
+%% sec. 6d) and the paper no longer cites it.
+
+%% lit/review-2026-10-18-checks.md Q7.  Checked against arXiv v2 (May 15, 2017); the
+%% journal body was not accessible (IOP bot check).  Crossref abstract matches the
+%% arXiv abstract.  No mid-lattice cut or two-vector glue anywhere in the text; Sec. 6.1
+%% notes in passing that a fault in one modulus usually shows as a large inconsistency.
+@article{conway2017design,
+  author  = {Conway, Andrew R.},
+  title   = {The design of efficient dynamic programming and transfer matrix
+             enumeration algorithms},
+  journal = {Journal of Physics A: Mathematical and Theoretical},
+  volume  = {50},
+  number  = {35},
+  pages   = {353001},
+  year    = {2017},
+  doi     = {10.1088/1751-8121/aa8120},
+  eprint  = {1610.09806},
+  archivePrefix = {arXiv},
+  primaryClass  = {math.CO},
+  note    = {arXiv title: ``The design of efficient algorithms for enumeration''}
 }
 
 %% ---------------------------------------------------------------------
 %% Hamiltonian paths and cycles on grids (the problem variants)
 %% ---------------------------------------------------------------------
 
+%% Incumbent for OEIS A003763 at 26 x 26 vertices. Section 4 reports that this case
+%% needed the most resources, "approximately 3 core-years of CPU-time and 160 gigabytes
+%% of memory using four bytes per counter", and that the computations were bounded more
+%% by memory than by CPU time. The source gives no core count.
 @article{pettersson2014hamiltonian,
   author  = {Pettersson, Ville H.},
   title   = {Enumerating {H}amiltonian Cycles},
@@ -245,15 +296,11 @@
   number  = {4},
   pages   = {P4.7},
   year    = {2014},
-  doi     = {10.37236/4510},
-  note    = {Incumbent for OEIS A003763 at $26 \times 26$ vertices.  Section~4
-             reports that this case needed the most resources, ``approximately
-             3 core-years of CPU-time and 160 gigabytes of memory using four
-             bytes per counter'', and that the computations were bounded more
-             by memory than by CPU time
-            }
+  doi     = {10.37236/4510}
 }
 
+%% Incumbent for OEIS A120443 terms 1--17; hash table of cut-edge configurations, "in
+%% practice we could store at most ~10^8 configurations".
 @article{jacobsen2007exact,
   author  = {Jacobsen, Jesper Lykke},
   title   = {Exact enumeration of {H}amiltonian circuits, walks and chains in
@@ -266,11 +313,38 @@
   doi     = {10.1088/1751-8113/40/49/003},
   eprint  = {0709.2322},
   archivePrefix = {arXiv},
-  primaryClass  = {cond-mat.stat-mech},
-  note    = {Incumbent for OEIS A120443 terms 1--17; hash table of cut-edge
-             configurations, ``in practice we could store at most $\sim 10^8$
-             configurations''
-            }
+  primaryClass  = {cond-mat.stat-mech}
+}
+
+%% lit/transfer-matrix-gaps-2026-10.md: read in full (Russian) from the Wayback
+%% capture of 2018-04-24, because jip.ru returns 403.  One sweep; the halving is
+%% the mirror symmetry of the frontier row (p. 484, p. 490).
+@article{karavaev2011cycles,
+  author  = {Karavaev, A. M.},
+  title   = {Encoding of states in the transfer matrix method for counting
+             {H}amiltonian cycles on rectangular grids, cylinders and tori},
+  journal = {Informatsionnye Protsessy},
+  volume  = {11},
+  number  = {4},
+  pages   = {476--499},
+  year    = {2011},
+  url     = {https://web.archive.org/web/20180424143624/http://www.jip.ru/2011/476-499-2011.pdf},
+  note    = {In Russian}
+}
+
+%% lit/transfer-matrix-gaps-2026-10.md: read in full (Russian).  Same single sweep
+%% (p. 338); its parallel scheme splits the state set, not the grid (pp. 342--343).
+@article{karavaev2011paths,
+  author  = {Karavaev, A. M.},
+  title   = {An improved transfer matrix method for counting {H}amiltonian
+             paths on rectangular grids and cylinders},
+  journal = {Informatsionnye Protsessy},
+  volume  = {11},
+  number  = {3},
+  pages   = {336--347},
+  year    = {2011},
+  url     = {https://web.archive.org/web/20180423221254/http://www.jip.ru/2011/336-347-2011.pdf},
+  note    = {In Russian}
 }
 
 %% ---------------------------------------------------------------------
@@ -321,14 +395,15 @@
 %% Integrity, verification and fault tolerance
 %% ---------------------------------------------------------------------
 
+%% Generalizes the Gerbicz--Pietrzak scheme beyond power-of-two exponents; deployed at
+%% PrimeGrid (Genefer), not GIMPS (lit/2209.15623.txt sec. 5.3).  GIMPS is cited through
+%% gimps:math, gimps:news2020 and prime95:whatsnew (lit/review-2026-10-18-checks.md Q3).
+%% The paper gives no wall clock per test.
 @article{li2022modexp,
   author  = {Li, Darren and Gallot, Yves},
   title   = {An Efficient Modular Exponentiation Proof Scheme},
   journal = {arXiv preprint arXiv:2209.15623},
-  year    = {2022},
-  note    = {Generalizes the Gerbicz--Pietrzak scheme beyond power-of-two
-             exponents; deployed at PrimeGrid. The citable reference for
-             GIMPS-style error checking and PRP proofs replacing double-checking}
+  year    = {2022}
 }
 
 @inproceedings{pietrzak2019vdf,
@@ -344,6 +419,52 @@
   doi       = {10.4230/LIPIcs.ITCS.2019.60},
   }
 
+%% lit/review-2026-10-18-checks.md Q10.  VERSIONS section: under Linux,
+%% POSIX_FADV_RANDOM disables file readahead entirely, and the change affects the whole
+%% file but not other open file handles to it.
+@misc{manpages:posixfadvise,
+  author       = {{The Linux man-pages project}},
+  title        = {posix\_fadvise(2): predeclare an access pattern for file data},
+  howpublished = {Linux man-pages 6.19, February 8, 2026,
+                  \url{https://man7.org/linux/man-pages/man2/posix_fadvise.2.html}},
+  year         = {2026},
+  note         = {Accessed October 18, 2026}
+}
+
+%% lit/review-2026-10-18-checks.md Q3.  Undated page; the quoted passage is under "PRP
+%% (Probable Prime) Testing": PRP first-time tests from 2018 with Gerbicz error checking,
+%% and "In 2020 proofs were added to the GIMPS software".
+@misc{gimps:math,
+  author       = {{Great Internet Mersenne Prime Search}},
+  title        = {Mersenne Prime Search: The Math},
+  howpublished = {\url{https://www.mersenne.org/various/math.php}},
+  year         = {2026},
+  note         = {Section ``PRP (Probable Prime) Testing''. Accessed October 18, 2026}
+}
+
+%% lit/review-2026-10-18-checks.md Q3.  Dated news item on the GIMPS home page: PRP
+%% proofs (after Pietrzak) remove the second test.
+@misc{gimps:news2020,
+  author       = {{Great Internet Mersenne Prime Search}},
+  title        = {{BIG} Changes Are Here! {Prime95} version 30.3 released},
+  howpublished = {News item of September 10, 2020, \url{https://www.mersenne.org/}},
+  year         = {2020},
+  note         = {Accessed October 18, 2026}
+}
+
+%% lit/review-2026-10-18-checks.md Q3.  The release notes are undated per version:
+%% version 29.4 introduces Gerbicz error checking, versions 30.1--30.3 introduce PRP
+%% proofs.  The 29.4 announcement is dated November 3, 2017
+%% (mersenneforum.org/showthread.php?t=22683).
+@misc{prime95:whatsnew,
+  author       = {{Great Internet Mersenne Prime Search}},
+  title        = {{Prime95} release notes, versions 29.4 to 30.3},
+  howpublished = {\url{https://www.mersenne.org/download/whatsnew_303b6.txt}},
+  year         = {2020},
+  note         = {Accessed October 18, 2026}
+}
+
+%% About 490 million sub-results, each separately verifiable on a CPU.
 @article{vanhirtum2024d9,
   author  = {Van Hirtum, Lennart and De Causmaecker, Patrick and Goemaere, Jens
              and Kenter, Tobias and Riebler, Heinrich and Lass, Michael and
@@ -357,10 +478,11 @@
   year    = {2024},
   doi     = {10.1145/3674147},
   eprint  = {2304.03039},
-  archivePrefix = {arXiv},
-  note    = {About 490 million sub-results, each separately verifiable on a CPU}
+  archivePrefix = {arXiv}
 }
 
+%% Independent, concurrent computation by a different method. This preprint appeared on
+%% April 3, 2023, three days before vanhirtum2024d9 (arXiv:2304.03039, April 6, 2023).
 @article{jaekel2023d9,
   author  = {J{\"a}kel, Christian},
   title   = {A computation of the ninth {D}edekind number},
@@ -370,13 +492,12 @@
   year    = {2023},
   doi     = {10.1016/j.jaca.2023.100006},
   eprint  = {2304.00895},
-  archivePrefix = {arXiv},
-  note    = {Independent, concurrent computation by a different method.  This
-             preprint appeared on April 3, 2023, three days \emph{before}
-             \cite{vanhirtum2024d9} (arXiv:2304.03039, April 6, 2023)
-            }
+  archivePrefix = {arXiv}
 }
 
+%% Q(27) = 234,907,967,154,122,528 (OEIS A000170), completed September 19, 2016 after
+%% "slightly more than a year" on FPGAs (project README, github.com/preusser/q27;
+%% lit/review-2026-10-18-checks.md Q4).
 @article{preusser2017queens,
   author  = {Preu{\ss}er, Thomas B. and Engelhardt, Matthias R.},
   title   = {Putting Queens in Carry Chains, No.~27},
@@ -386,41 +507,30 @@
   pages   = {185--201},
   year    = {2017},
   doi     = {10.1007/s11265-016-1176-8},
-  note    = {Published online September 3, 2016, in print August 2017.
-             $Q(27) = 234{,}907{,}967{,}154{,}122{,}528$ (OEIS A000170), computed
-             on FPGAs over more than a year and left unconfirmed for about nine
-             years
-            }
+  note    = {Published online September 3, 2016, in print August 2017}
 }
 
+%% The abstract reports verifying the 27-Queens count in 28.4 days on eight RTX 5090
+%% GPUs, confirming Preusser and Engelhardt's result; run log dated September 15, 2025.
+%% Unrefereed preprint, v1 only, total only, no subtotals (lit/review-2026-10-18-checks.md Q4).
 @article{nqueens2025gpu,
   author  = {Yao, Guangchao and Li, Yali},
   title   = {High-Performance {N}-Queens Solver on {GPU}: Iterative {DFS} with
              Zero Bank Conflicts},
   journal = {arXiv preprint arXiv:2511.12009},
-  year    = {2025},
-  eprint  = {2511.12009},
-  archivePrefix = {arXiv},
-  primaryClass  = {cs.DC},
-  note    = {The abstract reports verifying the 27-Queens count in 28.4 days on
-             eight RTX 5090 GPUs, confirming Preu{\ss}er and Engelhardt's result
-            }
+  year    = {2025}
 }
 
+%% Meta fleet study over more than 18 months: hundreds of CPUs found to corrupt data
+%% silently across hundreds of thousands of machines, attributed to silicon
+%% manufacturing defects rather than particle strikes.
 @article{dixit2021sdc,
   author  = {Dixit, Harish Dattatraya and Pendharkar, Sneha and Beadon, Matt
              and Mason, Chris and Chakravarthy, Tejasvi and Muthiah, Bharath
              and Sankar, Sriram},
   title   = {Silent Data Corruptions at Scale},
   journal = {arXiv preprint arXiv:2102.11245},
-  year    = {2021},
-  eprint  = {2102.11245},
-  archivePrefix = {arXiv},
-  primaryClass  = {cs.AR},
-  note    = {Meta fleet study over more than 18 months: hundreds of CPUs found
-             to corrupt data silently across hundreds of thousands of machines,
-             attributed to silicon manufacturing defects rather than particle
-             strikes}
+  year    = {2021}
 }
 
 @inproceedings{hochschild2021cores,
@@ -458,6 +568,50 @@
   doi     = {10.1109/TC.1984.1676475}
 }
 
+%% lit/review-2026-10-18-checks.md Q1(b).  Body not read: no DOI, no open copy.  Record
+%% as cited in Ji, Mascagni and Li, arXiv:1705.10449, ref. [16], which restates the
+%% method (random-vector verification of a matrix product).
+@inproceedings{freivalds1977probabilistic,
+  author    = {Freivalds, R{\=u}si{\c{n}}{\v{s}}},
+  title     = {Probabilistic Machines Can Use Less Running Time},
+  booktitle = {Information Processing 77, Proceedings of the IFIP Congress 77},
+  pages     = {839--842},
+  publisher = {North-Holland},
+  year      = {1977}
+}
+
+%% lit/review-2026-10-18-checks.md Q1(c).  arXiv v1 read; CLUSTER version record from
+%% Crossref.  One checksum vector, about one extra addition per stencil operation, under
+%% 8% measured overhead; catches stored data corrupted between iterations.
+@inproceedings{cavelan2019stencil,
+  author    = {Cavelan, Aur{\'e}lien and Ciorba, Florina M.},
+  title     = {Algorithm-Based Fault Tolerance for Parallel Stencil Computations},
+  booktitle = {2019 IEEE International Conference on Cluster Computing (CLUSTER)},
+  pages     = {1--11},
+  publisher = {IEEE},
+  year      = {2019},
+  doi       = {10.1109/CLUSTER.2019.8891034},
+  eprint    = {1909.00709},
+  archivePrefix = {arXiv},
+  primaryClass  = {cs.DC}
+}
+
+%% lit/review-2026-10-18-checks.md Q1(d).  Author preprint read in full (local
+%% lit/scholl2016.pdf).  The column checksum vector w^T A is computed once per matrix and
+%% pays off when the matrix is reused (iterative solvers).
+@inproceedings{scholl2016sparse,
+  author    = {Sch{\"o}ll, Alexander and Braun, Claus and Kochte, Michael A. and
+               Wunderlich, Hans-Joachim},
+  title     = {Efficient Algorithm-Based Fault Tolerance for Sparse Matrix
+               Operations},
+  booktitle = {46th Annual IEEE/IFIP International Conference on Dependable
+               Systems and Networks (DSN 2016)},
+  pages     = {251--262},
+  publisher = {IEEE},
+  year      = {2016},
+  doi       = {10.1109/DSN.2016.31}
+}
+
 @article{krishna1992rrns,
   author  = {Krishna, Hari and Lin, Kuo-Yu and Sun, Jenn-Dong},
   title   = {A Coding Theory Approach to Error Control in Redundant Residue
@@ -470,6 +624,44 @@
   year    = {1992},
   doi     = {10.1109/82.204106},
   }
+
+%% lit/review-2026-10-18-checks.md Q9.  Author-deposited copy read: the necessary and
+%% sufficient condition for correcting a single residue digit; credits Mandelbaum with
+%% the case of two redundant moduli.
+@article{barsi1973rrns,
+  author  = {Barsi, Ferruccio and Maestrini, Piero},
+  title   = {Error Correcting Properties of Redundant Residue Number Systems},
+  journal = {IEEE Transactions on Computers},
+  volume  = {C-22},
+  number  = {3},
+  pages   = {307--315},
+  year    = {1973},
+  doi     = {10.1109/T-C.1973.223711}
+}
+
+%% lit/review-2026-10-18-checks.md Q9.  Record only (Crossref); body not accessed.
+@article{watson1966selfchecked,
+  author  = {Watson, R. W. and Hastings, C. W.},
+  title   = {Self-checked computation using residue arithmetic},
+  journal = {Proceedings of the IEEE},
+  volume  = {54},
+  number  = {12},
+  pages   = {1920--1931},
+  year    = {1966},
+  doi     = {10.1109/PROC.1966.5275}
+}
+
+%% lit/review-2026-10-18-checks.md Q9.  Record only (Crossref); body not accessed.
+@article{mandelbaum1972residue,
+  author  = {Mandelbaum, David},
+  title   = {Error Correction in Residue Arithmetic},
+  journal = {IEEE Transactions on Computers},
+  volume  = {C-21},
+  number  = {6},
+  pages   = {538--545},
+  year    = {1972},
+  doi     = {10.1109/TC.1972.5009006}
+}
 
 @article{mcconnell2011certifying,
   author  = {McConnell, Ross M. and Mehlhorn, Kurt and N{\"a}her, Stefan and
@@ -514,6 +706,44 @@
   doi       = {10.4230/LIPIcs.SAT.2023.6}
 }
 
+%% lit/review-2026-10-18-checks.md Q2.  Read in full (open access, CC-BY 4.0).  The
+%% certified count is the number of solutions logged (Theorem 9); counting without
+%% enumerating is sketched as future work.  No timing or proof-size figures.
+@inproceedings{mccreesh2026enumeration,
+  author    = {McCreesh, Ciaran and Nordstr{\"o}m, Jakob and Oertel, Andy and
+               Tan, Yong Kiam},
+  title     = {Proof Logging for Projected Enumeration (and Counting?) Problems in
+               {VeriPB}},
+  booktitle = {32nd International Conference on Principles and Practice of
+               Constraint Programming (CP 2026)},
+  series    = {LIPIcs},
+  volume    = {379},
+  pages     = {43:1--43:21},
+  publisher = {Schloss Dagstuhl -- Leibniz-Zentrum f{\"u}r Informatik},
+  year      = {2026},
+  doi       = {10.4230/LIPIcs.CP.2026.43}
+}
+
+%% lit/review-2026-10-18-checks.md Q2.  Read in full (open access).  Optimisation only
+%% (knapsack, longest path, interval scheduling); "several lines of text" per entry and
+%% transition; verification "a little below a thousand states and transitions per
+%% second"; counting named as an open question.
+@inproceedings{demirovic2024dp,
+  author    = {Demirovi{\'c}, Emir and McCreesh, Ciaran and McIlree, Matthew J. and
+               Nordstr{\"o}m, Jakob and Oertel, Andy and Sidorov, Konstantin},
+  title     = {Pseudo-Boolean Reasoning About States and Transitions to Certify
+               Dynamic Programming and Decision Diagram Algorithms},
+  booktitle = {30th International Conference on Principles and Practice of
+               Constraint Programming (CP 2024)},
+  series    = {LIPIcs},
+  volume    = {307},
+  pages     = {9:1--9:21},
+  publisher = {Schloss Dagstuhl -- Leibniz-Zentrum f{\"u}r Informatik},
+  year      = {2024},
+  doi       = {10.4230/LIPIcs.CP.2024.9}
+}
+
+%% DRAT proof of about 200 TB.
 @inproceedings{heule2016pythagorean,
   author    = {Heule, Marijn J. H. and Kullmann, Oliver and Marek, Victor W.},
   title     = {Solving and Verifying the {B}oolean {P}ythagorean Triples Problem
@@ -523,10 +753,11 @@
   volume    = {9710},
   pages     = {228--245},
   year      = {2016},
-  doi       = {10.1007/978-3-319-40970-2_15},
-  note      = {DRAT proof of about 200\,TB}
+  doi       = {10.1007/978-3-319-40970-2_15}
 }
 
+%% DRAT proof exceeding 2 PB; LRAT checked with an ACL2-verified checker at about 36
+%% CPU-years.
 @inproceedings{heule2018schur,
   author    = {Heule, Marijn J. H.},
   title     = {Schur Number Five},
@@ -536,17 +767,15 @@
   pages     = {6598--6606},
   publisher = {AAAI Press},
   year      = {2018},
-  doi       = {10.1609/aaai.v32i1.12209},
-  note      = {DRAT proof exceeding 2\,PB; LRAT checked with an ACL2-verified
-               checker at about 36 CPU-years}
+  doi       = {10.1609/aaai.v32i1.12209}
 }
 
+%% S(5) = 47,176,870; the proof is verified in Coq/Rocq.
 @article{bbchallenge2025bb5,
   author  = {{The bbchallenge Collaboration}},
   title   = {Determination of the Fifth Busy Beaver Value},
   journal = {arXiv preprint arXiv:2509.12337},
-  year    = {2025},
-  note    = {$S(5) = 47{,}176{,}870$; the proof is verified in Coq/Rocq}
+  year    = {2025}
 }
 
 %% ---------------------------------------------------------------------
@@ -623,6 +852,8 @@
                \url{https://eprint.iacr.org/2023/1216}}
 }
 
+%% Automaton states and transitions in a verifier-derivable lookup table, folded via
+%% Nova; documents up to 32M characters (lit/certified-enumeration.md).
 @inproceedings{angel2024reef,
   author    = {Angel, Sebastian and Ioannidis, Eleftherios and
                Margolin, Elizabeth and Setty, Srinath and Woods, Jess},
@@ -630,9 +861,7 @@
   booktitle = {33rd USENIX Security Symposium (USENIX Security '24)},
   pages     = {3801--3818},
   publisher = {USENIX Association},
-  year      = {2024},
-  note      = {Automaton states and transitions in a verifier-derivable lookup
-               table, folded via Nova; documented up to $3 \times 10^7$ steps}
+  year      = {2024}
 }
 
 @inproceedings{kothapalli2022nova,
@@ -650,6 +879,8 @@
 %% Surveys used as negative evidence in the related-work section
 %% ---------------------------------------------------------------------
 
+%% Computes four new terms of A348456. Section 3 discusses optimisations for
+%% implementing the transfer-matrix method; none of them cuts the lattice mid-sweep.
 @article{kauers2022gerrymander,
   author  = {Kauers, Manuel and Koutschan, Christoph and Spahn, George},
   title   = {How Does the Gerrymander Sequence Continue?},
@@ -658,16 +889,89 @@
   number  = {9},
   pages   = {Article 22.9.7},
   year    = {2022},
-  url     = {https://cs.uwaterloo.ca/journals/JIS/VOL25/Kauers/kauers6.html},
-  note    = {Computes four new terms of A348456.  Section~3 discusses
-             optimisations for implementing the transfer-matrix method; none of
-             them cuts the lattice mid-sweep}
+  url     = {https://cs.uwaterloo.ca/journals/JIS/VOL25/Kauers/kauers6.html}
+}
+
+%% ---------------------------------------------------------------------
+%% Hardware documentation: error-correcting memory and drive endurance
+%% (from lit/hardware-sources.md, read 2026-10-17).  google:host-errors was
+%% dropped (adjudication CI-6): it does not say Google's memory is ECC.
+%% ---------------------------------------------------------------------
+
+%% lit/hardware-sources.md, "Hetzner": the model the 5950X servers derive from.
+%% Supports only "the provider's product page lists ECC"; not a measurement.
+%% The archived page lists the AMD Ryzen 9 5950X with "128 GB DDR4 ECC".
+@misc{hetzner:ax101,
+  author       = {{Hetzner Online GmbH}},
+  title        = {Dedicated Root Server {AX101}},
+  howpublished = {Product page, archived by the Internet Archive on June 14,
+                  2021,
+                  \url{https://web.archive.org/web/20210614052833/https://www.hetzner.com/dedicated-rootserver/ax101}},
+  year         = {2021},
+  note         = {The live address no longer serves the page. Accessed October 17, 2026}
+}
+
+%% lit/hardware-sources.md, "Google Cloud": a general statement given as an
+%% example; it names no machine family.
+@misc{google:sdc,
+  author       = {{Google LLC}},
+  title        = {Silent Data Corruption},
+  howpublished = {Google Cloud Platform Console Help,
+                  \url{https://support.google.com/cloud/answer/10759085}},
+  year         = {2026},
+  note         = {Undated page. Accessed October 17, 2026}
+}
+
+%% lit/hardware-sources.md, "Google Cloud", background item (local
+%% lit/schroeder2009dram.pdf).  Google's fleet, 2006--2008, ECC memory.  A field
+%% study of DRAM errors in general; it cannot support a claim about any one machine.
+@inproceedings{schroeder2009dram,
+  author    = {Schroeder, Bianca and Pinheiro, Eduardo and Weber, Wolf-Dietrich},
+  title     = {{DRAM} Errors in the Wild: A Large-Scale Field Study},
+  booktitle = {Proceedings of the Eleventh International Joint Conference on
+               Measurement and Modeling of Computer Systems
+               (SIGMETRICS/Performance '09)},
+  pages     = {193--204},
+  publisher = {ACM},
+  year      = {2009},
+  doi       = {10.1145/1555349.1555372}
+}
+
+%% lit/review-2026-10-18-checks.md Q8.  USENIX PDF read in full.  1.53 million hard disk
+%% drives behind a NetApp storage stack over 41 months; more than 400,000 checksum
+%% mismatches.  Hard disks, not NVMe SSDs.
+@inproceedings{bairavasundaram2008corruption,
+  author    = {Bairavasundaram, Lakshmi N. and Goodson, Garth R. and
+               Schroeder, Bianca and Arpaci-Dusseau, Andrea C. and
+               Arpaci-Dusseau, Remzi H.},
+  title     = {An Analysis of Data Corruption in the Storage Stack},
+  booktitle = {6th USENIX Conference on File and Storage Technologies (FAST '08)},
+  pages     = {223--238},
+  publisher = {USENIX Association},
+  year      = {2008},
+  url       = {https://www.usenix.org/legacy/event/fast08/tech/full_papers/bairavasundaram/bairavasundaram.pdf},
+  note      = {Extended version: ACM Transactions on Storage 4(3), 2008,
+               doi:10.1145/1416944.1416947}
+}
+
+%% lit/hardware-sources.md, "Drive endurance": base model KCD71RUG3T84, DWPD 1,
+%% warranty 5 years, no TBW printed (the paper's 7,008 TB is derived).
+@misc{kioxia:cd7r,
+  author       = {{KIOXIA Corporation}},
+  title        = {{KIOXIA CD7-R} Series (2.5-inch): Data Center {NVMe} Read
+                  Intensive {SSD}, Product Brief},
+  howpublished = {\url{https://www.kioxia.com/content/dam/kioxia/shared/business/ssd/data-center-ssd/asset/productbrief/dSSD-CD7-R-U.2-product-brief.pdf}},
+  year         = {2023},
+  note         = {Rev.~1.2. Accessed October 17, 2026}
 }
 
 %% ---------------------------------------------------------------------
 %% OEIS entries (ground truth; b-files only)
 %% ---------------------------------------------------------------------
 
+%% Terms 1--20 by I. Jensen; 21--22 by H. Iwashita, J. Kawahara and S. Minato
+%% (September 18, 2012); 23--25 by R. G. Spaans (February 22, 2013); 26 and 27 by H.
+%% Iwashita (April 11, 2013 and November 18, 2013).
 @misc{oeis:A007764,
   author       = {{OEIS Foundation Inc.}},
   title        = {Entry {A007764}: Number of nonintersecting (or self-avoiding)
@@ -675,24 +979,21 @@
   howpublished = {The On-Line Encyclopedia of Integer Sequences,
                   \url{https://oeis.org/A007764}},
   year         = {2026},
-  note         = {Version~\#143, April 16, 2025. Terms 1--20 by I. Jensen;
-                  21--22 by H. Iwashita, J. Kawahara and S. Minato (September
-                  18, 2012); 23--25 by R. G. Spaans (February 22, 2013); 26 and
-                  27 by H. Iwashita (April 11, 2013 and November 18, 2013).
-                  Accessed August 31, 2026}
+  note         = {Version~\#143, April 16, 2025. Accessed August 31, 2026}
 }
 
+%% Terms 20--26 by H. Iwashita, April 26, 2013 and November 18, 2013.
 @misc{oeis:A140517,
   author       = {{OEIS Foundation Inc.}},
   title        = {Entry {A140517}: Number of cycles in an $n \times n$ grid},
   howpublished = {The On-Line Encyclopedia of Integer Sequences,
                   \url{https://oeis.org/A140517}},
   year         = {2026},
-  note         = {Version~\#53, February 16, 2025. Terms 20--26 by
-                  H. Iwashita, April 26, 2013 and November 18, 2013. Accessed
-                  August 31, 2026}
+  note         = {Version~\#53, February 16, 2025. Accessed August 31, 2026}
 }
 
+%% Record term n = 13; a(12) and a(13) from Pettersson, 2014.  Rechecked 2026-10-18: the
+%% b-file still ends at n = 13, no pending drafts (lit/review-2026-10-18-checks.md Q5).
 @misc{oeis:A003763,
   author       = {{OEIS Foundation Inc.}},
   title        = {Entry {A003763}: Number of (undirected) {H}amiltonian cycles
@@ -700,11 +1001,12 @@
   howpublished = {The On-Line Encyclopedia of Integer Sequences,
                   \url{https://oeis.org/A003763}},
   year         = {2026},
-  note         = {Version~\#93, May 30, 2026. Record term $n = 13$; $a(12)$ and
-                  $a(13)$ from Pettersson, 2014. b-file accessed September 6,
-                  2026}
+  note         = {Version~\#93, May 30, 2026. b-file accessed September 6, 2026}
 }
 
+%% Equals A121788(2n) for n > 0. The entry has no uploaded b-file, so the one the OEIS
+%% serves is synthesized from the entry data; A121788's b-file is the ground truth we
+%% test against.
 @misc{oeis:A001184,
   author       = {{OEIS Foundation Inc.}},
   title        = {Entry {A001184}: Number of simple {H}amiltonian paths
@@ -713,12 +1015,12 @@
   howpublished = {The On-Line Encyclopedia of Integer Sequences,
                   \url{https://oeis.org/A001184}},
   year         = {2026},
-  note         = {Version~\#19, January 30, 2022. Equals A121788$(2n)$ for
-                  $n > 0$. The entry has no uploaded b-file, so the one the OEIS
-                  serves is synthesized from the entry data; A121788's b-file is
-                  the ground truth we test against. Accessed September 6, 2026}
+  note         = {Version~\#19, January 30, 2022. Accessed September 6, 2026}
 }
 
+%% The entry says "Crossing Hamiltonian walks"; reading them as the corner-to-corner
+%% paths of maximum length in an n x n grid of cells is ours. The b-file gives
+%% terms 1--17, taken from I. Jensen's series tables.
 @misc{oeis:A121788,
   author       = {{OEIS Foundation Inc.}},
   title        = {Entry {A121788}: ``Crossing {H}amiltonian walks'' on the
@@ -726,25 +1028,23 @@
   howpublished = {The On-Line Encyclopedia of Integer Sequences,
                   \url{https://oeis.org/A121788}},
   year         = {2026},
-  note         = {Version~\#9, January 10, 2019. These are the corner-to-corner
-                  paths of maximum length in an $n \times n$ grid of cells; the
-                  b-file gives terms 1--17, taken from I. Jensen's series
-                  tables. Accessed September 6, 2026}
+  note         = {Version~\#9, January 10, 2019. Accessed September 6, 2026}
 }
 
+%% Record term n = 11; a(8)--a(11) from Guttmann and Jensen.  The entry links their arXiv
+%% preprint (2022); the journal article is 2023 (lit/review-2026-10-18-checks.md Q6).
 @misc{oeis:A348456,
   author       = {{OEIS Foundation Inc.}},
   title        = {Entry {A348456}: Number of ways to dissect a $2n \times 2n$
-                  chessboard into two polyominoes each of area $2n^2$
-                  (the gerrymander sequence)},
+                  chessboard into two polyominoes each of area $2n^2$},
   howpublished = {The On-Line Encyclopedia of Integer Sequences,
                   \url{https://oeis.org/A348456}},
   year         = {2026},
-  note         = {Version~\#55, October 24, 2025. Record term $n = 11$;
-                  $a(8)$--$a(11)$ from Guttmann and Jensen, 2022. Accessed
-                  September 6, 2026}
+  note         = {Version~\#55, October 24, 2025. Accessed September 6, 2026}
 }
 
+%% Terms 1--17 by J. L. Jacobsen, 2007; term 18 by O. R. Bellwood, October 1--2, 2025,
+%% with no method, paper or code recorded in the entry history.
 @misc{oeis:A120443,
   author       = {{OEIS Foundation Inc.}},
   title        = {Entry {A120443}: Number of (undirected) {H}amiltonian paths
@@ -752,8 +1052,5 @@
   howpublished = {The On-Line Encyclopedia of Integer Sequences,
                   \url{https://oeis.org/A120443}},
   year         = {2026},
-  note         = {Version~\#65, May 30, 2026. Terms 1--17 by J. L. Jacobsen,
-                  2007; term 18 by O. R. Bellwood, October 1--2, 2025, with no
-                  method, paper or code recorded in the entry history. Accessed
-                  September 6, 2026}
+  note         = {Version~\#65, May 30, 2026. Accessed September 6, 2026}
 }

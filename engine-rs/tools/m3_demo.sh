@@ -23,7 +23,10 @@
 #   setsid nohup tools/m3_demo.sh > m3demo.log 2>&1 &
 #
 # The whole thing scales down for a smoke test — `N=14 CAP=4M SPLIT=7
-# tools/m3_demo.sh` is ~40 s and ~1 GB, and exercises every case.
+# tools/m3_demo.sh` exercises every case. Measured on the desktop with the
+# release build already compiled (artifacts/repro/m3-demo-2026-10-18.log):
+# 9.33 s wall clock, six passes of 153,927,360 B written (~0.92 GB), about
+# 25 MB peak resident, 25 MB left on disk at the end.
 set -uo pipefail
 cd "$(dirname "$0")/.."
 

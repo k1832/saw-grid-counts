@@ -1,0 +1,12 @@
+# Sum-check prototype (sumcheck.py, honest and tampered runs), desktop, 2026-10-17 17:57 UTC, git 978f4b0
+# python3 3.12.3; verify_chain(N) with N = cells per side; modulus 2^61-1
+# The verifier of this toy evaluates each layer's matrix extension by scanning the sparse matrix (sumcheck.py docstring).
+honest   N=1 cells (2 vertices): True - answer 2 certified through 6 layers (0.0s)
+honest   N=2 cells (3 vertices): True - answer 12 certified through 15 layers (0.0s)
+honest   N=3 cells (4 vertices): True - answer 184 certified through 28 layers (0.0s)
+honest   N=4 cells (5 vertices): True - answer 8512 certified through 45 layers (0.0s)
+honest   N=5 cells (6 vertices): True - answer 1262816 certified through 66 layers (0.0s)
+honest   N=6 cells (7 vertices): True - answer 575780564 certified through 91 layers (0.1s)
+honest   N=7 cells (8 vertices): True - answer 789360053252 certified through 120 layers (0.4s)
+honest   N=8 cells (9 vertices): True - answer 3266598486981642 certified through 153 layers (1.6s)
+tampered N=3 cells (4 vertices), layer 14, state 2: False - sum-check round failed at layer 14 (0.0s)

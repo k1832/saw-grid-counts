@@ -1,0 +1,192 @@
+    Finished `release` profile [optimized] target(s) in 0.04s
+
+===============================================================
+== PART 1 — 6 packed2 passes of N = 14 cells (OEIS a(15)), audits on
+===============================================================
+----- pass 0
+weight packed2, pass 0: lane 0 = 2147483647, lane 1 = 2147483629
+wall clock       1.1 s (0.00 h)
+bytes written    153927360 (0.00 TB)
+peak RSS         17 MiB
+audits           4 of 240 units recomputed and compared (0.0 s, 0.7% of wall)
+run hash         81b3aa0a26d3aa1d89afabeae25f9c567d5eee64884e34cd3b4f59baf82a2b7c
+manifest mac     f8e9beba115aeca82c6cb58692d86dabba8c5cffce1e614830a26e57eb51469c
+OEIS a(15)       1058188423|91088579   [N = 14 cells, mod the run's prime(s)]
+----- pass 1
+weight packed2, pass 1: lane 0 = 2147483587, lane 1 = 2147483579
+wall clock       1.1 s (0.00 h)
+bytes written    153927360 (0.00 TB)
+peak RSS         17 MiB
+audits           4 of 240 units recomputed and compared (0.0 s, 0.7% of wall)
+run hash         e8b4065d685d3a95e6cc6f9a89131e756a106cac64e02caf6244624c535252c7
+manifest mac     36b2e401f0e364947deefc309bcf4e8e2ef132fdeef6fcf31f84e9eb6775ae21
+OEIS a(15)       260901666|1791668439   [N = 14 cells, mod the run's prime(s)]
+----- pass 2
+weight packed2, pass 2: lane 0 = 2147483563, lane 1 = 2147483549
+wall clock       1.1 s (0.00 h)
+bytes written    153927360 (0.00 TB)
+peak RSS         17 MiB
+audits           4 of 240 units recomputed and compared (0.0 s, 0.6% of wall)
+run hash         85a4daaaa13048163028ef62d01a5fb31e71a3dfefd03a291d58351dd75e11c1
+manifest mac     d3dc0dcd4b71331b0f5d1f7bf064e4809656ecbed25fab680d0df566503762c8
+OEIS a(15)       53053659|1429548177   [N = 14 cells, mod the run's prime(s)]
+----- pass 3
+weight packed2, pass 3: lane 0 = 2147483543, lane 1 = 2147483497
+wall clock       1.1 s (0.00 h)
+bytes written    153927360 (0.00 TB)
+peak RSS         17 MiB
+audits           4 of 240 units recomputed and compared (0.0 s, 0.6% of wall)
+run hash         a2fe7fa6eadedeb6041fa34b8ec4f6acb5e5fa728d50458c08b42fc90e59820b
+manifest mac     76bd8ebe6d8daab5ce06386fcdb02e93535ca6ff21763d5b62cdb2e2b40a23f9
+OEIS a(15)       1141214097|1606841513   [N = 14 cells, mod the run's prime(s)]
+----- pass 4
+weight packed2, pass 4: lane 0 = 2147483489, lane 1 = 2147483477
+wall clock       1.1 s (0.00 h)
+bytes written    153927360 (0.00 TB)
+peak RSS         17 MiB
+audits           4 of 240 units recomputed and compared (0.0 s, 0.6% of wall)
+run hash         f4b661e16b3532c372ec17ac43b0fa6e3640133114c8a9adcfcc2271b29373ba
+manifest mac     4cbe3ba8d7c59b56c12cfb0ed3ecc81a835c6a4a1aa4695f99bc63d159798e0d
+OEIS a(15)       1616780991|1724559392   [N = 14 cells, mod the run's prime(s)]
+----- pass 5
+weight packed2, pass 5: lane 0 = 2147483423, lane 1 = 2147483399
+wall clock       1.1 s (0.00 h)
+bytes written    153927360 (0.00 TB)
+peak RSS         17 MiB
+audits           4 of 240 units recomputed and compared (0.0 s, 0.6% of wall)
+run hash         29bfd28d54d317a7bef0442dc0038f2c2c5884a8bbbc6399abf2b5d35b5840a6
+manifest mac     f8f1b08eb7297e540ab71c697560496e4200cc9cd0e6a1099e8732b21dd3e3dc
+OEIS a(15)       348065770|17854823   [N = 14 cells, mod the run's prime(s)]
+----- collected residues
+2147483647 1058188423 a15-pass0
+2147483629 91088579 a15-pass0
+2147483587 260901666 a15-pass1
+2147483579 1791668439 a15-pass1
+2147483563 53053659 a15-pass2
+2147483549 1429548177 a15-pass2
+2147483543 1141214097 a15-pass3
+2147483497 1606841513 a15-pass3
+2147483489 1616780991 a15-pass4
+2147483477 1724559392 a15-pass4
+2147483423 348065770 a15-pass5
+2147483399 17854823 a15-pass5
+
+===============================================================
+== PART 2 — m3verify: attestation for pass 0 (arrays retained)
+===============================================================
+run directory    /tmp/scratch/m3smoke/pass0
+problem          saw, corner-to-corner self-avoiding paths (OEIS a(15))
+N                14 cells
+split column     7
+arithmetic       packed2:2147483647:2147483629
+code             engine-rs-0.1.0 git=978f4b0fb71e421210a2465bd5896f8f83f34686 dirty
+audits           rate 0.015625, seed 6840123409045651507, 4 of 240 units recomputed
+resumes          0
+manifest mac     f8e9beba115aeca82c6cb58692d86dabba8c5cffce1e614830a26e57eb51469c
+
+--------------------------------------------------------------------------
+[ok] manifest mac chain           32 records, every line's mac verified
+[ok] run hash chain               30 phases chain to 81b3aa0a26d3aa1d89afabeae25f9c567d5eee64884e34cd3b4f59baf82a2b7c
+[ok] run finished                 30 of 30 phases, final record present
+[ok] no fault injected            the run declares no deliberate corruption
+[ok] read-back digests            each phase re-derived the digest of the array it read
+[ok] audit coverage               4 of 240 units recomputed and compared (1.67% at rate 0.015625)
+[ok] audit sample                 every one of 30 phase records matches the sample redrawn from (seed 6840123409045651507, phase, units)
+[ok] array geometry               542895 + 739833 slots recomputed from (N = 14, split 7)
+[ok] ledger total                 153927360 B written; closed form 15 * (542895 + 739833) * 8 = 153927360 B
+[ok] ledger per phase             every phase wrote its family exactly once (5918664 B on A, 4343160 B on B)
+[ok] final array digest           arr0.bin hashes to ce6cb3abaa17f5a72a05072425d4489bbec501424525deab84731559ac73fa7c
+[ok] residues (RNS)               12 residues consistent; value has 48 digits (158 bits) inside a 310-bit range
+[ok] residue binding              2 lane(s) of packed2:2147483647:2147483629: the residue file agrees with the residue= the manifest's final record commits to
+--------------------------------------------------------------------------
+13 checks, 0 failed, 0 warned, 0.01 s
+VERDICT: the run's record is internally consistent and matches the artifacts
+         on disk.
+         This is a hardware-fault integrity check, not a certificate: it
+         binds arrays, not correctness, and a prover who wanted to lie could.
+m3verify wall clock: 0.00 s, peak RSS 4492 KiB
+m3verify exit: 0
+
+===============================================================
+== PART 3 — rnscheck: 12 engine residues -> a(15), against the b-file
+===============================================================
+residues        12 (assuming 2 of them are redundant, per CLAUDE.md §5)
+range R         94 digits (310 bits), the product of the 10 smallest primes
+verdict         CONSISTENT
+value           227449714676812739631826459327989863387613323440
+digits          48
+value bits      158 against R's 310 bits
+expected        matches --value
+rnscheck exit: 0
+
+===============================================================
+== PART 4 — the tamper matrix: every check made to fire
+===============================================================
+
+--- (a) one bit flipped in a checkpointed array between phases -> resume refuses
+flipped bit 0 of byte 1048576 in /tmp/scratch/m3smoke/tamper-a/arr0.bin (20 -> 21)
+assertion `left == right` failed: checkpointed array /tmp/scratch/m3smoke/tamper-a/arr0.bin does not match its recorded hash
+OK (a) resume onto a flipped array: failed loudly (exit 101) — the checkpoint's array digest did not match the file
+
+--- (b) one bit flipped in a WRITTEN array mid-run -> the next phase's read-back digest aborts
+## FAULT INJECTION ARMED: WrittenBit { phase: 3 }
+assertion `left == right` failed: INTEGRITY FAILURE: phase 4 read /tmp/scratch/m3smoke/tamper-b/arr0.bin as digest f4bc7b62dc029fc8476f5a9f80fd40fb5abb8f8441495f7753cfb8c89cf154c1 but the phase that wrote it committed to 1d21c0839bc87af10fb32333f965df5b5f1d5b6fd144a00bcb65869f85592484. The file changed on disk between the two. Nothing from this phase has been committed.
+OK (b) flipped bit in a written array: failed loudly (exit 101) — the read-back digest caught it before phase 4 committed
+
+--- (c) one corrupted residue -> rnscheck locates and corrects it
+3c3
+< 2147483587 260901666 a15-pass1
+---
+> 2147483587 260914011 a15-pass1
+residues        12 (assuming 2 of them are redundant, per CLAUDE.md §5)
+range R         94 digits (310 bits), the product of the 10 smallest primes
+verdict         SINGLE FAULT LOCATED
+faulty residue  index 2, prime 2147483587 (a15-pass1)
+  recorded      260914011
+  should be     260901666
+value           227449714676812739631826459327989863387613323440   (reconstructed without index 2)
+digits          48
+value bits      158 against R's 310 bits
+conditional on  the value being below R. A clean set whose value is at or above R
+                produces this same verdict; the residues cannot tell the two apart.
+expected        matches --value
+OK (c) corrupted residue: failed loudly (exit 2) — the faulty lane was named and the value recovered
+
+--- (d) one edited character in the manifest -> m3verify fails
+edited the last character of manifest line 6 (a phase digest), leaving its mac alone
+[!!] manifest mac chain           manifest chain broken at line 6: recorded mac 515c9ec14f6d0c045172cce9111edd6ad1a67eafceaaf4e8bcdcd1c2bd5e67b7 but the text hashes to 313cf6cccbcaaa5499c2483c7bd74daf9b40bce87d730bdefbc73e412536ed6a
+VERDICT: FAILED. Do not use this run's residue.
+OK (d) edited manifest: failed loudly (exit 1) — the mac chain broke at the edited line
+
+--- (e) a compute fault in the second execution of an audited unit -> audit aborts
+## FAULT INJECTION ARMED: AuditReplay
+AUDIT FAILURE: phase 0 (row 0 A), unit 0 of 2 Unit { p0: 0, p1: 128, s0: 0, s1: 128 } recomputed differently at local slot 134368 of 268737: first pass 0, second pass 1. The two runs started from identical input bytes, so this is a compute fault, not a schedule bug. Nothing from this phase has been committed.
+OK (e) compute fault during an audit: failed loudly (exit 101) — the replay disagreed with the first execution
+
+--- (f) a resume that quietly changed --audit-seed -> the recomputed audit sample disagrees
+[!!] audit sample                 11 phase record(s) claim a sample the seed does not draw: phase 9 claims 1 of 2 units, the seed draws 0; phase 12 claims 1 of 2 units, the seed draws 0; phase 13 claims 0 of 2 units, the seed draws 1; phase 14 claims 1 of 2 units, the seed draws 0; phase 15 claims 0 of 2 units, the seed draws 2; phase 17 claims 1 of 2 units, the seed draws 0; phase 19 claims 2 of 2 units, the seed draws 0; phase 20 claims 1 of 2 units, the seed draws 0; phase 22 claims 1 of 2 units, the seed draws 0; phase 23 claims 2 of 2 units, the seed draws 1; phase 26 claims 0 of 2 units, the seed draws 1
+13 checks, 1 failed, 0 warned, 0.00 s
+VERDICT: FAILED. Do not use this run's residue.
+OK (f) resumed under a different audit seed: failed loudly (exit 1) — the audit counts after the break are not the ones the recorded seed draws
+
+--- (g) one digit changed in residues.txt -> the binding to the manifest breaks
+2c2
+< 2147483563 53053659 a15-pass2
+---
+> 2147483563 53053660 a15-pass2
+[!!] residue binding              prime 2147483563: the manifest commits to 53053659, the residue file says 53053660 (a15-pass2)
+13 checks, 1 failed, 0 warned, 0.00 s
+VERDICT: FAILED. Do not use this run's residue.
+OK (g) edited residue file: failed loudly (exit 1) — the file no longer says what the manifest's final record committed to
+
+--- (h) a run with --audit-rate 0 -> attests, but not as a covered run
+[??] audit coverage               no audits requested (--audit-rate 0): no spot-check re-execution covered this run, and its 60 units are unchecked by anything but the hash chain
+13 checks, 0 failed, 1 warned, 0.00 s
+VERDICT: consistent, BUT NOT FULLY COVERED. The record matches the artifacts
+           - audit coverage: no audits requested (--audit-rate 0): no spot-check re-execution covered this run, and its 60 units are unchecked by anything but the hash chain
+OK (h) unaudited run: exit 0 with 1 warning(s), and the verdict says so
+
+##### disk used by the demo
+25M	/tmp/scratch/m3smoke
+##### M3 DEMO DONE
+WALL 9.33 s MAXRSS 25724 KB

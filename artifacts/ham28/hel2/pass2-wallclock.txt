@@ -1,0 +1,9 @@
+# Wall clock of A003763(14) pass 2, which was interrupted once (see artifacts/a27/hel1/service-restarts.txt).
+# pass2.log reports only the resumed run (12089.7 s). Banner lines of campaign.log (UTC):
+#   221: === pass 2 -> /mnt/scratch/ham28-p2 (Fri Sep 25 04:40:11 PM UTC 2026) ===   first run starts
+#   279: === pass 2 -> /mnt/scratch/ham28-p2 (Tue Sep 29 04:08:52 AM UTC 2026) ===   service restarted, run resumes
+#   335: === pass 2 attested and cleaned (Tue Sep 29 07:30:28 AM UTC 2026) ===
+first run, start to restart        300521 s
+resumed run (pass2.log wall clock) 12089.7 s
+pass 2 total                       312610.7 s = 86.836 h
+cross-check, start to attested     312617 s = 86.838 h (includes the verifier)

@@ -1,0 +1,14 @@
+# Memory error-correction state of saw-hel1 (a(27) campaign box), read 2026-10-17 ~16:06 UTC
+# Sources: dmidecode -t 16/17, /sys/devices/system/edac/mc/mc0 (amd64_edac), kernel log of this boot.
+# Boot 2026-09-18 12:49:33 UTC (the box clock is Europe/Berlin, CEST: `uptime -s` printed 14:49:33),
+# before pass 0 started (saw-campaign first started 15:25:44 CEST = 13:25:44 UTC); the EDAC counters have not been reset since
+# (seconds_since_reset below), so they cover the whole campaign up to this reading.
+dmidecode -t 16: Error Correction Type: Multi-bit ECC; Maximum Capacity: 128 GB; Number Of Devices: 4
+dmidecode -t 17: 4 x Samsung M391A4G43AB1-CWE, 32 GB, DDR4, Synchronous Unbuffered (Unregistered),
+                 2666 MT/s, Total Width 72 bits, Data Width 64 bits (72 - 64 = 8 check bits per word)
+kernel: EDAC amd64: F19h_M20h detected (node 0); EDAC MC0 registered (amd64_edac), 4 x 16384 MB chip selects
+edac mc0: mc_name=F19h_M20h ce_count=0 ue_count=0 ce_noinfo_count=0 seconds_since_reset=2517390 (29.1 days)
+edac mc0 rank0..rank7: edac_mode=SECDED, ce=0, ue=0 on every rank
+# saw-hel2 (A003763(14) box, cancelled 2026-10-17) was not read this way before it went away; its
+# order confirmation lists 4 x 32 GB DDR4 ECC. Its drives were 2 x SAMSUNG MZQLB3T8HALS-00007
+# (PM983, 3.84 TB U.2), per lsblk output captured during its setup on 2026-09-18.

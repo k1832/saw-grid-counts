@@ -1,0 +1,5 @@
+# 2026-10-17T16:45:03Z: python3 tools/crt_recheck.py artifacts/ham28/hel2/residues-ham28.txt artifacts/ham28/hel2/A003763-14.txt
+moduli 16, value 118 digits / 391 bits, range of the 14 smallest 434 bits, margin 43.44 bits
+value matches every residue: True
+full reconstruction equals value: True
+leave-two-out reconstructions equal to value: 120 of 120

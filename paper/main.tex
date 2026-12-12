@@ -16,21 +16,48 @@
 %%
 %%   frontier            the boundary between the visited and the unvisited
 %%                       part of the grid, w vertices wide.
-%%   frontier state      one summary of the frontier.  NEVER "mate state",
-%%                       "signature", "profile", "boundary trace" or bare
+%%   frontier state      one summary of the frontier, including the blocked
+%%                       position, if any.  NEVER "mate state", "signature",
+%%                       "profile", "boundary trace", "boundary state" or bare
 %%                       "configuration".
-%%   slot                one position of a frontier state.
+%%   slot                one position of a frontier state.  A position of the
+%%                       count array is an "entry", never a slot.
+%%   loose end           a frontier vertex at degree one, an end of a partial
+%%                       path.
+%%   free                said of a slot that is not a loose end.
+%%   terminal vertex     a corner at which a path must end: two for a path,
+%%                       none for a cycle.
+%%   start height        the height at which the +-1 step sequence of a state's
+%%                       loose ends begins: one for paths, zero for cycles.
+%%   join                the pairing of the two loose ends of one partial path.
+%%                       Putting two states, drawings or vectors together is
+%%                       "combine"; the step that does it is the "joining
+%%                       step", and its test the "joining condition".
+%%   blocked position    the one slot, if any, inside a partial path that can
+%%                       take no edge to its right (the * of Figure 1).
 %%   layer               one edge decision applied to the whole state set.
+%%   transition          one edge decision applied to one frontier state.
 %%   row                 one grid row of the sweep, a fixed list of layers.
 %%   sweep               one traversal of the grid, row by row.
 %%   count array         the flat array of weights, one per frontier state.
+%%                       The "boundary vector" is the count array at the cut
+%%                       of the half-grid alternative (the only name for it).
+%%   live states         the reachable states, those with a non-zero count.
 %%   pass                one sweep carrying one or two residues.  NEVER use
 %%                       "run" and "pass" interchangeably: a run is an
 %%                       operating-system process, and several runs can
-%%                       execute one pass if it is resumed.
-%%   phase               one half of a row under the disk schedule.
-%%   bucket              all states agreeing on the grouping bits on one side
-%%                       of the split column.
+%%                       execute one pass if it is resumed.  One read of the
+%%                       whole array is a "traversal", and the other steps
+%%                       are "steps" (reshuffling step, joining step).
+%%   campaign            the set of passes that together compute one term.
+%%   phase               one half of a row under the disk schedule: the
+%%                       "first phase" and the "second phase", never span or
+%%                       bucket phases.
+%%   split column        the column that divides each grid row into its two
+%%                       phases.  Name a split by its number, never "coarse"
+%%                       or "fine".
+%%   bucket              short for prefix bucket.  The suffix-side groups of
+%%                       the first phase are "key pairs".
 %%   prefix key          the grouping bits of the slots left of the split
 %%                       column.  NEVER "left-hand key".
 %%   suffix key          the grouping bits of the slots from the split column
@@ -38,12 +65,54 @@
 %%   prefix bucket       all states sharing one prefix key.
 %%   unit                the block of the count array held in memory and
 %%                       computed as one item of work.
+%%   window              the range of suffix keys a unit of the first phase
+%%                       covers (see the wording rule below).
 %%   span                one contiguous positioned read or write inside a
 %%                       unit: one bucket's share of it.
-%%   audit               spot-check re-execution of a sampled unit.
-%%   manifest            the append-only, hash-chained record of a run.
-%%   attestation         the verifier's report on a finished run.
-%%   integrity layer     the four mechanisms of Section 5, together.
+%%   occupancy pattern   which slots of a state are not free.
+%%   segment             the contiguous stretch of an array file holding the
+%%                       states of one occupancy pattern (with or without the
+%%                       blocked position).  NEVER "block" in this sense.
+%%   sizing mode         the engine mode that computes, before a pass, the unit,
+%%                       memory budget and resident memory a split column and
+%%                       budget give.  NEVER the binary's flag name in prose.
+%%   spot-check re-execution  recomputing a sampled unit and comparing.  The
+%%                       only name for this mechanism (not "audit"); table
+%%                       headers say "Units re-executed".
+%%   manifest            the append-only, hash-chained file a pass writes; one
+%%                       line of it is an "entry".  NEVER "record": a record
+%%                       is an enumeration record and nothing else.
+%%   running hash        the hash a pass folds each phase's digests into;
+%%                       its value after the last phase is the "final hash".
+%%                       NEVER "run hash".
+%%   attestation         the verifier's report on a finished pass.
+%%   integrity layer     the four mechanisms of Section 5, together.  Always
+%%                       written in full, never "the layer".
+%%
+%% PROGRAMS, one name each: "the Python prototype" (the reference sweep),
+%% "the half-grid prototype", "the engine" (the production program, in memory
+%% or on disk), "the verifier", "the reconstruction tool", "the reconstruction
+%% re-check" (the separate program that repeats the reconstruction), "the
+%% separately written Hamiltonian program" (the hash-map program; it shares only the
+%% engine's modular-arithmetic types), "the drawing check" (it imports both
+%% prototypes, so never call it independent of them).
+%% STORAGE: "volume" for a network device, "drive" for a local drive, "disk"
+%% for storage in general.
+%%
+%% Four more words belong to the joining condition (Lemma lem:glue) and its
+%% proof in Appendix A.  The first two are also used from the introduction on.
+%%   walk                used alone: a corner-to-corner self-avoiding walk, identified with
+%%                       its set of edges.  "path" and "cycle" keep their
+%%                       graph-theory meaning.
+%%   partial drawing     a set of decided edges the sweep can still extend:
+%%                       degree at most two, no cycle, every vertex whose edges
+%%                       are all decided at degree 0 or 2 (1 at the corner it
+%%                       starts from).  Formal version: Definition def:app-drawing.
+%%   alternating sequence  the slots the joining test visits, following joins
+%%                       alternately in the bottom and the top state.  NEVER
+%%                       "alternating walk": a walk is corner to corner.
+%%   graph of joins      the graph on the loose-end slots and the two corners
+%%                       whose edges are the joins of both states (Appendix A).
 %%
 %% BANNED COINAGES (each was a working name in our notes and must not reach
 %% the paper): "mate-encoded", "g-schedule", "paired-bucket g-schedule",
@@ -174,5 +243,8 @@
 
 \bibliographystyle{ACM-Reference-Format}
 \bibliography{refs}
+
+\appendix
+\input{sections/appendix-glue}
 
 \end{document}

@@ -3,7 +3,8 @@
 #
 # FAILS on:  any overfull hbox (the threshold of 1pt named in the build notes
 #            is subsumed: we allow none at all), any underfull hbox, any
-#            undefined reference or citation, any missing character.
+#            undefined reference or citation, any missing character, any
+#            float too large for the page.
 # REPORTS:   overfull and underfull vboxes, which page layout can force.
 #
 # NOTE ON grep: on this host `grep` is a ugrep wrapper that treats a LaTeX
@@ -47,6 +48,9 @@ report "underfull hbox"       'Underfull \\hbox'                      fatal
 report "missing character"    'Missing character'                     fatal
 report "undefined reference"  'Warning: (Reference|Citation).*undefined|There were undefined references|There were undefined citations' fatal
 report "multiply defined"     'Warning: (Label|Citation).*multiply defined' fatal
+# A float taller than the page drifts to the end of the document with every
+# later float behind it; the log says so only in this warning.
+report "float too large"      'Float too large'                       fatal
 report "overfull vbox"        'Overfull \\vbox'                       info
 report "underfull vbox"       'Underfull \\vbox'                      info
 

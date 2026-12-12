@@ -1,43 +1,52 @@
 %% THE ENGINE
 %% Systems design, kept separate from the theory of Section 3.  Order:
-%% in-memory first, then the disk schedule, then the cost model, then the two
-%% lessons the campaigns taught.  Rules applied: numbers live in
-%% Tables 5-7 rather than in the prose, no source or log filenames, no coined
-%% names, one gloss per specialist term.
-%% Status: real prose except the two subsections marked OUTLINE.
+%% in-memory first, then the disk schedule, then the cost model, then the
+%% lessons the campaigns taught, then the implementation and its tests.  Rules
+%% applied: numbers live in the tables rather than in the prose, no source or
+%% log filenames, no coined names, one gloss per specialist term.
+%% Status: real prose.  Sources of the numbers added on 2026-10-18 are noted in comments
+%% beside them.
 \section{Computing a term: the sweep in memory and on disk}
 \label{sec:engine}
 
 \subsection{In memory}
+\label{sec:inmemory}
 
-The program stores a frontier state as a code of two bits per slot and
+The engine stores a frontier state as a code of two bits per slot and
 addresses the count array by ranking that code, using the half-split minimal
-perfect hash of Iwashita et al.  Ranking is a base offset plus one table lookup
-per half of the string, and the lookup tables are small next to the array.  At
-the record width they occupy 3.4\,GiB of address space and about 245\,MiB
-of resident memory, because they are allocated zeroed and written only at the
-codes that are valid.
+perfect hash of \citet[Sec.~4.2]{iwashita2013grid}.  Ranking is a base offset
+plus one table lookup per half of the string, and the lookup tables are small
+next to the array.  At the $\sawcount{28}$ frontier width they occupy 3.4\,GiB
+of address space and about 245\,MiB of resident memory, because they are
+allocated zeroed and written only at the codes that are valid.
 
 Arithmetic is modular.  A pass carries either one 61-bit residue per 64-bit
 array entry or two 31-bit residues in the same entry.  The two-residue mode
-retires two moduli per sweep and costs 6\% in transitions per second, which is
-a good trade, because the sweep is what costs terabytes.
+costs 6\% in transitions per second.  It carries about as many bits of modulus
+per pass as one 61-bit residue, but as two moduli, and the campaigns in this
+paper use it so that the redundant moduli of Section~\ref{sec:integrity} come
+two to a pass.
 
-Threads divide the state set rather than a work list.  Map each slot to a bit,
-zero when the slot is free and one when it holds a loose end, and group states
-by those bits outside the two columns the current layer touches.  No transition
-leaves a group.  The only writes are at the two active columns, plus at most one
-change at the far end of a pair between a left and a right end, which does not
-change the bit.  Groups are therefore independent, and the result is identical
-bit for bit to a single-threaded sweep at every thread count we tested, which
-are 1, 2, 4, 10 and 20.  Measured
-throughput is in Table~\ref{tab:engine-perf}.  The profile is bound by memory
-latency rather than by bandwidth: halving the width of an array entry does not
-double the rate.
+Threads divide the state set rather than a work list.  The invariant that makes
+this possible is the one \citet[Sec.~2.2]{jensen2003parallel} used to
+parallelise transfer-matrix enumeration, and \citet[Sec.~2.6]{guttmann2022domain}
+again: a layer can change whether a slot is occupied only at the slots its edge
+touches.  Map each slot to a bit, zero when the slot is free and one when it
+holds a loose end.  A layer writes the slots of its own edge, and at most one
+more slot, the far end of a pair, which it may change between a left end and a
+right end without changing its bit.  So grouping the states by their bits
+outside the layer's active columns, as \citet[Sec.~4.4]{iwashita2013grid} do,
+gives groups that no transition leaves.
+
+The groups are therefore independent.  At every thread count we tested, 1, 2,
+4, 10 and 20, the result is identical bit for bit to a single-threaded sweep.
+Table~\ref{tab:engine-perf} gives the measured throughput.  The profile is
+bound by memory latency rather than by bandwidth: halving the size of one array
+entry does not double the rate.
 
 \begin{table}[t]
 \caption{In-memory performance on the desktop of Table~\ref{tab:hardware}, 20
-threads, one pass per row.  ``Transitions'' counts edge decisions applied to
+threads.  Each table row is one pass.  ``Transitions'' counts edge decisions applied to
 individual states.  The first three rows carry two 31-bit residues in each
 eight-byte array entry.  The last row carries one 31-bit residue in a four-byte
 entry and updates a single array in place, which is the only way that size
@@ -57,35 +66,59 @@ Cells $\Ncells$ & Term & Array entries & Transitions/s & Peak memory \\
 \end{tabular}
 \end{table}
 
-\subsection{On disk: two phases over buckets that no layer can leave}
+\subsection{On disk: two phases over sets of states that no layer of the phase can leave}
 
 Past $\Ncells = 23$ cells the count array does not fit in 64\,GB, and the sweep
 has to be rebuilt around what is resident.  This is the out-of-core setting:
-the array lives on a drive and only a slice of it is in memory at any moment.
+the array lives on disk and only a slice of it is in memory at any moment.
 The requirement is sharper than simply working out of core.  Every read and
-every write should be sequential, and the number of times the array is
+every write should be one contiguous span, and the number of times the array is
 traversed per grid row should be as small as possible, because each traversal
 is terabytes of writes against a finite drive endurance budget.
 
-The schedule follows from the same grouping bits the threads use.  Fix a split
-column $\splitcol$.  Every layer whose two active columns lie at or to the
-right of $\splitcol$ leaves the bits of the slots left of $\splitcol$ untouched.
-Grouping states by those bits is therefore preserved by all such layers at
-once.  The mirror statement holds for the layers on the other side.  So a grid
-row divides into two phases, and each phase can be executed one memory-sized
-bucket at a time with no traffic between buckets.
+The schedule applies the same invariant to many layers at once.  Fix a split
+column $\splitcol$.  A layer whose active columns all lie left of $\splitcol$
+leaves the bits of the slots from $\splitcol$ on untouched, so grouping states
+by those bits, the \emph{suffix key}, is preserved by every such layer at once.
+The mirror statement holds for the layers from $\splitcol$ on and the bits left
+of $\splitcol$, the \emph{prefix key}.  So a grid row divides into two phases.
+In the second phase the sets that no layer leaves are the prefix buckets, the
+states that share one prefix key.  In the first they are sets of suffix keys,
+with one complication, the subject of the next paragraph.
 
 One layer resists the division, and an earlier version of this design was wrong
 because of it.  The layer whose two active columns straddle the split touches
-both sides and belongs to neither phase.  The fix is to run the first phase
-over \emph{pairs} of buckets whose suffix keys differ only in the bit at the
-split column.  That layer writes only that one slot of the suffix key, so a pair is closed
-under it.  With the array ordered by the prefix key, then the suffix key, then
-the rank within a bucket, the first phase reads aligned ranges of suffix keys
-across all buckets and the second phase reads whole prefix buckets in order.  No reshuffling pass exists anywhere in the schedule.  The alternative we did
-not need is the standard one from the external-search literature, which
-scatters states into memory-sized partitions by a hash and pays roughly twice
-the input and output for it~\citep{korf2004frontier}.
+both sides and belongs to neither phase.  We run it in the first phase and
+group that phase by \emph{key pairs}: pairs of suffix keys that differ only in
+the bit at the split column.  The straddling layer writes only that one bit of
+the suffix key, so a key pair is closed under it.
+
+With the array ordered by the prefix key, then the suffix key, then the rank
+of a state among those that share both keys, the second phase reads whole prefix buckets in file order,
+and the first phase reads a window of whole key pairs from every bucket
+(Figure~\ref{fig:schedule}).  No reshuffling step exists anywhere in the
+schedule.
+
+The two-step structure is not new.  \citet[Sec.~2.2]{jensen2003parallel}
+distributes the states across processors by the occupation pattern of the
+lower half of the boundary, updates the top half of a new column independently
+on each processor, redistributes the states by the pattern of the upper half,
+and then updates the bottom half: two redistributions of the data for every
+column added.  \citet[Sec.~2.6]{guttmann2022domain} use the same scheme on
+shared memory.  We change the setting and the data movement.  Our array lives
+on disk, so every group has to be read into memory, computed, and written back.
+The array layout (Figure~\ref{fig:layout}) makes the groups of both phases readable from one file
+order, so the change of grouping between the phases moves no data beyond the
+read and the write that each phase does anyway.  Key pairs absorb the one layer
+that straddles the split.  And every read and every write is one contiguous
+span.
+
+The alternative we did not need is the standard one from the external-search
+literature: scatter the states into memory-sized partitions by a hash, as in
+the hash-based delayed duplicate detection of \citet{korf2004frontier}.  By our
+estimate it would about double the bytes written per pass, because every state
+would be written once into its partition and once more after the partition is
+processed.
 
 \begin{figure}[t]
 \centering
@@ -103,19 +136,31 @@ the input and output for it~\citep{korf2004frontier}.
                   minimum width=20mm, minimum height=5.5mm, font=\scriptsize}]
 
 %% ---------------- panel (a): the first phase of a row -------------------
+%% The unit is two key pairs wide; the key pair (4,5) carries the straddling
+%% layer's move.  Suffix keys 2t and 2t+1 differ only in the bit of slot j.
 \begin{scope}
   \foreach \r in {0,...,5} \foreach \c in {0,...,7} \node[cell] at (\c,-\r) {};
-  \foreach \r in {0,...,5} \foreach \c in {4,5} \node[hot] at (\c,-\r) {};
-  \draw[black!70, line width=0.5pt] (3.5,0.75) -- (5.5,0.75);
-  \node[tny, anchor=south, inner sep=1pt] at (4.5,0.8) {one unit};
+  \foreach \r in {0,...,5} \foreach \c in {2,...,5} \node[hot] at (\c,-\r) {};
+  \draw[black!70, line width=0.5pt] (1.5,0.75) -- (5.5,0.75);
+  \node[tny, anchor=south, inner sep=1pt] at (3.5,0.8) {one unit};
+  \draw[figorange, line width=0.5pt] (3.6,-5.6) -- (3.6,-5.85) -- (5.4,-5.85)
+    -- (5.4,-5.6);
+  \node[tny, figorange, anchor=north, inner sep=1pt] at (4.5,-5.9) {key pair};
+  \draw[figorange, line width=0.6pt,
+        {Straight Barb[length=0.8mm]}-{Straight Barb[length=0.8mm]}]
+    (3.8,-1) -- (5.2,-1);
+  \draw[arrowto, figorange] (8.5,-0.45) -- (5.35,-0.95);
+  \node[tny, figorange, anchor=west, align=left, text width=19mm]
+    at (8.5,-0.45) {straddling layer: moves a state between the two keys of a
+    pair, and no further};
+  \draw[arrowto, figorange] (8.5,-3.6) -- (5.6,-3.0);
+  \node[tny, figorange, anchor=west, align=left, text width=19mm]
+    at (8.5,-3.9) {one span: this bucket's share of the unit};
   \draw[order] (-1.1,0.5) -- (-1.1,-5.5);
   \node[tny, rotate=90, anchor=south] at (-1.35,-2.5) {prefix bucket};
-  \draw[order] (-0.5,-6.1) -- (7.5,-6.1);
-  \node[tny, anchor=north] at (3.5,-6.4) {suffix key};
-  \draw[arrowto, figorange] (8.5,-3.6) -- (5.6,-3.0);
-  \node[tny, figorange, anchor=west, align=left, text width=16mm]
-    at (8.5,-3.9) {one span: this bucket's share of the unit};
-  \node[lbl, anchor=north, align=center] at (3.5,-7.5)
+  \draw[order] (-0.5,-7.0) -- (7.5,-7.0);
+  \node[tny, anchor=north] at (3.5,-7.2) {suffix key};
+  \node[lbl, anchor=north, align=center] at (3.5,-8.2)
     {(a) first phase, the layers\\ left of the split column};
 \end{scope}
 
@@ -125,23 +170,23 @@ the input and output for it~\citep{korf2004frontier}.
   \foreach \c in {0,...,7} \node[hot] at (\c,-3) {};
   \draw[order] (-1.1,0.5) -- (-1.1,-5.5);
   \node[tny, rotate=90, anchor=south] at (-1.35,-2.5) {prefix bucket};
-  \draw[order] (-0.5,-6.1) -- (7.5,-6.1);
-  \node[tny, anchor=north] at (3.5,-6.4) {suffix key};
+  \draw[order] (-0.5,-7.0) -- (7.5,-7.0);
+  \node[tny, anchor=north] at (3.5,-7.2) {suffix key};
   \draw[arrowto, figorange] (8.9,-1.9) -- (7.6,-2.8);
   \node[tny, figorange, anchor=west, align=left, text width=17mm]
     at (8.6,-1.4) {one unit, one span};
-  \node[lbl, anchor=north, align=center] at (3.5,-7.5)
+  \node[lbl, anchor=north, align=center] at (3.5,-8.2)
     {(b) second phase, the layers\\ from the split column on};
 \end{scope}
 
 %% ---------------- panel (c): the two array files ------------------------
-\begin{scope}[shift={(0.5,-12.6)}]
+\begin{scope}[shift={(0.5,-13.3)}]
   \node[filebox] (fone) at (2.6,0) {array file 1};
   \node[filebox] (ftwo) at (12.4,0) {array file 2};
   \draw[arrowto] (fone.north east) to[out=32,in=148] node[tny, above, pos=0.5]
     {a phase reads one file and writes the other} (ftwo.north west);
   \draw[arrowto] (ftwo.south west) to[out=-148,in=-32] node[tny, below, pos=0.5]
-    {the next phase swaps their roles} (fone.south east);
+    {the next phase reads the file just written} (fone.south east);
   \node[tny, anchor=west, align=left, text width=40mm] at (17.4,0)
     {a crash can tear only the file being written, and the checkpoint names
      the other one};
@@ -149,54 +194,174 @@ the input and output for it~\citep{korf2004frontier}.
 \end{scope}
 \end{tikzpicture}
 \caption{The disk schedule for one grid row.  The rectangle is the count array
-as it lies on the drive: one row of cells is a prefix bucket, meaning all the
-states that agree on the grouping bits left of the split column, and position
-within a row is the suffix key, the bits from the split column on.  The file
-runs along a row and then down to the next, in the direction of the grey
-arrows.  Every layer in the first phase leaves the suffix key alone, so a unit
-(a) is a window of suffix keys taken across every prefix bucket, and it reaches
-the drive as one span per bucket.  The window is a whole number of key pairs
-because the single layer that straddles the split column moves a state between
-the two keys of a pair and nowhere else.  Every layer in the second phase
-leaves the prefix key alone, so a unit (b) is one whole prefix bucket, whose
-span is a contiguous run of the file.  The campaign measured spans of about
-720\,KB at 25 cells per side with 512 units in a phase, and about 32\,KB at 26
-cells with 4096 units, which is the difference behind the input rates of
-Table~\ref{tab:ioclass}.  No phase writes outside the block it holds in memory,
-and the schedule contains no reshuffling pass.}
+as it lies on disk.  One line of the rectangle is a prefix bucket, meaning all
+the states that agree on the grouping bits of the slots left of the split
+column, and position within a line is the suffix key, the bits of the slots
+from the split column on.  The file runs along a line and then down to the
+next, in the direction of the grey arrows.  A \emph{key pair} is two suffix
+keys that differ only in the bit of the split column's own slot, and in this
+order they are neighbours on a line.  Every layer of the first phase but one
+leaves the suffix key alone.  The exception is the straddling layer, whose edge
+joins the slot just left of the split column to the split column's own slot,
+and it moves a state only between the two keys of a pair.  So a unit (a) is a
+window of whole key pairs taken across every prefix bucket, and it reaches the
+disk as one span per bucket.  Every layer of the second phase leaves the prefix
+key alone, so a unit (b) is one whole prefix bucket, whose span is a contiguous
+run of the file.  Table~\ref{tab:spans} gives the span lengths the campaigns
+measured.  No phase writes outside the unit it holds in memory, and the
+schedule contains no reshuffling step.}
 \label{fig:schedule}
 \end{figure}
 
-Three details of the realisation are where the cost lives.
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[
+  x=1mm, y=1mm,
+  slotbox/.style={draw=black!60, line width=0.4pt, minimum width=5mm,
+                  minimum height=5mm, inner sep=0pt, font=\ttfamily\small},
+  entry/.style={draw=black!35, line width=0.3pt, fill=white,
+                minimum width=7mm, minimum height=5mm, inner sep=0pt},
+  hotentry/.style={draw=black!70, line width=0.5pt, fill=figblue!22,
+                   minimum width=7mm, minimum height=5mm, inner sep=0pt},
+  walk/.style={figblue, line width=1.2pt, line cap=round, line join=round},
+  lbl/.style={font=\scriptsize},
+  tny/.style={font=\tiny},
+  arrowto/.style={-{Straight Barb[length=1.4mm]}, line width=0.5pt}]
 
-\paragraph{The layout is a closed form, not a stored directory.}
-A valid state splits into which slots are non-free and what those slots say.
-What they say is a sequence of $\pm 1$ steps from the start height down to zero
-that never goes negative, and the number of such sequences depends only on how
-many non-free slots there are, not on where they sit.  So the length of every
-block is a table lookup and the position of every block is a prefix sum over
-two small tables.  At $\Ncells = 24$ cells the larger table is 9.4\,MB against
-a 180\,GB array.  Half of the possible patterns have the wrong parity, contain
-no states, and are skipped.
+%% Numbers from the definitions of the engine's layout, checked by
+%% enumerating all 12 states of this set: segment lengths 1 (one occupied
+%% slot) and 2 (three), buckets of 2, 3, 3 and 4 entries, this state at 10.
+%% ---------------- (a) the state ------------------------------------------
+\foreach \c/\s in {0/{)},1/{(},2/{.},3/{)}} {
+  \node[slotbox] at (5*\c,0) {\s};
+  \node[tny, black!55] at (5*\c,-4.6) {\c};}
+\node[tny, black!55, anchor=east] at (-3.2,-4.6) {slot};
+\node[lbl, anchor=north] at (7.5,-7) {(a) frontier state};
+\draw[arrowto] (18.5,0) -- (25.5,0);
 
-\paragraph{A unit is a rectangle and a span is a bucket's share of it.}
+%% ---------------- (b) occupancy pattern ----------------------------------
+\begin{scope}[shift={(31,0)}]
+  \foreach \c/\b in {0/1,1/1,2/0,3/1} \node[slotbox] at (5*\c,0) {\b};
+  \draw[figorange, densely dashed, line width=0.6pt] (7.5,4.2) -- (7.5,-4.2);
+  \node[tny, figorange, anchor=south] at (7.5,4.2) {split column $\splitcol = 2$};
+  \node[tny, anchor=north] at (2.5,-2.9) {prefix key};
+  \node[tny, anchor=north] at (12.5,-2.9) {suffix key};
+  \node[lbl, anchor=north] at (7.5,-7) {(b) occupancy pattern};
+\end{scope}
+\draw[arrowto] (49.5,0) -- (55.5,0);
+
+%% ---------------- (c) the step sequence -----------------------------------
+\begin{scope}[shift={(66,-3)}]
+  \foreach \h in {0,1,2} {
+    \draw[black!20, line width=0.3pt] (0,5*\h) -- (15,5*\h);
+    \node[tny, black!55, anchor=east] at (-0.6,5*\h) {\h};}
+  \node[tny, black!55, anchor=south, rotate=90] at (-3.6,5) {height};
+  \draw[walk] (0,5) -- (5,0) -- (10,5) -- (15,0);
+  \foreach \x/\s in {2.5/{)},7.5/{(},12.5/{)}}
+    \node[font=\ttfamily\scriptsize] at (\x,7.6) {\s};
+  \node[lbl, anchor=north] at (7.5,-4) {(c) steps of the loose ends};
+\end{scope}
+\node[tny, anchor=west, align=left, text width=39mm] at (84,1)
+  {A left end steps up and a right end down, from the start height one to
+   zero, never below zero.  Three occupied slots admit two such sequences
+   wherever they sit, so every pattern with three occupied slots owns a
+   segment of two entries.};
+
+%% ---------------- (d) the count array -------------------------------------
+\begin{scope}[shift={(0,-24)}]
+  \foreach \i in {0,...,11} {
+    \node[entry] at (7*\i+3.5,0) {};
+    \node[tny, black!55] at (7*\i+3.5,-4.4) {\i};}
+  \foreach \i in {10,11} \node[hotentry] at (7*\i+3.5,0) {};
+  \node[font=\ttfamily\tiny] at (73.5,0) {)(.)};
+  \node[font=\ttfamily\tiny] at (80.5,0) {().)};
+  \foreach \x in {14,35,56} \draw[black, line width=1.0pt] (\x,-3.4) -- (\x,3.4);
+  \foreach \x in {7,21,42,70} \draw[black!70, densely dashed, line width=0.5pt]
+    (\x,-3.4) -- (\x,3.4);
+  \foreach \x/\p in {7/00,24.5/10,45.5/01,70/11}
+    \node[tny, anchor=south] at (\x,3.4) {\texttt{\p}};
+  \node[tny, anchor=east] at (-0.8,4.9) {prefix key};
+  \node[tny, anchor=north] at (63,-5.6) {suffix \texttt{10}};
+  \node[tny, anchor=north] at (77,-5.6) {suffix \texttt{01}};
+  \node[tny, black!55, anchor=east] at (-0.8,-4.4) {entry};
+  \node[tny, anchor=west, align=left, text width=37mm] at (87,0)
+    {this segment starts at entry\\ $2 + 3 + 3 + 2 = 10$: the buckets
+     \texttt{00}, \texttt{10} and \texttt{01}, then the segment \texttt{10}
+     of bucket \texttt{11}};
+  \node[lbl, anchor=north] at (42,-9) {(d) the count array of this set of
+    states, in file order};
+\end{scope}
+
+%% ---------------- the Motzkin count ---------------------------------------
+\node[lbl, anchor=north] at (62,-38.5)
+  {all segments together: $4$ patterns with one occupied slot $\times\, 1$
+   state $+$ $4$ patterns with three $\times\, 2$ states
+   $= 12 = \Motz{5} - \Motz{4}$};
+\end{tikzpicture}
+\caption{How the engine places a frontier state in its count array on disk,
+for the state of Figure~\ref{fig:frontier}: $\nverts = 4$ vertices per side,
+the set of states with no blocked position, and split column $\splitcol = 2$.
+(a)~The state as the engine stores it, with \texttt{(} a left end, \texttt{)}
+a right end and \texttt{.} a free slot.  (b)~Its occupancy pattern marks the
+slots that hold a loose end.  The bits left of the split column are the prefix
+key, and the rest are the suffix key.  (c)~Read from left to right, the loose
+ends are steps, a left end up and a right end down, from the start height one
+to zero without going below zero.  How many such sequences there are depends
+only on how many slots are occupied, not on which, so every occupancy pattern
+owns a segment of the file whose length is known in advance.  (d)~The file
+holds the segments in order of prefix key, then suffix key, each key read as a
+binary number whose lowest bit is its leftmost slot.  Solid lines separate the
+prefix buckets and dashed lines the segments inside them.  The segment of this
+state starts at entry 10, the total length of the segments before it, and the
+state is the first of its two entries.  Patterns with an even number of
+occupied slots hold no states.  Summed over all patterns, the segment lengths
+give $\Motz{5} - \Motz{4} = 12$, the states without a blocked position in
+equation~\eqref{eq:statespace}.  The states with one add
+$\Motz{4} - \Motz{3} = 5$, so $\statespace{4} = 17$.  We checked every number
+here by enumerating the 12 states.}
+\label{fig:layout}
+\end{figure}
+
+Three details of the implementation decide what the schedule costs.
+
+\paragraph{The array layout.}
+A valid state splits into its \emph{occupancy pattern}, which slots are not
+free, and what those slots say (Figure~\ref{fig:layout}).  Read from left to
+right, the loose ends are a sequence of $\pm 1$ steps, a left end up and a
+right end down, from the \emph{start height} to zero, and the sequence never
+goes below zero.  The start height is one, because the loose end that runs back
+to the start corner is a right end with no left end to match it.  The number of
+such sequences depends only on how many slots are occupied, not on where they
+sit.  So the file holds one segment per occupancy pattern, the length of every
+segment is a table lookup, and the position of every segment is a prefix sum
+over two small tables.  At $\Ncells = 24$ cells the larger table is 9.4\,MB
+against a 180\,GB array.  When the states of a layer may carry a blocked
+position, every pattern that leaves free the slot where the blocked position
+would sit has its segment twice, once without the blocked position and once
+with it.  Half of the
+possible patterns have the wrong parity, contain no states, and are skipped.
+
+\paragraph{Units and spans.}
 Units are the granularity of memory residence, of parallelism, and of
-re-execution (Section~\ref{sec:integrity}).  The memory budget chooses the
-largest unit that fits, so that spans stay long.  The second phase's spans are
-adjacent, so that phase is strictly sequential.  The first phase's spans are
-strided, which is the price this design pays for having no reshuffling pass.
+re-execution (Section~\ref{sec:integrity}).  The \emph{memory budget}, a
+setting that caps the memory given to unit buffers, chooses the largest unit
+that fits, so that spans stay long.  The second phase's spans are adjacent, so
+that phase reads its file in order.  The first phase reads one span from each
+bucket, in file order, which is the price this design pays for having no
+reshuffling step.
 
-\paragraph{Two array files, with fixed roles.}
-A row boundary always has no blocked position and a phase boundary always has
-one at the split column, so there are exactly two sets of states on disk.  Each
-gets its own file, and a phase reads one and writes the other.  Crash recovery
-is then free: the file being written is the only one that can be torn, the
-checkpoint names the other, and a resume redoes the interrupted phase.  Peak
-disk occupancy is both files at once, which is 1.74 times one set of states.
+\paragraph{Two array files, each holding one set of states.}
+States at a row boundary have no blocked position.  States at a phase boundary
+may have one, at the split column.  So there are exactly two sets of states on
+disk, and each gets its own file.  A phase reads one file and writes the other.
+Crash recovery then needs no extra copy: the file being written is the only one
+that can be torn, the checkpoint names the other, and a resume redoes the
+interrupted phase.  Peak disk occupancy is both files at once, which is 1.74
+times the larger set of states.
 
 \subsection{What a pass costs}
 
-Write volume decides whether a campaign is affordable, so it is worth having
+The number of bytes written decides whether a campaign is affordable, so it is worth having
 exactly rather than approximately.  Every phase writes what the next phase
 reads.  A row writes the set of states without a blocked position once and the
 set including them once, so a pass writes
@@ -209,17 +374,22 @@ B \;=\; 2\nverts \cdot \frac{1 + \rho}{2} \cdot \statespace{\nverts} \cdot s,
 \end{equation}
 bytes, where $s$ is the number of bytes in an array entry.  In words: there are
 $2\nverts$ phases, and each writes on average the fraction $(1+\rho)/2$ of the
-larger set of states.  At $\nverts = 25$ that fraction is $0.870$.  The program
-checks its own byte counter against this closed form at the end of every run.
+larger set of states.  At $\nverts = 25$ that fraction is $0.870$.  The engine
+checks its own byte counter against this closed form at the end of every pass.
 
 Table~\ref{tab:budget} holds the measurements and the two sizes computed from
 equation~\eqref{eq:iobudget}.
 One pass of $\Ncells = 24$ cells carrying two residues wrote 7.82\,TB.  That is
 $0.870$ of the naive figure of $2\nverts$ traversals of the larger set of
 states, and it agrees with equation~\eqref{eq:iobudget} to three digits.  Both
-residues matched the published term.  The pass is also flat.  After the first four rows fill the array, the
-two phases of every row cost $361 \pm 2$ and $612 \pm 3$ seconds for 24 rows in
-a row.  Flatness is what makes extrapolation to a record size credible.
+residues matched the published term.  The pass is also nearly flat.  From the
+tenth to the twenty-fourth of its 25 grid rows, the first phase of a row took
+360 to 365 seconds, except one row at 402 seconds, and the second phase took
+607 to 615 seconds.  The first nine rows, while the array fills, vary more, and
+the last row has fewer layers.  Flatness is what makes extrapolation to a
+record size credible.
+%% Row timings: artifacts/a25/a25-desktop.log, rows 9..23 (numbered from 0),
+%% computed by script; the outlier is row 17.
 
 \begin{table}[t]
 \caption{Cost of one pass carrying two residues.  The first two rows are
@@ -228,7 +398,8 @@ Table~\ref{tab:a26-passes}.  The last two rows are the closed form of
 equation~\eqref{eq:iobudget} evaluated at those sizes, not measurements.  ``Files'' is peak occupancy, both array
 files at once.  The wall clock of the second row is a range because some of
 those machines are interruptible, meaning the provider may reclaim one and the
-pass then resumes elsewhere.}
+pass then resumes elsewhere.  Its upper end is a lower bound, because the log
+of one resumed pass omits part of its first run (Table~\ref{tab:a26-passes}).}
 \label{tab:budget}
 \small
 \begin{tabular}{@{}llrrrrl@{}}
@@ -236,57 +407,70 @@ pass then resumes elsewhere.}
 Term & Cells & Array entries & Files & Written & Wall clock & Status \\
 \midrule
 $\sawcount{25}$ & 24 & $2.248\times10^{10}$ & 313\,GB & 7.82\,TB & 6.28\,h & measured \\
-$\sawcount{26}$ & 25 & $6.396\times10^{10}$ & 890\,GB & 23.15\,TB & 45.2--50.3\,h & measured \\
+$\sawcount{26}$ & 25 & $6.396\times10^{10}$ & 890\,GB & 23.15\,TB & 45.2 to at least 51.1\,h & measured \\
 $\sawcount{27}$ & 26 & $1.824\times10^{11}$ & 2.54\,TB & 68.5\,TB & \tbd & computed \\
 $\sawcount{28}$ & 27 & $5.207\times10^{11}$ & 7.25\,TB & 203\,TB & \tbd & computed \\
 \bottomrule
 \end{tabular}
 \end{table}
 
-\subsection{The RAM bound, honestly}
+\subsection{The memory bound}
 \label{sec:rambound}
 
-The memory budget in Table~\ref{tab:hardware} is a flag the program takes, not
-a fact about the schedule, and a dry-run sizing mode (\texttt{m2run
-\mbox{-{}-}plan}) computes what a given budget buys before a pass starts a
-single transition.  It reports the smallest usable unit at the chosen split
-column, the memory budget flag that unit needs, and the resident memory the
-pass reaches once the overlap pipeline of Section~\ref{sec:overlap} and the
-spot-check re-execution of Section~\ref{sec:integrity} are both running,
-because each keeps an extra unit or two in flight.  Table~\ref{tab:sizing}
-gives its output at the two record targets in this paper.
+The memory budget is a setting of the engine, not a fact about the schedule.
+The engine's sizing mode computes what a given budget buys before a pass
+applies a single transition.  It reports the smallest usable unit at the chosen
+split column, the budget that unit needs, and the resident memory the pass will
+reach.  That last figure includes reading overlapped with computing
+(Section~\ref{sec:overlap}) and spot-check re-execution
+(Section~\ref{sec:integrity}).  The first keeps one extra unit buffer, and the
+second keeps two unit-sized snapshots.  Table~\ref{tab:sizing} gives the plan
+at the two record targets of this paper.
 
-At the $\sawcount{28}$ target the smallest usable unit is 15.9\,GB, at a split
-column of 13 or 14, so the run needs a memory budget flag of 32\,GB and reaches
-about 79\,GB resident with the pipeline and the audits on.  That does not fit a
-64\,GB machine.  It fits a 64\,GB machine only by turning the audits off,
-which drops resident memory to about 48\,GB and forfeits the spot-check
-coverage of Section~\ref{sec:integrity}, or by turning off the pipeline as
-well, which drops it to about 32\,GB and forfeits the overlap of
-Section~\ref{sec:overlap} too.  The $\sawcount{28}$ campaign therefore runs on
-a 128\,GB machine with both mechanisms on, or on a 64\,GB machine with the
-audits off and that trade stated plainly wherever the result is reported.  The
-Hamiltonian-cycle target of Section~\ref{sec:variants}, 28 vertices per side,
-is smaller: its smallest unit is 8.4\,GB, and a 20\,GB budget at split column
-13 reaches about 42\,GB resident with the pipeline and the audits both on,
-which does fit the desktop of Table~\ref{tab:hardware} without giving up
-either mechanism.
+At the $\sawcount{28}$ target the plan with both mechanisms on does not fit a
+64\,GB machine.  It fits only with spot-check re-execution off, which forfeits
+that coverage (Section~\ref{sec:integrity}), or with the overlap off as well,
+which forfeits the overlap too.  An $\sawcount{28}$ campaign would therefore run
+on a 128\,GB machine with both mechanisms on, or on a 64\,GB machine with
+spot-check re-execution off and that trade stated wherever the result is
+reported.
+
+The Hamiltonian-cycle target of Section~\ref{sec:variants} is smaller, and its
+plan fits a 64\,GB machine such as the desktop with both mechanisms on.  The
+campaign itself ran on a rented server with 128\,GB
+(Section~\ref{sec:results}).  There each pass that ran without interruption
+peaked at 44.8\,GB (41.7\,GiB) resident, with both mechanisms on.  That is
+about 6\% above the plan of 42.3\,GB.  It is still below 53.7\,GB, the 2.5
+times the 20\,GiB budget that the engine's documentation tells an operator to
+provide in this configuration, and below 64\,GB.
+%% Plan 42.3 GB and the 2.5x rule: deploy/run_ham28.sh header (sizing mode
+%% output, 2026-09-11) and the --ram-cap help of the engine's driver.  Peak:
+%% "peak RSS 42713 MiB" in artifacts/ham28/hel2/pass*.log (seven of eight
+%% passes; the interrupted pass reports less).
 
 \begin{table}[t]
-\caption{Output of the dry-run sizing tool at the two record targets in this
-paper, with the overlap pipeline of Section~\ref{sec:overlap} and the default
-audit rate of Section~\ref{sec:integrity} both on.  ``Resident'' is measured
-at the split column the budget flag chooses, not a bound on every split.}
+\caption{Plan from the engine's sizing mode at the two record targets in this
+paper, both at 28 vertices per side, with reading overlapped with computing
+(Section~\ref{sec:overlap}) and spot-check re-execution at its default rate
+(Section~\ref{sec:integrity}) both on.  ``Planned resident'' is the sizing
+mode's estimate at the split column given, not a bound on every split.  The
+budget flag is in binary gigabytes (GiB), the unit in which the engine reads
+it.  Every other figure is in decimal gigabytes (GB).  ``Machine class'' is
+the memory size the plan calls for.  The \seq{A003763}(14) campaign ran on a
+rented 128\,GB server, and each of its uninterrupted passes peaked at
+44.8\,GB (41.7\,GiB) resident, about 6\% above the plan.}
 \label{tab:sizing}
 \small
-\begin{tabular}{@{}lrrrL{110pt}@{}}
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lrrrrL{110pt}@{}}
 \toprule
-Target & Smallest unit & Budget flag & Resident & Machine class \\
+Target & Split column & Smallest unit & Budget flag & Planned resident & Machine class \\
 \midrule
-$\sawcount{28}$, 27 cells & 15.9\,GB & 32\,GB & 79\,GB
-  & 128\,GB, or 64\,GB with the audits off ($\approx$48\,GB) \\
-\seq{A003763}, 28 vertices & 8.4\,GB & 20\,GB & 42\,GB
-  & 64\,GB desktop \\
+$\sawcount{28}$ & 13 or 14 & 15.9\,GB & 32\,GiB & 79\,GB
+  & 128\,GB, or 64\,GB with spot-check re-execution off ($\approx$48\,GB) or
+    with the overlap off as well ($\approx$32\,GB) \\
+\seq{A003763}(14) & 13 & 8.4\,GB & 20\,GiB & 42.3\,GB
+  & 64\,GB, such as the desktop \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -295,145 +479,166 @@ $\sawcount{28}$, 27 cells & 15.9\,GB & 32\,GB & 79\,GB
 \label{sec:overlap}
 
 The first version of the disk sweep read a unit, computed it, and wrote it, one
-after the other on a single thread of control.  On the measured pass of
-Table~\ref{tab:budget} that left about a quarter of the wall clock as time the
-processor spent waiting.  One extra unit buffer removes it.  The answer cannot
-move, because the change affects when bytes are moved and not which bytes.
+after the other on a single thread of control, so every byte of input and
+output was on the critical path.  On the desktop $\sawcount{25}$ pass of
+Table~\ref{tab:budget}, phase 0 of the pass applies almost no transitions and took
+121.5 seconds.  By our estimate the 50 phases of that pass therefore spent about a
+quarter of its 6.28-hour wall clock waiting for the disk.  The engine now keeps
+one extra unit buffer, so that the next unit is read while the current one is
+computed.  We measured the change only on the desktop, on a pass at 20 cells
+per side whose array fits in the page cache.  There the time the computation
+spent waiting for the disk fell from 32.3 to 6.2 seconds, and the wall clock did not
+change beyond run-to-run noise.  The answer cannot move, because the change
+affects when bytes are moved and not which bytes, and the two passes wrote
+manifests identical byte for byte.
+%% Phase-0 time and wall clock: artifacts/a25/a25-desktop.log.  Stall times
+%% 32.3 s and 6.2 s: engine-rs/README.md, "Overlapping I/O with compute", F.
 
-\subsection{Four reasons a rented volume was slow}
+\subsection{Four causes of slow input and output on rented volumes}
 \label{sec:ioclass}
 
-The campaigns found four separate causes of slow input and output, none of
-which appears on the desktop.  They are worth reporting together, because each
-one on its own leaves most of the loss in place, and because all four are
-properties of the storage rather than defects in the schedule.
-Table~\ref{tab:ioclass} is the measurement: the rate of each stream before and
-after each fix, and the time the affected phase took.  None of the four fixes
-was in the program that ran the ten passes of $\sawcount{26}$ in
-Table~\ref{tab:a26-passes}, so the wall clock reported there is what a pass
-costs without them.
+The cloud campaigns found four separate causes of slow input and output, none
+of which appears on the desktop.  The cloud machines of Table~\ref{tab:hardware}
+used two classes of network volume: one backed by hard disks, the slower class,
+and one backed by solid-state drives, the faster.  The four causes are worth
+reporting together, because each one on its own leaves most of the loss in
+place, and because all four are properties of the storage and of the shape of
+the requests, not defects in the schedule.  Table~\ref{tab:ioclass} is the
+measurement: the rate of each stream before and after each change, and the time
+the affected phase took.  None of the four changes was in the engine that ran
+the ten passes of $\sawcount{26}$ in Table~\ref{tab:a26-passes}, so the wall
+clock reported there is what a pass costs without them.
 
-\paragraph{Ask for many spans at once, not one at a time.}
+\paragraph{Cause 1: one request at a time.}
 A unit in the first phase reads one span per bucket, and the first version of
 the reader issued those reads one after another.  Span length falls as the split
 column rises and as the memory budget falls, and Table~\ref{tab:spans} shows how
-far.  At the larger campaign size a span is about 32\,KB, and a unit reads one
-from each of eight thousand buckets.  Thousands of unrelated reads of that size,
-with one request outstanding at a time, ask a network volume for latency rather
-than for bandwidth.  Both classes of volume answered far below the rate at which
-they stream, and the reads starved the writer sharing the phase.
+far.  At 26 cells per side, the $\sawcount{27}$ reproduction, a span is about
+32\,KB, and a unit reads one from each of eight thousand buckets.  Thousands of
+unrelated reads of that size, with one request outstanding at a time, ask a
+network volume for latency rather than for bandwidth.  Both classes of volume
+answered far below the rate at which they stream, and the reads starved the
+writer sharing the phase.
 
-The fix is queue depth, not a redesign.  A unit's spans are spread over sixteen
-reader threads on their own pool, each with its own staging buffer and its own
-slice of the destination.  The digests of Section~\ref{sec:integrity} cannot
-move, because a unit contributes exactly one contiguous span to each bucket, so
-no bucket is split across threads and each still receives one ascending range
-of bytes per unit.  Moving the split one column coarser doubles the span at the
-same memory budget, and we did that as well.
+We now spread a unit's spans over sixteen reader threads on their own pool,
+each with its own staging buffer and its own slice of the destination.  The
+digests of Section~\ref{sec:integrity} cannot move, because a unit contributes
+exactly one contiguous span to each bucket, so no bucket is split across
+threads and each still receives one ascending range of bytes per unit.  We also
+moved the split column from 13 to 12, which doubles the span at the same memory
+budget.
 
-\paragraph{The read-ahead size is fixed when the file is opened.}
+\paragraph{Cause 2: a read-ahead size fixed when the file is opened.}
 Even with deep queues and long spans, a buffered sequential read of an array
-file ran at about 25\,MB/s on both classes of volume.  The request size made no
-difference, which is the signature of a different cause.  The kernel copies the
-block device's read-ahead size into each file when the file is opened, and it
-then advances a sequential read by that much per round trip to the volume.  At
-the default of 128\,KB and a round trip near 5\,ms that is about 25\,MB/s,
-whatever the program asks for.  We confirmed the diagnosis two ways: the system
-call in flight and the kernel stack behind it were both waiting on the next
-read-ahead, and the same read of the same file at 16\,MB ran ten times faster.
-The fix is to widen the setting on the device before the program starts,
-because a value set afterwards does not reach a file that is already open.
+file ran at about 25\,MB/s on the slower class (Table~\ref{tab:ioclass}).  We
+noted the same rate on the faster class but kept no figure for the table.  The
+request size made no difference, which pointed to a different cause.  The
+kernel copies the block device's read-ahead size into each file when the file
+is opened, and it then advances a sequential read by that much per round trip
+to the volume.  At the default of 128\,KB and a round trip near 5\,ms that is
+about 25\,MB/s, whatever the program asks for.
 
-\paragraph{These two compound, and neither moves the answer.}
-The two causes compound, so fixing either alone leaves the other in place.  With
-both fixed, a first phase on the slower volume class streams at the throughput
-the volume is rated for, reading and writing at the same time.  The phase that had
-run 13.7 hours without finishing then took 2.7 hours.  Neither change can move a result:
-the concurrent reader reproduces a pinned run hash with records identical byte
-for byte, and the read-ahead size is a property of the operating system rather
-than of the program.
+We confirmed the diagnosis two ways.  The system call in flight and the kernel
+stack behind it were both waiting on the next read-ahead, and the same read of
+the same file with a read-ahead size of 16\,MB ran ten times faster.  The
+setting has to be widened on the device before the engine starts, because a
+value set afterwards does not reach a file that is already open.
 
-\paragraph{Write whole pages, or the drive is asked to read them back first.}
-A phase writes one span per bucket, and the first version of the writer issued
-one positioned write per span at the span's own offset.  A span starts at a
-multiple of eight bytes, and at the record-attempt size the writes of a phase
-run from 28 to 178\,KB, so both ends of a span fall inside a page rather than on
-a page boundary.  The first time a pass writes an array file that costs
-nothing, because the file has no pages there yet.  Every later phase writes into
-a file whose pages already exist, and then the file system has to read each end
-page back before it can change part of it.  It does that one page at a time and
-waits for each one.  The signature was unmistakable on the slower volume class.
-The drive reported a stream of small random reads that the phase had never asked
-for.  The writer thread was inside the kernel path that prepares a page for a
-partial write whenever we looked.  And the phase was on course for about 47
-hours where it should take under three.
+Causes 1 and 2 compound, so fixing either alone leaves the other in place.  With
+both fixed, a first phase on the slower class streams at the throughput the
+volume is rated for, reading and writing at the same time.  The phase that had
+run 13.7 hours without finishing then took 2.7 hours.  Neither change can move a
+result.  The concurrent reader gives the same final hash as the reader that
+issued one request at a time, with manifests identical byte for byte, and the
+read-ahead size is a property of the operating system rather than of the
+engine.
 
-The fix is a carry per bucket.  The writer holds back the bytes of a span past
-its last 4\,KB boundary and puts them in front of that bucket's next span, which
-is the adjacent one, because consecutive units write adjacent spans.  Every
-write is then a whole number of pages, except the first and the last that a
-bucket receives in a phase.  A run at 16 cells per side with many units touches
-64 times fewer page boundaries after the change.  Nothing the integrity layer
-of Section~\ref{sec:integrity} sees moves: the bytes on the drive, the digests,
-the record and the run hash are the same, which we checked by comparing arrays
-and records against the previous version of the program, and by resuming a run
-across the two versions in both directions.  The slower class then finished that
-phase in 8.0 hours, and what was left of it there exposed the fourth cause.
+\paragraph{Cause 3: writes that end inside a page.}
+On the slower class, one first phase was on course for about 47 hours where it
+should take under three.  Two observations located the cause.  The volume
+reported a stream of small random reads that the phase had never asked for, and
+whenever we looked, the writer thread was inside the kernel path that prepares
+a page for a partial write.
 
-\paragraph{A large read-ahead is wrong for the phase that reads out of order.}
+The explanation is the shape of the writes.  A phase writes one span per
+bucket, and the first version of the writer issued one positioned write per
+span at the span's own offset.  A span starts at a multiple of eight bytes, the
+size of one array entry, and not in general at a multiple of the 4\,KB page.  At
+26 cells per side, the $\sawcount{27}$ reproduction, the writes of a phase run
+from 28 to 178\,KB, so the ends of a span almost never fall on a page boundary.
+The first time a pass writes an array file that costs nothing, because the file
+has no pages there yet.  Every later phase writes into a file whose pages
+already exist, and then the file system has to read each end page back before
+it can change part of it.  It does that one page at a time and waits for each
+one.
+
+The writer now keeps a carry per bucket.  It holds back the bytes of a span
+past its last 4\,KB boundary and puts them in front of that bucket's next span,
+which is the adjacent one, because consecutive units write adjacent spans.
+Every write is then a whole number of pages, except the first and the last that
+a bucket receives in a phase.  A run at 16 cells per side with many units
+touches 64 times fewer page boundaries after the change.  Nothing the integrity
+layer of Section~\ref{sec:integrity} sees moves: the bytes on disk, the
+digests, the manifest and the final hash are the same.  We checked this by
+comparing arrays and manifests against the previous version of the engine, and
+by resuming a pass across the two versions in both directions.  The slower
+class then finished that phase in 8.0 hours, and what was left of it there
+exposed the fourth cause.
+
+\paragraph{Cause 4: a large read-ahead on reads out of file order.}
 The read-ahead size that makes sequential reading fast is 16\,MB, and it
 belongs to the file rather than to a request.  A first phase reads one span per
-bucket, which is a read here and a read there rather than a walk through the
-file.  With that setting in force, every 64\,KB span request reached the device
-as a read of about 230\,KB, so the phase moved three to four times the bytes it
-used.  Counting only the bytes the phase used, the rates are the ones in
-Table~\ref{tab:ioclass}, and neither moved when the number of outstanding
-requests went from sixteen to sixty-four.  That is what said the queue was not
-the limit this time.
+bucket, which is a read here and a read there rather than one traversal of
+the file.  With that setting in force, every 64\,KB span request reached the
+device as a read of about 230\,KB, so the phase moved three to four times the
+bytes it used.  Table~\ref{tab:ioclass} gives the rates counting only the bytes
+the phase used.  Raising the number of outstanding requests from sixteen to
+sixty-four did not change them, so the queue was not the limit this time.
 
-The fix is one advisory call.  The program tells the kernel that the file a
-first phase reads is read at random, which switches the read-ahead off for that
-file alone.  The file a second phase reads keeps it, and so does the re-read
-that a resume performs to check a digest.  The call changes the size and the
-order of the requests that reach the device and no byte of the file.  On the
-faster volume class the phase then became bound by the processor: of its
+One advisory call to the kernel removes this cause.  The engine tells the
+kernel that the file a first phase reads is read at random, which on Linux
+switches the read-ahead off for that open file alone~\citep{manpages:posixfadvise}.  The file a second phase reads keeps it,
+and so does the re-read that a resume performs to check a digest.  The call
+changes the size and the order of the requests that reach the device and no
+byte of the file.
+
+On the faster class the phase then became bound by the processor: of its
 4\,726 seconds, 3\,768 were computing.  On the slower class the average device
-read fell to about 40\,KB, which is close to the size of a span.  That phase
-took 4.3 hours.  Its read stream held 77\,MB/s while its write stream ran
-alongside, and neither moved when the number of outstanding requests was raised
-from sixteen to sixty-four.  The two streams together sit at roughly
-210\,MB/s, which is the most that class of volume gives to a mixed load and the
-floor for that class.
+read fell to about 40\,KB, close to the size of a span, and the phase took 4.3
+hours.  With sixteen requests outstanding its read stream ran at 70\,MB/s
+beside a write stream of 184\,MB/s.  With sixty-four, the read stream ran at
+77\,MB/s, and we did not measure the write stream.
+%% The earlier "roughly 210 MB/s combined, the floor for that class" had no
+%% recorded source (adjudication H1-8) and was removed.
 
 None of the four causes appears on the desktop drive.  Its page cache holds the
-pages a phase has just written, so no page has to be read back before a write
-and a short span often costs no request at all, and what does reach the drive
-returns in tens of microseconds and at a request rate a network volume does not
-offer.  All four were found the same way, from the counters the drive keeps and
-from the system call the reader or the writer was sitting in.  None of them
-appears in the program's own logs, which reported only that a phase was slow.
-None of them changed a byte of output either: one fix moves bytes with more
-threads, one widens a setting on the device, one changes where a write starts,
-and one is advice to the kernel.  The lesson for anyone renting storage is that
-queue depth, the alignment of a request and the read-ahead size decide
-throughput before the bandwidth of the volume does.  The read-ahead setting has
-no single right value.  A phase that reads in file order wants it large.  A
-phase that reads a span here and a span there wants it off.  Each shape of phase
-has to be measured on its own.
+pages a phase has just written, so no page has to be read back before a write,
+and a short span often costs no request at all.  What does reach the drive
+returns in tens of microseconds, at a request rate a network volume does not
+offer.
+
+All four were found the same way, from the counters the volume keeps and from
+the system call the reader or the writer was sitting in.  None of them appears
+in the engine's own logs, which reported only that a phase was slow.
+
+For anyone renting storage, queue depth, the alignment of a request and the
+read-ahead size decide throughput before the bandwidth of the volume does.  The
+read-ahead setting has no single right value.  A phase that reads in file order
+wants it large.  A phase that reads a span here and a span there wants it off.
+Each shape of phase has to be measured on its own.
 
 \begin{table}[t]
 \caption{Read and write rates on the two classes of rented volume, before and
-after each of the four fixes.  Rates are in megabytes per second, and the rows
-that report a phase time or a request size name their own unit.  All figures are
-from passes at 26 cells per side.  The two sequential-read rows are a plain read
-of one array file, and every other row is a phase of a pass.  In the first and
-last blocks a write row names the read that ran beside it, because the two
-streams of a phase share the volume and the last block measured the two reader
-settings in different phases.  The two write rows of the middle block name the
-change to the writer instead.  The
-last block counts the bytes a phase used rather than the bytes the drive moved,
-and those differ when the drive reads ahead.  A dash marks a measurement the
-campaign did not take on that volume class.}
+after each change of Section~\ref{sec:ioclass}.  Rates are in megabytes per
+second, and the rows that report a phase time or a request size name their own
+unit.  All figures are from passes at 26 cells per side.  Each block is headed
+by the cause it measures.  The two sequential-read rows are a plain read of one
+array file, and every other row is a phase of a pass.  A write row that names a
+read ran in the same phase as that read, because the two streams of a phase
+share the volume, and in the last block the two reader settings were measured
+in different phases.  The last block counts the bytes a phase used rather than the bytes the
+volume moved, and those differ when the volume reads ahead.  A dash marks a
+measurement the campaign did not take on that volume class.}
 \label{tab:ioclass}
 \small
 \setlength{\tabcolsep}{4pt}
@@ -441,25 +646,24 @@ campaign did not take on that volume class.}
 \toprule
 Measurement & Network HDD & Network SSD \\
 \midrule
-\multicolumn{3}{@{}l}{\emph{Queue depth and read-ahead size, before}} \\
+\multicolumn{3}{@{}l}{\emph{Causes 1 and 2, before: one request at a time, 128\,KB read-ahead}} \\
 Phase read, 32\,KB spans, one request outstanding & 30 & 280 \\
-Phase write, at the same time & --- & 46 \\
+Phase write, beside that read & --- & 46 \\
 Sequential read, 128\,KB read-ahead size & 24 & --- \\
 Time for that phase, in hours & over 13.7 & 1.6 \\
-\multicolumn{3}{@{}l}{\emph{Queue depth and read-ahead size, after}} \\
+\multicolumn{3}{@{}l}{\emph{Causes 1 and 2, after: sixteen requests, 16\,MB read-ahead}} \\
 Sequential read, 16\,MB read-ahead size & 249 & --- \\
 Phase read, 64\,KB spans, sixteen requests outstanding & 193 & 574 \\
-Phase write, at the same time, into a file that still has holes & 152 & 903 \\
+Phase write, beside that read, into a file that still has holes & 152 & 903 \\
 Time for that phase, in hours & 2.7 & 1.0 \\
 \midrule
-\multicolumn{3}{@{}l}{\emph{Writing where the file already has pages, before and
-after}} \\
-Spans at any offset & 5 & 46 \\
-Spans starting on a page boundary & 72 & 782 \\
+\multicolumn{3}{@{}l}{\emph{Cause 3: writing where the file already has pages}} \\
+Phase write, spans at any offset & 5 & 46 \\
+Phase write, spans starting on a page boundary & 72 & 782 \\
 Time for that phase before, in hours & 47, projected & --- \\
 Time for that phase after, in hours & 8.0 & 1.9 \\
 \midrule
-\multicolumn{3}{@{}l}{\emph{Reading spans out of order, before and after}} \\
+\multicolumn{3}{@{}l}{\emph{Cause 4: reading spans out of file order}} \\
 Phase read with a 16\,MB read-ahead size & 46 & 175 \\
 Average device read then, in kilobytes & 230 & --- \\
 Phase read with random-access advice, sixteen requests outstanding & 70 & --- \\
@@ -476,51 +680,155 @@ Time for that phase, in hours & 4.3 & 1.3 \\
 \caption{Span length is set by the split column and the memory budget together,
 and it decides whether a volume is asked for bandwidth or for latency.  A unit
 reads one span per bucket, so the number of spans in a unit is the number of
-buckets and does not appear here.  The last row is the setting the campaign
-moved to after the measurements of Table~\ref{tab:ioclass}.}
+buckets and does not appear here.  The last row is the setting the cloud
+$\sawcount{27}$ machines moved to after the measurements of
+Table~\ref{tab:ioclass}.}
 \label{tab:spans}
 \small
-\begin{tabular}{@{}llrr@{}}
+\begin{tabular}{@{}lrrrr@{}}
 \toprule
-Setting & Cells & Units per phase & Span \\
+Machine & Cells & Split column & Units per phase & Span \\
 \midrule
-Desktop, coarse split & 24 & 128 & 5.5\,MB \\
-Rented, coarse split & 25 & 512 & 720\,KB \\
-Rented, fine split & 26 & 4096 & 32\,KB \\
-Rented, one column coarser & 26 & 4096 & 64\,KB \\
+Desktop & 24 & 8 & 128 & 5.5\,MB \\
+Cloud & 25 & 10 & 512 & 720\,KB \\
+Cloud & 26 & 13 & 4096 & 32\,KB \\
+Cloud & 26 & 12 & 4096 & 64\,KB \\
+\bottomrule
+\end{tabular}
+\end{table}
+%% Split columns: 8 in artifacts/a25/a25-desktop.log; 10 in the a(26)
+%% manifests ("split=10"); 13 in deploy/launch_a27.sh and run_a27.sh (default
+%% SPLIT=13); 12 read off artifacts/fleet-watch.log, where every later first
+%% phase of saw-q0..q5 reports "layers 12/24" (a first phase spans two layers
+%% per column left of the split: 13/26 at split 13 on the dedicated server,
+%% 10/20 at split 10 in the a(26) logs).
+
+Concurrent reading still helped on the desktop, but by a small absolute amount:
+on a pass at 20 cells per side, reading time fell from 32.2\,s to 7.0\,s, with
+the manifests identical byte for byte.  The consequence is worth stating for
+anyone who builds an engine of this kind on a workstation and then rents
+machines.  A schedule that is validated on local storage can run five to
+sixteen times slower on a network volume with no defect in the schedule.  The
+symptom looks like a bandwidth limit, and the cause is not one.
+
+For this engine, the memory budget and the split column therefore look like
+free parameters and are not.  They set the request size, and the request size
+decides which of these problems the volume is being given.
+
+\subsection{Checkpoint and resume}
+%% Sources: engine-rs/README.md (checkpoint hardening; gate 4 "Kill and resume";
+%% manifest "Resume-safe"; deployment safety), tests/m2disk.rs
+%% (resuming_reproduces_the_uninterrupted_run and the three other resume tests),
+%% tools/m2_kill_resume.sh (N = 19 cells), and the resume entries of the committed
+%% manifests (e.g. artifacts/a26/p0/pass0.manifest: phases_done, chain, array,
+%% bytes_written, unledgered, code).
+
+After every phase the engine writes a checkpoint.  It writes the file under a
+temporary name, flushes it to the drive and renames it into place, so it
+survives a power loss as well as a killed process.  The checkpoint records the
+moduli, the grid size, the split column, the number of phases done, the running
+hash, the byte counter, and the digest of the array file that the next phase
+reads.  A resume redoes the interrupted phase from its start.  It refuses a
+checkpoint whose moduli, grid size or split column differ from the ones it was
+given, and one whose array file has the wrong size.  Before it continues it
+re-derives the digest of that array file from the drive and compares it with
+the checkpoint, so a resume onto a damaged array stops instead of carrying the
+damage into the answer.  That costs one read of the file.
+
+Every resume is recorded.  It appends a manifest entry that names the phase it
+rewinds to, the running hash and the array digest at that point, and the
+version of the program that resumed.  The verifier checks each rewind against
+the manifest's own history (check~2 of Table~\ref{tab:checks}), and it warns
+when a pass was resumed onto a different build of the program, as pass~0 of
+$\sawcount{26}$ was (Section~\ref{sec:results}).  The bytes an interrupted
+phase wrote before it stopped are not in the byte counter, and the resume
+entry records an upper bound on them.
+
+A test in the default suite stops a pass partway, resumes it, and checks that
+the residue, the final hash and the bytes written equal those of an
+uninterrupted pass.  Three more tests resume at the other file parity, resume
+with a changed modulus or split column, which is refused, and resume onto a
+checkpointed array with one bit flipped, which stops.  A separate script kills a pass at
+20 vertices per side in the middle of a phase and resumes it, and the residue,
+final hash, bytes written and transitions again equal those of the
+uninterrupted pass.  On interruptible cloud machines a preemption therefore
+costs the interrupted phase and one read of an array file, not the pass.
+
+\subsection{Implementation and testing}
+\label{sec:impl}
+
+Table~\ref{tab:programs} names each program this paper relies on, once, by its
+role, and says which of them share code.  The rest of the paper uses only
+these names.  The engine is written in Rust and built with thin link-time
+optimisation.  Its only code marked unsafe is the system call that passes the
+read-ahead advice of cause~4 to the kernel.
+
+\begin{table}[t]
+\caption{The programs, one name each.  ``Shares code with'' names the programs
+whose source a program uses.  A dash means it uses none of the others.  The
+verifier and the reconstruction tool use the engine's library for the array
+layout, the manifest and the residue arithmetic.  The separately written Hamiltonian
+program uses only the engine's modular-arithmetic types.}
+\label{tab:programs}
+\small
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}L{78pt}L{138pt}lL{58pt}@{}}
+\toprule
+Program & Role & Language & Shares code with \\
+\midrule
+Python prototype & the reference sweep that the engine was ported from & Python & --- \\
+half-grid prototype & sweeps the two parts of the grid and tests the joining
+  condition of Section~\ref{sec:discussion} & Python & Python prototype \\
+engine & the sweep, in memory or on disk, with the integrity layer & Rust & --- \\
+verifier & checks a finished pass against its manifest and prints the
+  attestation (Section~\ref{sec:verifier}) & Rust & engine \\
+reconstruction tool & combines the residues of a campaign and locates a single
+  faulty residue (Section~\ref{sec:integrity}) & Rust & engine \\
+reconstruction re-check & repeats the reconstruction, and every reconstruction
+  that leaves out two moduli & Python & --- \\
+separately written Hamiltonian program & Hamiltonian cycles and paths with its own
+  state encoding and a hash map, ported from a Python program of the same design
+  & Rust & engine's arithmetic types only \\
+drawing check & enumerates partial drawings directly and compares them with the
+  prototypes' counts and joining condition & Python & both prototypes \\
 \bottomrule
 \end{tabular}
 \end{table}
 
-Concurrent reading still helped on the desktop, but by a small absolute amount:
-reading time over a whole pass fell from 32.2\,s to 7.0\,s, with the
-records identical byte for byte.  The consequence is worth stating for anyone
-who builds an engine of this kind on a workstation and then rents machines.  A
-schedule that is validated on local storage can run five to sixteen times slower on
-a network volume with no defect anywhere in the code, and the symptom looks like
-a bandwidth limit while the cause is not one.
+Three sets of tests guard the engine.  Continuous integration, on a hosted
+Linux runner at every push, checks formatting and compiler lint warnings and
+runs the 188 tests of the default suite.  Among them are the exact values
+$\sawcount{2}$ to $\sawcount{14}$, under the present state encoding and under
+the engine's first one, which stored a partner index in every slot
+(Figure~\ref{fig:growth}).  Others check the closed-form array size at the same
+sizes, compare whole state maps with those of the Python prototype on three
+small grids, compare the two encodings layer by layer up to 10 vertices per
+side, and require results identical bit for bit across thread counts.  For
+each change of Section~\ref{sec:ioclass} to the engine's reading and writing, a
+test requires manifests identical byte for byte to those of the previous
+version.
 
-The corollary for this engine is that the memory budget and the split column
-look like free parameters and are not.  They set the request size, and the
-request size decides which of these problems the volume is being given.
+A longer regression gate, which the project's rules require after any change to
+the engine, adds the residues of $\sawcount{15}$ to $\sawcount{21}$ modulo
+$2^{61}-1$ against the published values.  It also runs one on-disk pass at 20
+cells per side, whose final hash must equal a pinned value, and then the
+verifier on that pass.  Its long form adds $\sawcount{22}$, $\sawcount{23}$
+and \seq{A003763}(10).
 
-\subsection{Checkpoint and resume}
-%% OUTLINE, about half a page.  Material is in the engine notes.  Points, in
-%% order: the checkpoint records the phase index, which array file is intact,
-%% and its digest; a resume re-derives that digest from the drive before
-%% continuing; a resume with different parameters is refused rather than
-%% continued into; a resume onto a damaged array stops instead of carrying the
-%% damage into the answer; the kill-and-resume test reproduces the
-%% uninterrupted pass's residue, hash, byte count and transition count exactly.
-%% Close on why this matters for interruptible cloud machines: a preemption
-%% costs one phase, not one pass.
-\fixme{outline only, see the comment in the source}
-
-\subsection{Implementation and testing}
-%% OUTLINE, about half a page.  Rust, no unsafe code, thin link-time
-%% optimisation.  The differential test against the independent reference
-%% implementation; the rule that every change must reproduce a pinned run hash
-%% before it is deployed mid-campaign; continuous integration against the
-%% published terms a(2) to a(14); test counts; and the pointer to the
-%% reproducibility appendix.  Numbers go in a table, not here.
-\fixme{outline only, see the comment in the source}
+The Hamiltonian tests check the rule changes of Section~\ref{sec:variants}
+against the published values: \seq{A003763}(1) to \seq{A003763}(7) exactly and
+\seq{A003763}(9) modulo $2^{61}-1$, \seq{A001184}(1) to \seq{A001184}(6)
+exactly and \seq{A001184}(7) and \seq{A001184}(8) modulo $2^{61}-1$, and zero
+at every size where parity rules out a solution.  They also compare the
+separately written Hamiltonian program with the published values and with the
+engine's residues.  Section~\ref{sec:repro} lists what is released and how to
+run it again.
+%% Sources: .github/workflows/ci.yml (fmt, clippy -D warnings, cargo test);
+%% `cargo test --release -- --list` gives 198 tests, 10 of them #[ignore]d;
+%% tests/oeis.rs (a(1)..a(13) in cells = OEIS a(2)..a(14), both encodings;
+%% closed form for N <= 13), tests/python_parity.rs (3x5, 4x5, 5x5 fixtures
+%% from engine.py), tests/differential.rs (N <= 9 cells), tests/parallel.rs,
+%% tests/io_threads.rs, aligned_writes.rs, read_advice.rs; engine-rs/tools/
+%% regate.sh (ignored tests for N = 14..20 cells, the N = 20 shakedown hash and
+%% m3verify; --long: N = 21, 22 and A003763(10)); tests/hamiltonian.rs and
+%% tests/hamref.rs.  The one unsafe block: src/m2disk.rs, posix_fadvise.

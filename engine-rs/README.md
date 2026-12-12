@@ -1336,9 +1336,11 @@ units a phase.
 Against the brief's `24 rows x 2 sweeps x 90 GB ~ 4.3 TB` estimate — which is at
 4 bytes a slot, so 8.63 TB for this 8-byte pass — the measured 7.821 TB is
 **0.906x**, and against §G's exact form 0.870x. The pass is also nearly flat:
-after the first four rows fill the array, every phase-A costs 361 +/- 2 s and
-every phase-B 612 +/- 3 s for 24 straight rows, which is what one wants from a
-budget that has to be extrapolated to `a(28)`.
+from row 9 to row 23 (rows numbered from 0; row 24, the last, has fewer layers),
+every phase-A took 360-365 s except row 17 at 402 s, and every phase-B 607-615 s
+(computed from `../artifacts/a25/a25-desktop.log`; rows 0-8 vary more while the
+array fills), which is what one wants from a budget that has to be extrapolated
+to `a(28)`.
 
 One label to correct: the summary line of this run reads `a(24) …` because it
 predates the fix to `m2run`'s OEIS indexing. The value is `a(25)`, `N = 24`

@@ -5,21 +5,22 @@
 \section{Conclusion}
 \label{sec:conclusion}
 
-We set out to move a thirteen-year-old enumeration record on hardware that
-anyone can rent, and to make the result inspectable without recomputing it.
+We set out to extend a sequence that had gained no term in thirteen years, on
+hardware that anyone can rent, and to make the result inspectable without
+recomputing it.
 \todo{restate the outcome in one sentence once the campaigns finish, using the
 wording of Section~\ref{sec:intro} and no stronger.}
 
-Two things carried the computation.  Keeping the count array on disk is a
-scheduling problem rather than a storage problem, and the schedule falls out of
-a property the transition rule already had: a layer changes the grouping bits
-only at the two columns it touches.  That gives two phases per grid row, all
-input and output sequential, and a write volume in closed form.  The integrity
-layer costs 1 to 2\% of wall clock and turns a result whose only evidence was a
-decimal number into one accompanied by a record that a third party can check in
-under a second.
+Two things carried the computation.  The first is a schedule for keeping the
+count array on disk.  It follows from a property of the transition rule that
+earlier parallel programs already used in memory: a layer changes the grouping
+bits only at the two columns it touches.  That gives two phases per grid row,
+in which every read and every write is one contiguous span, and a closed form
+for the bytes written.  The second is the integrity layer.  It costs 1 to 2\%
+of wall clock, and it turns a result whose only evidence was a decimal number
+into one accompanied by a manifest whose internal consistency a third party
+can check in seconds.
 
-The part we would most like to see used elsewhere is the least glamorous.
-Publishing a number without an inspectable record is now a choice rather than a
-necessity, and the cost of the alternative is small enough to measure and to
-absorb.
+We hope the integrity layer is the part that others reuse.  Its cost is small
+enough to measure and to absorb, so an enumeration result no longer has to be
+published as a bare number.

@@ -1,0 +1,5 @@
+# Scratch volume of saw-hel1, read 2026-10-17 16:40 UTC. Both rented servers used the same layout
+# (OS partitions on one drive, scratch = RAID0 of that drive's tail partition and the whole second drive).
+md127 : active raid0 nvme1n1[1] nvme0n1p5[0]
+      7416274944 blocks super 1.2 512k chunks
+blockdev --getsize64 /dev/md127 = 7594265542656 bytes = 7.59 TB = 6.91 TiB (df -h prints 6.9T)
