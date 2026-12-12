@@ -131,3 +131,22 @@ PATH=fake/bin:$PATH MDSTAT=fixture/mdstat FSTAB=tmp/fstab MDADM_CONF=tmp/mdadm.c
 default to the real ones. `bash -n deploy/setup-hetzner.sh` and
 `systemd-analyze verify deploy/saw-campaign.service` are the other two checks
 worth running after any edit.
+
+## Field notes (2026-09-18, two 5950X / 2x3.84 TB NVMe auction boxes)
+
+- The rescue system is one-shot: every trip into it needs Rescue-activate plus a
+  hardware reset in Robot, and a reboot consumes it. A box that never answers
+  after a fresh rescue + reset (KVM: rescue freezes after robot-ssh-keys) was a
+  defective unit; Hetzner replaced server and drives on request within a day.
+- installimage cannot stripe one partition while keeping the OS on a single
+  drive. Working layout: `DRIVE1` only, `PART / ext4 64G` (leaves the rest of the
+  drive free), then after the first boot `parted mkpart` from the first free
+  sector (read it from `parted unit s print`), `mdadm --create --level=0` over
+  that partition and the whole second drive, `mkfs.ext4`, and mount it at
+  /mnt/scratch BEFORE running setup-hetzner.sh: the script skips arrays whose
+  member shares the root disk, but accepts an already-mounted scratch and then
+  persists mdadm.conf, fstab and the read-ahead rule itself.
+- The kernel may renumber the NVMe drives across a reboot (the OS came up on
+  nvme1n1 on one box). Always read `lsblk` after the boot; never assume nvme0n1.
+- Run installimage and setup-hetzner.sh with `nohup ... &` inside the ssh
+  session: an ssh session that dies mid-install has cost a run once.
