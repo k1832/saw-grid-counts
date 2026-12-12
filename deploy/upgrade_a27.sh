@@ -39,6 +39,6 @@ fi
 # Relaunch the driver exactly as the startup script would, without a reboot:
 # a hard reset here once threw away the files the build had just written.
 $SSH 'M=http://metadata.google.internal/computeMetadata/v1/instance/attributes; H="Metadata-Flavor: Google"
-  RANGE=$(curl -sf -H "$H" $M/pass-range); DRIVER=$(curl -sf -H "$H" $M/driver); SPLIT=$(curl -sf -H "$H" $M/split || true)
-  tmux new-session -d -s campaign "${SPLIT:+SPLIT=$SPLIT }bash ~/certified-saw-grid/deploy/$DRIVER $RANGE 2>&1 | tee -a ~/campaign.log"
-  sleep 3; tmux has-session -t campaign && echo "relaunched driver=$DRIVER range=$RANGE split=${SPLIT:-default}"' || { echo "$VM: relaunch FAILED"; exit 1; }
+  RANGE=$(curl -sf -H "$H" $M/pass-range); DRIVER=$(curl -sf -H "$H" $M/driver); SPLIT=$(curl -sf -H "$H" $M/split || true); IOT=$(curl -sf -H "$H" $M/io-threads || true)
+  tmux new-session -d -s campaign "${SPLIT:+SPLIT=$SPLIT }${IOT:+IO_THREADS=$IOT }bash ~/certified-saw-grid/deploy/$DRIVER $RANGE 2>&1 | tee -a ~/campaign.log"
+  sleep 3; tmux has-session -t campaign && echo "relaunched driver=$DRIVER range=$RANGE split=${SPLIT:-default} io-threads=${IOT:-default}"' || { echo "$VM: relaunch FAILED"; exit 1; }

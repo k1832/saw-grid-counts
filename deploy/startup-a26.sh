@@ -26,5 +26,7 @@ if id "$U" >/dev/null 2>&1 && [ -x "/home/$U/certified-saw-grid/deploy/run_a26.s
   # Bucket split for the driver (run_a27.sh reads SPLIT). Per VM because a
   # resumed pass must keep the split it was started with.
   SPLIT=$(curl -sf -H "Metadata-Flavor: Google" "http://metadata.google.internal/computeMetadata/v1/instance/attributes/split" 2>/dev/null || echo "")
-  sudo -u "$U" bash -lc "tmux has-session -t campaign 2>/dev/null || tmux new-session -d -s campaign \"${SPLIT:+SPLIT=$SPLIT }bash ~/certified-saw-grid/deploy/$DRIVER $RANGE 2>&1 | tee -a ~/campaign.log\""
+  # Concurrent span reads per unit (m2run --io-threads); network SSD needs ~64 outstanding.
+  IOT=$(curl -sf -H "Metadata-Flavor: Google" "http://metadata.google.internal/computeMetadata/v1/instance/attributes/io-threads" 2>/dev/null || echo "")
+  sudo -u "$U" bash -lc "tmux has-session -t campaign 2>/dev/null || tmux new-session -d -s campaign \"${SPLIT:+SPLIT=$SPLIT }${IOT:+IO_THREADS=$IOT }bash ~/certified-saw-grid/deploy/$DRIVER $RANGE 2>&1 | tee -a ~/campaign.log\""
 fi
