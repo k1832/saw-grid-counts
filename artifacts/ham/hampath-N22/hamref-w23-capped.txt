@@ -1,0 +1,6 @@
+# corner w=23 schedule 0 code=247b8bb start Fri Oct 23 07:23:27 AM UTC 2026
+# exit 143 end Wed Nov  4 12:13:47 AM UTC 2026
+# corner w=23 schedule 1 code=247b8bb start Wed Nov  4 12:13:47 AM UTC 2026
+~/hamref_after_a27.sh: line 19: ./target/release/hamref: No such file or directory
+# exit 127 end Wed Nov  4 12:13:47 AM UTC 2026
+DONE

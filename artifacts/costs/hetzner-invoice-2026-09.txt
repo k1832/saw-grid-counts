@@ -1,0 +1,22 @@
+# Hetzner invoice dated 2026-10-24, period 09/2026, "Dedicated Server" (line items only;
+# the customer's name, address and customer number are left out on purpose).
+# All amounts in EUR, excluding VAT; tax code A8, VAT rate 0 %, VAT charged 0.00.
+pos  count  product         unit   quantity  unit_price  price
+1    2      Primary IPv4    hours  621       0.0027      1.6767
+2    1      Server Auction  hours  324       0.4231      137.0844
+3    1      Server Auction  hours  297       0.4263      126.6111
+subtotal (excl. VAT) 265.37; total 265.37
+#
+# Which server is which line (the invoice does not name them):
+# - 324 h = the a(27) server (order [order number withheld], the earlier order; a(27) pass 0 began 2026-09-18 13:25 UTC).
+# - 297 h = the A003763(14) server (order [order number withheld]; pass 0 began 2026-09-18 13:54 UTC).
+#   297 h before the end of September (2026-10-01 00:00 CEST = 2026-09-30 22:00 UTC) is
+#   2026-09-18 13:00 UTC, so this line cannot belong to a server ordered on 17 September.
+# - The IPv4 line is one address per server: 621 h = 324 + 297.
+# Hourly rate per server, server plus its IPv4 address:
+#   a(27) server        0.4231 + 0.0027 = 0.4258 EUR/h
+#   A003763(14) server  0.4263 + 0.0027 = 0.4290 EUR/h
+# Campaign money in the paper = machine hours (sum of pass wall clocks) x rate:
+#   a(27)        833.9 h x 0.4258 = 355.07 EUR
+#   A003763(14)  689.7 h x 0.4290 = 295.88 EUR
+# October hours (both servers until cancellation) are billed on the next invoice.
