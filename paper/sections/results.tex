@@ -146,12 +146,12 @@ moduli.
 
 Three of the four are new terms of \seq{A001184}, whose published values stop at
 17 vertices per side.  We give their digit counts here and leave the decimal
-values in the artifact.  The reason is that they are not yet independently
-confirmed.  Our second implementation, written from the same rules
-around a different data structure, has so far reproduced the smallest of the
-three under one modulus.  The checks at 21 and 23 vertices per side are running.
-Until they finish, these three rows are our own single computation, checked
-against nothing external.
+values in the artifact.  Our second implementation, written from the same rules
+around a different data structure, reproduces two of the three: the 19-vertex
+and 21-vertex counts, each under the first two of the run's moduli.  The check
+at 23 vertices per side is running on a separate high-memory machine.  Until it
+finishes, that row is our own single computation, checked against nothing
+external.
 
 The \seq{A003763} rows are reproductions rather than new terms, and both agree
 with the published values.  The 22-vertex reconstruction sits 15 bits below the
@@ -173,8 +173,9 @@ array in place.  ``Margin'' is how far the reconstructed value sits below the
 product of the moduli less the two redundant ones, so a margin under 31 bits is
 under one modulus.  ``Reproduction'' marks a term that was already published,
 which serves as a check on the rule changes, and ``new'' a term this work adds.
-``Confirmation pending'' means our second implementation has not yet reproduced
-the value.}
+For a new term, ``confirmed by a second implementation'' means an independently
+written program, sharing no code with the frontier engine, reproduced the value
+under two moduli; ``confirmation pending'' means that check has not finished.}
 \label{tab:results-ham}
 \footnotesize
 \setlength{\tabcolsep}{4pt}
@@ -187,9 +188,9 @@ Sequence & Object & Vertices per side & Digits & Moduli & Margin & Method & Stat
 \seq{A003763}(12) & cycles & 24 & 85 & 12 & 28 bits
   & in memory & reproduction, matches the published value \\
 \seq{A001184}(9) & corner-to-corner paths & 19 & 52 & 10 & 76 bits
-  & in memory & new, confirmation pending \\
+  & in memory & new, confirmed by a second implementation \\
 \seq{A001184}(10) & corner-to-corner paths & 21 & 65 & 12 & 97 bits
-  & in memory & new, confirmation pending \\
+  & in memory & new, confirmed by a second implementation \\
 \seq{A001184}(11) & corner-to-corner paths & 23 & 78 & 12 & 51 bits
   & in memory & new, confirmation pending \\
 \bottomrule
