@@ -248,14 +248,17 @@ Table~\ref{tab:budget} that left about a quarter of the wall clock as time the
 processor spent waiting.  One extra unit buffer removes it.  The answer cannot
 move, because the change affects when bytes are moved and not which bytes.
 
-\subsection{Two reasons a rented volume read slowly}
+\subsection{Four reasons a rented volume was slow}
 \label{sec:ioclass}
 
-The campaigns found two separate causes of slow reading, neither of which
-appears on the desktop.  They are worth reporting together, because each on its
-own leaves most of the loss in place, and because both are properties of the
-storage rather than defects in the schedule.  Table~\ref{tab:ioclass} is the
-measurement.
+The campaigns found four separate causes of slow input and output, none of
+which appears on the desktop.  They are worth reporting together, because each
+one on its own leaves most of the loss in place, and because all four are
+properties of the storage rather than defects in the schedule.
+Table~\ref{tab:ioclass} is the measurement.  None of the four fixes was in the
+program that ran the ten passes of $\sawcount{26}$ in
+Table~\ref{tab:a26-passes}, so the wall clock reported there is what a pass
+costs without them.
 
 \paragraph{Ask for many spans at once, not one at a time.}
 A unit in the first phase reads one span per bucket, and the first version of
@@ -289,7 +292,7 @@ times faster.  The fix is to widen the window on the device before the program
 starts, because a window set afterwards does not reach a file that is already
 open.
 
-\paragraph{Both are needed, and neither moves the answer.}
+\paragraph{These two compound, and neither moves the answer.}
 The two causes compound, so fixing either alone leaves the other in place.  With
 both fixed, a first phase on the slower volume class streams at the throughput
 the volume is rated for, reading and writing at the same time.  The same phase
@@ -300,13 +303,86 @@ reproduces a pinned run hash with records identical byte for byte, and the
 read-ahead window is a property of the operating system rather than of the
 program.
 
+\paragraph{Write whole pages, or the drive is asked to read them back first.}
+A phase writes one span per bucket, and the first version of the writer issued
+one positioned write per span at the span's own offset.  A span starts at a
+multiple of eight bytes, and at the record-attempt size the writes of a phase
+run from 28 to 178\,KB, so both ends of a span fall inside a page rather than on
+a page boundary.  The first time a pass writes an array file that costs
+nothing, because the file has no pages there yet.  Every later phase writes into
+a file whose pages already exist, and then the file system has to read each end
+page back before it can change part of it.  It does that one page at a time and
+waits for each one.  On the slower volume class the drive showed about eighty
+random 4\,KB reads per second against about a hundred writes per second of
+about 79\,KB, the writer thread was inside the kernel path that prepares a page
+for a partial write whenever we looked, and the phase was on course for about 47
+hours where it should take under three.  The faster class paid the same cost.
+
+The fix is a carry per bucket.  The writer holds back the bytes of a span past
+its last 4\,KB boundary and puts them in front of that bucket's next span, which
+is the adjacent one, because consecutive units write adjacent spans.  Every
+write is then a whole number of pages, except the first and the last that a
+bucket receives in a phase.  A run at 16 cells per side with many units touches
+64 times fewer page boundaries after the change.  Nothing the integrity layer
+of Section~\ref{sec:integrity} sees moves: the bytes on the drive, the digests,
+the record and the run hash are the same, which we checked by comparing arrays
+and records against the previous version of the program, and by resuming a run
+across the two versions in both directions.
+On the faster volume class the phase that overwrites then took 1.9 hours.  On
+the slower class the reads streamed again and the phase finished in 8.0 hours
+rather than the projected 47.  Those 8.0 hours are what exposed the fourth
+cause.
+
+\paragraph{The wide window is wrong for the phase that reads out of order.}
+The read-ahead window that makes sequential reading fast is 16\,MB, and it
+belongs to the file rather than to a request.  A first phase reads one span per
+bucket, which is a read here and a read there rather than a walk through the
+file.  With the wide window every 64\,KB span request became a device read of
+about 230\,KB, measured as an average request of 227\,KB, so the phase moved
+three to four times the bytes it used.  Counting only the bytes the phase used,
+the rates are the ones in Table~\ref{tab:ioclass}, and neither moved when the
+number of outstanding requests went from sixteen to sixty-four.  That is what
+said the queue was not the limit this time.
+
+The fix is one advisory call.  The program tells the kernel that the file a
+first phase reads is read at random, which switches the window off for that file
+alone.  The file a second phase reads keeps the window, and so does the re-read
+that a resume performs to check a digest.  The call changes the size and the
+order of the requests that reach the device and no byte of the file.  On the
+faster volume class the phase then read 1.08\,TB at the rate in
+Table~\ref{tab:ioclass} and became bound by the processor, at 4\,726 seconds of
+which 3\,768 were computing.  On the slower class the average device read fell
+to 40\,KB, which is what the phase asks for, and writing ran at 222\,KB a
+request.  The phase time on that class is \todo{not measured yet: no pass on the
+slower volume class has reached a comparable first phase since the advisory call
+was added}.
+
+None of the four causes appears on the desktop drive.  Its page cache holds the
+pages a phase has just written, so no page has to be read back before a write
+and a short span often costs no request at all, and what does reach the drive
+returns in tens of microseconds and at a request rate a network volume does not
+offer.  All four were found the same way, from the counters the drive keeps and
+from the system call the reader or the writer was sitting in.  None of them
+appears in the program's own logs, which reported only that a phase was slow.
+None of them changed a byte of output either: one fix moves bytes with more
+threads, one widens a setting on the device, one changes where a write starts,
+and one is advice to the kernel.  The
+lesson for anyone renting storage is that queue depth, the alignment of a
+request and the width of the read-ahead window decide throughput before the
+bandwidth of the volume does.  The window has no single right setting, because
+the width that a phase reading in file order needs is the width that a phase
+reading a span here and a span there has to be protected from, so each shape of
+phase has to be measured on its own.
+
 \begin{table}[t]
 \caption{Read and write rates on the two classes of rented volume, before and
-after the two fixes, in megabytes per second.  All figures are from passes at 26
-cells per side.  The two read-ahead rows are a plain sequential read of one
-array file.  The other four are the first phase of a pass.  Each row of writes is
-the writing that the phase in the row above did at the same time.  A dash marks
-a measurement the campaign did not take on that volume class.}
+after each of the four fixes, in megabytes per second.  All figures are from
+passes at 26 cells per side.  The two read-ahead rows are a plain sequential
+read of one array file.  Every other row is a phase of a pass, and where a write
+row follows a read row the two are the same phase measured at the same time.
+The last block counts the bytes a phase used rather than the bytes the drive
+moved, and those differ when the drive reads ahead.  A dash marks a measurement
+the campaign did not take on that volume class.}
 \label{tab:ioclass}
 \small
 \setlength{\tabcolsep}{4pt}
@@ -314,15 +390,24 @@ a measurement the campaign did not take on that volume class.}
 \toprule
 Measurement & Network HDD & Network SSD \\
 \midrule
-\multicolumn{3}{@{}l}{\emph{Before}} \\
+\multicolumn{3}{@{}l}{\emph{Queue depth and read-ahead window, before}} \\
 Phase read, 32\,KB spans, one request outstanding & 30 & 280 \\
 Phase write, at the same time & --- & 46 \\
 Sequential read, 128\,KB read-ahead window & 24 & --- \\
-\midrule
-\multicolumn{3}{@{}l}{\emph{After}} \\
+\multicolumn{3}{@{}l}{\emph{Queue depth and read-ahead window, after}} \\
 Sequential read, 16\,MB read-ahead window & 249 & --- \\
 Phase read, 64\,KB spans, sixteen requests outstanding & 193 & 574 \\
-Phase write, at the same time & 152 & 903 \\
+Phase write, at the same time, into a file that still has holes & 152 & 903 \\
+\midrule
+\multicolumn{3}{@{}l}{\emph{Writing where the file already has pages, before and
+after}} \\
+Spans at any offset & 5 & 46 \\
+Spans starting on a page boundary & --- & 782 \\
+\midrule
+\multicolumn{3}{@{}l}{\emph{Reading spans out of order, before and after}} \\
+Phase read with a 16\,MB window & 46 & 175 \\
+Phase read with random-access advice & \tbd & 973 \\
+Phase write, at the same time & 184 & --- \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -347,21 +432,17 @@ Rented, one column coarser & 26 & 4096 & 64\,KB \\
 \end{tabular}
 \end{table}
 
-Neither cause shows on the desktop drive.  Its page cache serves spans that a
-phase has just written, and its request rate is high enough that a short span is
-not expensive.  Concurrent reading still helped there, but by a small absolute
-amount: reading time over a whole pass fell from 32.2\,s to 7.0\,s, with the
+Concurrent reading still helped on the desktop, but by a small absolute amount:
+reading time over a whole pass fell from 32.2\,s to 7.0\,s, with the
 records identical byte for byte.  The consequence is worth stating for anyone
 who builds an engine of this kind on a workstation and then rents machines.  A
-schedule that is validated on local storage can run five to ten times slower on
+schedule that is validated on local storage can run five to sixteen times slower on
 a network volume with no defect anywhere in the code, and the symptom looks like
 a bandwidth limit while the cause is not one.
 
-The lesson in one sentence: throughput on a rented volume is a queue-depth
-problem before it is a bandwidth problem.  The corollary for this engine is that
-the memory budget and the split column look like free parameters and are not.
-They set the request size, and the request size decides which of the two
-problems the volume is being given.
+The corollary for this engine is that the memory budget and the split column
+look like free parameters and are not.  They set the request size, and the
+request size decides which of these problems the volume is being given.
 
 \subsection{Checkpoint and resume}
 %% OUTLINE, about half a page.  Material is in the engine notes.  Points, in

@@ -176,13 +176,13 @@ are interruptible, so their wall-clock figures are ranges rather than points,
 and they are not comparable with the desktop figures.
 
 Section~\ref{sec:ioclass} is the sharpest form of this threat that we met.  The
-same program, unchanged, ran five to ten times slower on a rented volume than
-the desktop measurements predicted, for two reasons that are properties of the
-storage and not of the schedule.  We found both and fixed both, and the fixes do
-not change any answer.  What we cannot claim is that we have found all such
-causes.  A third storage class may hold a third one, and a reader porting this
-engine should measure read throughput per phase before trusting a wall-clock
-extrapolation from a workstation.
+same program, unchanged, ran five to sixteen times slower on a rented volume than
+the desktop measurements predicted, for four reasons that are properties of the
+storage and not of the schedule.  We found all four and fixed all four, and the
+fixes do not change any answer.  What we cannot claim is that we have found
+every such cause.  A third storage class may hold a fifth one, and a reader
+porting this engine should measure read and write throughput per phase before
+trusting a wall-clock extrapolation from a workstation.
 
 \paragraph{Construct.}
 The detection cost we report is the cost of the mechanisms we implemented, at
