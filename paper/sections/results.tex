@@ -2,13 +2,12 @@
 %% Rule from the checklist: every configuration measured appears in a table, or
 %% the experiment does not appear at all.  No result sentence may exist without
 %% a table row behind it.  Campaign numbers (heterogeneous machines, resumes,
-%% preemptions) and performance numbers (one tagged binary, one fixed machine)
+%% preemptions) and performance numbers (controlled runs, one fixed machine)
 %% are reported separately and never mixed; that separation is a protocol we
 %% fixed before the campaigns started, and it is stated in the text below.
 %% Status: real prose with tables in place.  The remaining \todo items wait for
-%% a tagged build, the release archive,
-%% and the in-memory Hamiltonian timings (in artifacts/ham/*/pass*.log, not yet
-%% harvested).  The a(27) numbers come from artifacts/a27/hel1/ (campaign.log,
+%% the release archive and for a decision on the performance builds (below).
+%% The a(27) numbers come from artifacts/a27/hel1/ (campaign.log,
 %% pass*.log, pass*.manifest, pass*.attestation, crt-verdict.txt, crt-recheck.log).
 \section{Results}
 \label{sec:results}
@@ -20,10 +19,26 @@ the campaigns themselves.  Those ran on several machines, with different
 builds between passes, and with resumes after interruption, and every one of
 those facts is recorded in the manifest of its pass.  We report passes, exact bytes
 written, and wall clock as a range with its operational caveats.
-Performance figures come from controlled runs of one build on one documented
-machine, the desktop.
-\todo{tag the build the performance tables come from, and re-measure them with
-it before submission; no such tag exists yet.}
+%% Provenance of the performance figures: git log -S on engine-rs/README.md,
+%% which holds the raw rows.  ab94a20 (M1-A): engine-perf rows 20-22 and the
+%% 6.2-6.4% packed2 cost; c8d4fa3 (M1-B): engine-perf row 23; 19f9b1d (M3,
+%% README sec. H and I): tab:cost and the 0.14 s verifier; 1f733ba: 32.2 s ->
+%% 7.0 s; 6758307: 32.3 s -> 6.2 s waiting (sec:overlap).  1d466dd (README "D. Before and after"): +9.9% to +15.7% at 20
+%% threads, N = 18 and 20 cells, mp61 and mp32.  No run output names its build.
+Performance figures come from controlled runs on one documented machine, the
+desktop, but not from one build.  Each was recorded in the repository in the
+commit that added the code it measured.  Table~\ref{tab:engine-perf} and the
+cost of the two-residue mode come from commit \texttt{ab94a20}, except the
+last row of that table, which comes from commit \texttt{c8d4fa3}.
+Table~\ref{tab:cost} and the verifier timing of Section~\ref{sec:verifier}
+come from commit \texttt{19f9b1d}.  The waiting times of
+Section~\ref{sec:overlap} come from commit \texttt{6758307}, and the reading
+times on the desktop in Section~\ref{sec:ioclass} from commit
+\texttt{1f733ba}.  A later change to the inner loop, commit \texttt{1d466dd},
+made the in-memory sweep 10 to 16\% faster on the desktop at 20 threads, in
+the two single-prime modes at 18 and 20 cells, the only cases it was measured
+in.  So Table~\ref{tab:engine-perf} understates the engine as released.
+%% Author decision 2026-12-01: keep this disclosure; no re-measurement for the preprint.
 There is one stated exception.  The rates per volume class in
 Table~\ref{tab:ioclass} are phase timings from campaign passes, because the
 rented volumes exist only on the rented machines.  No other campaign timing
@@ -347,7 +362,8 @@ Sequence & Object & \begin{tabular}[b]{@{}r@{}}Vertices\\per side\end{tabular}
 
 \paragraph{The new cycle count.}
 \seq{A003763}(14) counts the Hamiltonian cycles on a grid of $28 \times 28$
-vertices.  It is not in the sequence database as of 22 October 2026, and to
+vertices.  %% Live OEIS check: lit/prior-art-check-2026-11-26.md (A003763 rev 93 ends at n = 13).
+It is not in the sequence database as of 26 November 2026, and to
 our knowledge no count of Hamiltonian cycles on this grid has been published
 elsewhere.  The largest published value is for $26 \times 26$
 vertices~\citep{pettersson2014hamiltonian,oeis:A003763}.  Searches of the
@@ -708,7 +724,17 @@ compares with a recorded value, and in its long form $\sawcount{22}$,
 $\sawcount{23}$ and \seq{A003763}(10).  One script reproduces the desktop pass
 of $\sawcount{25}$ in Table~\ref{tab:results-saw}.  The in-memory rows of
 Table~\ref{tab:results-ham} come from one driver script on the desktop.
-\todo{time and peak memory of the in-memory Hamiltonian rows, from their logs.}
+%% Pass times ("secs") and peaks ("peak RSS MiB", the process's VmHWM) are from
+%% artifacts/ham/{hampath-N18,hampath-N20,hampath-N22,hamcycle-N21,hamcycle-N23}/pass*.log,
+%% the same rows as artifacts/ham-records.log.  Seconds per pass: 21.62-21.92,
+%% 236.06-236.93, 1247.82-1257.49, 395.19-405.15, 2125.03-2144.63.  Largest
+%% peaks: 828, 6559, 26374, 10152, 40729 MiB.  Sum over the 40 passes: 44141.6 s.
+Its logs record the time and the peak resident memory of every pass.  One pass
+took about 22 seconds for \seq{A001184}(9), 4 minutes for \seq{A001184}(10), 21
+minutes for \seq{A001184}(11), 7 minutes for \seq{A003763}(11) and 36 minutes
+for \seq{A003763}(12).  In the same order, the passes peaked at no more than
+0.87, 6.9, 27.7, 10.6 and 42.7\,GB of resident memory.  The 40 passes that gave the
+residues took 12.3 hours in all.
 
 \paragraph{Days to weeks, on rented machines.}  The campaigns themselves are
 released as the scripts that ran them, with their settings, and as the

@@ -10,3 +10,9 @@ lit/ggcount.pl
 !lit/b120443.txt
 !lit/b096969.txt
 review/out/
+# third-party full texts in lit/ subfolders (e.g. lit/conway2017/, lit/pettersson2014/)
+lit/*/**/*.pdf
+lit/*/**/*.txt
+!lit/oeis-*/*.txt
+# stray Claude Code session transcripts saved at the repo root
+/*-local-command-caveat*.txt

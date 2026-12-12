@@ -19,7 +19,12 @@ cells per side.  The entry of \seq{A121788} calls its objects ``crossing
 Hamiltonian walks''~\citep{oeis:A121788}.  By our reading of its terms, it
 counts the longest paths between opposite corners.  Paths with free ends have
 their own sequence~\citep{oeis:A120443,jacobsen2007exact}, and so do cycles,
-\seq{A003763}~\citep{oeis:A003763,pettersson2014hamiltonian}.  The
+\seq{A003763}~\citep{oeis:A003763,pettersson2014hamiltonian}.
+\citet{stoyan1995hamiltonian} count the Hamiltonian cycles of grids of fixed
+width with one finite automaton per width.  \citet{blanco2026hamiltonian}
+recently implemented their method and give generating functions for widths 2
+to~10.  The only square grid whose count they state has $10 \times 10$
+vertices.  The
 Hamiltonian paths between opposite corners and the Hamiltonian cycles are both
 counted by the sweep of Section~\ref{sec:background}, with small changes to
 the rule that decides which successors of a frontier state are legal.
@@ -120,7 +125,11 @@ need a ranking of the reachable set, which we do not have.
 \caption{Live fraction of the count array under the Hamiltonian rules, for the
 five Hamiltonian terms of Table~\ref{tab:results-ham} computed in memory.  ``Peak live
 states'' is the largest number of states with a non-zero count at any layer of
-the sweep, as the engine reports it.  ``Array entries'' is the size of the
+the sweep, as the engine reports it.  The engine counts modulo a prime, so a
+state whose count the prime divides is not counted, and the figure can depend
+on the prime.  At 24 vertices per side the passes report 1\,409\,045\,819 or
+1\,409\,045\,820, and we give the larger; every other row is the same for all
+its primes.  ``Array entries'' is the size of the
 count array, which equals the closed form of the text:
 $\Motz{\nverts+1} - \Motz{\nverts-1}$ for paths and
 $\Motz{\nverts} + \Motz{\nverts-1}$ for cycles.  ``Live'' is the first count
@@ -135,7 +144,7 @@ Paths between opposite corners & 19 & 16\,223\,187 & 44\,315\,637 & 36.6\% \\
  & 21 & 122\,496\,390 & 349\,911\,204 & 35.0\% \\
  & 23 & 938\,109\,450 & 2\,791\,964\,574 & 33.6\% \\
 Cycles & 22 & 184\,037\,880 & 543\,310\,782 & 33.9\% \\
- & 24 & 1\,409\,045\,819 & 4\,322\,488\,212 & 32.6\% \\
+ & 24 & 1\,409\,045\,820 & 4\,322\,488\,212 & 32.6\% \\
 \bottomrule
 \end{tabular}
 \end{table}
