@@ -6,7 +6,7 @@
 //! index `n` lists the `n x n` *vertex* grid and therefore equals `a(n - 1)`
 //! here.
 
-use engine_rs::{Mp61, P61, U256, count_paths};
+use engine_rs::{Epilogue, Mp61, P61, U256, count_paths, count_paths2, state_space, sweep2};
 
 /// `a(1)` .. `a(13)`.
 const EXPECTED: [&str; 13] = [
@@ -77,6 +77,77 @@ fn peak_state_counts_match_reference_table() {
     }
 }
 
+// ---------------------------------------------------------------------------
+// Stage M0b: the same ground truth through the compact engine.
+// ---------------------------------------------------------------------------
+
+#[test]
+fn compact_exact_a1_through_a13() {
+    for (i, expected) in EXPECTED.iter().enumerate() {
+        let n = i + 1;
+        let got: U256 = count_paths2(n);
+        assert_eq!(got.to_string(), *expected, "engine2 a({n})");
+    }
+}
+
+#[test]
+fn compact_faithful_epilogue_exact_a1_through_a13() {
+    for (i, expected) in EXPECTED.iter().enumerate() {
+        let n = i + 1;
+        let got: U256 = sweep2(n, Epilogue::Faithful).acc;
+        assert_eq!(got.to_string(), *expected, "engine2 (faithful) a({n})");
+    }
+}
+
+/// The 1x1 vertex grid (`s == t`) is outside what the frontier DP models; both
+/// engines must agree on the degenerate answer rather than one of them panicking.
+#[test]
+fn both_engines_return_zero_at_n0() {
+    assert_eq!(count_paths::<U256>(0).to_string(), "0");
+    assert_eq!(count_paths2::<U256>(0).to_string(), "0");
+    assert_eq!(sweep2::<U256>(0, Epilogue::Faithful).acc.to_string(), "0");
+}
+
+#[test]
+fn compact_modp_agrees_with_exact() {
+    for (i, expected) in EXPECTED.iter().take(11).enumerate() {
+        let n = i + 1;
+        let exact: u128 = expected.parse().expect("decimal");
+        let got: Mp61 = count_paths2(n);
+        assert_eq!(
+            got.value(),
+            (exact % u128::from(P61)) as u64,
+            "a({n}) mod p"
+        );
+    }
+}
+
+/// The count array is `M_{n+1} - M_{n-1}` exactly, for every `N` — the closed
+/// form is a free integrity check on the encoding (TR eq. 4).
+#[test]
+fn compact_array_size_matches_the_closed_form() {
+    for n in 1..=13usize {
+        let res = sweep2::<Mp61>(n, Epilogue::Deferred);
+        assert_eq!(
+            res.stats.peak_slots as u128,
+            state_space(n),
+            "count array at N = {n}"
+        );
+    }
+}
+
+/// Peak live compact states, and the ratio against the M0a mate encoding that
+/// `lit/iwashita-2013.md` predicts (~1.27, drifting down).
+#[test]
+fn compact_peak_live_states() {
+    let expected = [(4, 42), (5, 106), (6, 272), (7, 708), (8, 1865), (9, 4963)];
+    for (n, peak) in expected {
+        let res = sweep2::<Mp61>(n, Epilogue::Deferred);
+        assert_eq!(res.stats.peak_states, peak, "peak live states at N = {n}");
+        assert_eq!(res.stats.peak_states as u128, state_space(n));
+    }
+}
+
 /// Covers the benchmark range. Minutes of work, so it is opt-in:
 /// `cargo test --release -- --ignored`.
 #[test]
@@ -91,5 +162,24 @@ fn modp_a14_through_a16_match_bfile() {
     for (n, residue) in expected {
         let got: Mp61 = count_paths(n);
         assert_eq!(got.value(), residue, "a({n}) mod p");
+    }
+}
+
+/// The whole `bench2` range through the compact engine, pinned to the b-file.
+/// `N = 17` and `N = 18` are beyond what M0a can check in reasonable time.
+#[test]
+#[ignore = "slow: covers the benchmark range, ~10 min and ~700 MiB"]
+fn compact_modp_a14_through_a18_match_bfile() {
+    // OEIS b007764.txt entries 15..19 reduced mod 2^61 - 1.
+    let expected = [
+        (14, 295_786_244_304_242_272u64),
+        (15, 1_043_373_448_493_361_472),
+        (16, 1_848_341_015_513_298_621),
+        (17, 26_012_453_882_134_253),
+        (18, 374_673_072_255_655_058),
+    ];
+    for (n, residue) in expected {
+        let got: Mp61 = count_paths2(n);
+        assert_eq!(got.value(), residue, "engine2 a({n}) mod p");
     }
 }

@@ -184,7 +184,43 @@ fn expand(op: &Op, st: &State, ncols: usize, out: &mut Vec<Succ>) {
     }
 }
 
+/// Applies one layer: `cur` is consumed into `next`, which is then swapped in.
+fn apply<W: Weight>(
+    op: Op,
+    ncols: usize,
+    cur: &mut FxHashMap<State, W>,
+    next: &mut FxHashMap<State, W>,
+    acc: &mut W,
+    stats: &mut Stats,
+    buf: &mut Vec<Succ>,
+) {
+    next.clear();
+    next.reserve(cur.len());
+    for (st, w) in cur.iter() {
+        expand(&op, st, ncols, buf);
+        stats.transitions += buf.len() as u64;
+        for succ in buf.iter() {
+            match succ {
+                Succ::Complete => acc.add_assign(w),
+                Succ::To(ns) => next.entry(*ns).or_default().add_assign(w),
+            }
+        }
+    }
+    std::mem::swap(cur, next);
+    stats.peak_states = stats.peak_states.max(cur.len());
+}
+
 pub fn sweep<W: Weight>(cfg: &SweepConfig) -> SweepResult<W> {
+    sweep_with_hook(cfg, |_, _, _: &W| {})
+}
+
+/// [`sweep`] with a per-layer observer, for differential testing against the
+/// compact engine. `hook(layer_index, states, acc)` runs before every layer and
+/// once after the last one; it cannot affect the sweep.
+pub fn sweep_with_hook<W: Weight>(
+    cfg: &SweepConfig,
+    mut hook: impl FnMut(usize, &FxHashMap<State, W>, &W),
+) -> SweepResult<W> {
     let (nrows, ncols) = (cfg.nrows, cfg.ncols);
     assert!(ncols <= MAX_SLOTS, "frontier wider than MAX_SLOTS");
 
@@ -207,53 +243,52 @@ pub fn sweep<W: Weight>(cfg: &SweepConfig) -> SweepResult<W> {
         transitions: 0,
     };
     let mut buf: Vec<Succ> = Vec::with_capacity(2);
-
-    let mut apply = |op: Op,
-                     cur: &mut FxHashMap<State, W>,
-                     next: &mut FxHashMap<State, W>,
-                     acc: &mut W,
-                     stats: &mut Stats| {
-        next.clear();
-        next.reserve(cur.len());
-        for (st, w) in cur.iter() {
-            expand(&op, st, ncols, &mut buf);
-            stats.transitions += buf.len() as u64;
-            for succ in buf.iter() {
-                match succ {
-                    Succ::Complete => acc.add_assign(w),
-                    Succ::To(ns) => next.entry(*ns).or_default().add_assign(w),
-                }
-            }
-        }
-        std::mem::swap(cur, next);
-        stats.peak_states = stats.peak_states.max(cur.len());
-    };
+    let mut layer = 0usize;
 
     for r in 0..nrows {
         for c in 0..ncols {
             if c + 1 < ncols && (r + 1 < nrows || cfg.last_row_rights) {
+                hook(layer, &cur, &acc);
+                layer += 1;
                 apply(
                     Op::Right { i: c },
+                    ncols,
                     &mut cur,
                     &mut next,
                     &mut acc,
                     &mut stats,
+                    &mut buf,
                 );
             }
             if r + 1 < nrows {
                 let new_is_term = cfg.terminals.contains(&(r + 1, c));
+                hook(layer, &cur, &acc);
+                layer += 1;
                 apply(
                     Op::Down { c, new_is_term },
+                    ncols,
                     &mut cur,
                     &mut next,
                     &mut acc,
                     &mut stats,
+                    &mut buf,
                 );
             } else if !cfg.keep_last_row {
-                apply(Op::Leave { c }, &mut cur, &mut next, &mut acc, &mut stats);
+                hook(layer, &cur, &acc);
+                layer += 1;
+                apply(
+                    Op::Leave { c },
+                    ncols,
+                    &mut cur,
+                    &mut next,
+                    &mut acc,
+                    &mut stats,
+                    &mut buf,
+                );
             }
         }
     }
+    hook(layer, &cur, &acc);
 
     SweepResult {
         acc,

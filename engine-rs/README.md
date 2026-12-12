@@ -1,7 +1,16 @@
-# engine-rs — stage M0a
+# engine-rs — stages M0a and M0b
 
 Rust port of the mate-encoded frontier DP in `../engine.py` (OEIS A007764:
 corner-to-corner self-avoiding paths on an `N x N` grid of cells).
+
+Two engines live here and are held together by a layer-by-layer differential
+test:
+
+- **M0a** (`engine.rs`, `state.rs`) — the literal port: mate codes in a hash
+  map. Ground truth, slow.
+- **M0b** (`engine2.rs`, `state2.rs`, `motzkin.rs`, `rank.rs`) — Iwashita-style
+  compact nested code in a flat array addressed by a minimal perfect hash. Same
+  answers, 6-12x faster, 6-8x smaller resident set.
 
 ## What M0a covers
 
@@ -16,9 +25,9 @@ corner-to-corner self-avoiding paths on an `N x N` grid of cells).
   `p = 2^61 - 1`.
 - Layer states in an `FxHashMap`, one map per layer, swapped and reused.
 
-## What M0a does **not** cover (later stages)
+## What M0a does **not** cover
 
-- Implicit rank/unrank state indexing (no hash table in the hot loop).
+- Implicit rank/unrank state indexing — that is M0b, below.
 - Diagonal symmetry folding.
 - Packed 31-bit residues, multi-prime CRT, threading, out-of-core.
 
@@ -119,3 +128,203 @@ degrading to ~9.5 M/s at `N = 16`. The M1 gate of 5e8 transitions/s is roughly
 50x away. That is the expected gap for a hash-map port — closing it is the job
 of implicit rank/unrank indexing plus diagonal symmetry (next stage), not of
 micro-tuning this one.
+
+---
+
+# Stage M0b — compact encoding and implicit indexing
+
+Steps 1-3 of `../notes/m0b-design.md`. Ports the state encoding and the minimal
+perfect hash of Iwashita et al. (TCS-TR-A-13-64 §3.1, §4.2-4.3), keeping the
+M0a sweep order exactly.
+
+## Encoding (`state2.rs`)
+
+Two bits per slot: `.` no open fragment, `(` left endpoint, `)` right endpoint.
+Planarity nests the endpoint pairs, so the direction replaces M0a's partner
+index. A code of width `w` is valid when the running height (`(` = +1,
+`)` = -1) starts at `h0`, never goes negative and ends at 0; `h0` counts the
+unmatched `)`, i.e. the terminal-linked fragments. One extra bit is the
+blocked marker `*` of the TR: a slot already interior to a fragment, which the
+next horizontal edge cannot use.
+
+`project()` maps an M0a state onto a code. It is deliberately **many-to-one**:
+
+| M0a | compact |
+| --- | --- |
+| `F`, `D`, `X` | `.` (`*` at the layer's blocked slot) |
+| `T`, `E` | unmatched `)` |
+| partner pair `(i, j)`, `i < j` | `(` at `i`, `)` at `j` |
+
+Both merges are sound because the merged M0a codes have identical futures:
+`T` and `E` behave the same in every M0a rule, and `F` vs `D` only ever differ
+for a horizontal edge, which can only reach the current column.
+
+**Why one marker is enough.** Just before the right edge at columns `(c, c+1)`,
+only slot `c` can already have degree 2: slots left of `c` hold row `r+1`
+vertices, slots right of `c` have seen at most their own down edge. After that
+edge the marker moves to `c+1`, so the blocked block of the index is
+parametrised by the column while the main block is not. That is the shape the
+TR's in-place update (§4.1, eq. 5) is stated over, but nothing here checks its
+`phi_j` compatibility conditions — "ready for in-place" is untested.
+
+## Indexing (`motzkin.rs`, `rank.rs`)
+
+`rank(l || r) = base[h] + index(l) * |R_h| + index(r)` — a handful of array
+loads and a multiply-add, no hash table in the hot loop. The trick that makes
+one table per half suffice is that the right half's start height `h` is forced
+(it is the excess of `)` over `(` in it). Blocked states elide the blocked slot
+and reuse the width-`w-1` tables, offset past the main block, so `rank` is a
+bijection
+onto `0 .. M_{w+1} - M_{w-1}` — Iwashita's eq. 4, and a free integrity check:
+
+```
+main states of width w    = M_{w+1} - M_w
+blocked states of width w = M_w     - M_{w-1}
+count array               = M_{w+1} - M_{w-1}
+```
+
+`for_each` enumerates in rank order from the two half lists (§4.3), so no state
+list is ever stored.
+
+## The far terminal, and a correction to the memory claim
+
+`t = v(n-1, n-1)` only joins the frontier on the last down edge of row `n-2`.
+`engine.py` marks it as a degree-0 terminal at that moment, so for the whole
+last row **two** terminal-linked fragments coexist and `h0` jumps from 1 to 2.
+That family is bigger, not smaller, than the `h0 = 1` one: counts of routes
+ending at height `h` scale like `h + 1`, so the last row would need up to 1.5x
+the closed-form array (1.04x at `n = 9`, 1.32x at `n = 28`).
+
+`Epilogue` therefore has two modes, and they are genuinely different dynamic
+programs rather than two encodings of one:
+
+- `Faithful` mirrors `engine.py` statement for statement, `h0 = 2` last row and
+  all. This is what the differential gate compares against.
+- `Deferred` (the default, used by `count_paths2` and `bench2`) treats `t` as an
+  ordinary vertex capped at degree 1 and reads the answer off the single final
+  state "s-fragment ends at `t`, nothing else dangling". The whole sweep stays
+  at `h0 = 1`, needs no `Leave` layers, and the count array is **exactly**
+  `M_{n+1} - M_{n-1}` at every `N` tested.
+
+So Iwashita's exact array bound is only attainable with the deferred rule; it is
+not a property of the encoding alone. `tests/oeis.rs` pins both modes to
+`a(1)..a(13)`.
+
+## The differential gate (`tests/differential.rs`)
+
+For every `N <= 9`, both engines run the identical edge order; each M0a layer is
+pushed through `project()`, weights are summed over the fibres, and the two
+weight maps — plus the ACC — must be identical **at every layer**, not just at
+the end. The harness also asserts the mid-row invariant directly (no `D` outside
+the slots the projection is allowed to merge).
+
+Mutation spot checks that make the gate fail: dropping the cycle check, forcing
+the outgoing blocked marker to `false`, letting a blocked slot take a third
+edge, and losing the terminal mark on a down-skip. One guard does **not** fail
+under mutation — the degree cap on `t` — and the comment at that guard explains
+why it is unreachable today and why it stays.
+
+The rest of the M0b suite:
+
+- `state2` — exhaustive validity-versus-closed-form for every width up to 12,
+  the blocked-slot elision bijection, matching consistency, the projection map.
+- `motzkin` — `M_k` prefix, the three eq. 2-4 identities, the state counts
+  quoted in `lit/iwashita-2013.md`, and where the `h0 = 2` family overtakes.
+- `rank` — for widths up to 16, main and blocked blocks together and at four
+  blocked-slot positions: `rank` is injective, its image is exactly
+  `0 .. count`, `unrank(rank(s)) == s`, and `for_each` agrees with both. Up to
+  width 10 the enumeration is also checked against brute force.
+- `oeis` — `a(1)..a(13)` exactly through both epilogue modes, mod-p agreement,
+  the closed-form array size at every `N`, and the peak live-state table.
+  `#[ignore]`d: `a(14)..a(18)` mod p against the b-file, ~10 minutes.
+
+Not covered: the `Deferred` epilogue has no per-layer cross-check, only
+end-to-end agreement with `Faithful` (to `N = 11`) and with the b-file (to
+`N = 18`). It is the mode the benchmark and `count_paths2` use.
+
+## Benchmark (`bench2`)
+
+```
+cargo run --release --bin bench2            # N = 14, 15, 16
+cargo run --release --bin bench2 -- 17 18
+```
+
+Same machine and build flags as the M0a table; `peak RSS` is again cumulative
+over the process. Every residue was checked against the OEIS b-file value
+reduced mod `2^61 - 1`. `N = 17` was measured for both engines, for the
+comparison below; `N = 18` was not run under M0a (extrapolating its `N = 17`
+row puts it above an hour and around 6 GiB).
+
+```
+  N     peak states     array slots       transitions        secs       trans/sec  peak RSS MiB         a(N) mod 2^61-1
+ 12           98123           98123          32950112        0.49        67394244            4  2206100489780561836
+ 13          268737          268737         105937844        1.57        67450113            6  910815054807933361
+ 14          739833          739833         338406884        5.00        67686590           14  295786244304242272
+ 15         2046207         2046207        1075143343       14.24        75517609           35  1043373448493361472
+ 16         5682915         5682915        3400031462       44.82        75859996           92  1848341015513298621
+ 17        15842505        15842505       10709493169      130.89        81817906          250  26012453882134253
+ 18        44315637        44315637       33616416030      422.38        79588998          690  374673072255655058
+```
+
+**Timing caveat.** This desktop carries a permanent niced background load, and
+the run above averaged 71% of one core. Wall clocks are therefore a pessimistic
+bound that varies by up to ~40% between runs; the state and transition counts
+are deterministic and do not.
+
+### Side by side with M0a
+
+Both engines re-measured back to back in one session, at 74% and 71% of a core
+respectively, so the columns are comparable to each other even though they are
+slower than the machine's best:
+
+| N | M0a secs | M0b secs | speedup | M0a peak | M0b peak | state ratio | M0a RSS | M0b RSS |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 14 | 28.59 | 5.00 | 5.7x | 936771 | 739833 | 1.266 | 134 MiB | 14 MiB |
+| 15 | 119.11 | 14.24 | 8.4x | 2589102 | 2046207 | 1.265 | 266 MiB | 35 MiB |
+| 16 | 361.71 | 44.82 | 8.1x | 7186227 | 5682915 | 1.264 | 530 MiB | 92 MiB |
+| 17 | 1560.05 | 130.89 | 11.9x | 20022108 | 15842505 | 1.264 | 2113 MiB | 250 MiB |
+
+One low-noise data point, both binaries run alone at 99% of a core, `N = 15`:
+
+```
+bench  15   82.39 s   1.37e7 trans/s   266 MiB
+bench2 15   10.55 s   1.02e8 trans/s    34 MiB
+```
+
+7.8x on wall clock, 7.4x on throughput, 7.8x on resident set — and the M0b
+figure is one flat array plus its double buffer, whose size is known in advance
+from the closed form.
+
+### Live-state ratio against M0a
+
+The compact encoding holds exactly `M_{n+1} - M_{n-1}` live states, which is the
+1.27x saving `lit/iwashita-2013.md` predicted, drifting down as expected:
+
+| N | 4 | 6 | 8 | 10 | 12 | 14 | 16 | 17 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| M0a peak | 54 | 348 | 2377 | 16933 | 124447 | 936771 | 7186227 | 20022108 |
+| M0b peak | 42 | 272 | 1865 | 13323 | 98123 | 739833 | 5682915 | 15842505 |
+| ratio | 1.286 | 1.279 | 1.274 | 1.271 | 1.268 | 1.266 | 1.264 | 1.264 |
+
+`N = 18` has no M0a column: it was not run there. Extrapolating the ratio gives
+~5.6e7 mate-states against the 44315637 compact ones.
+
+### Throughput
+
+Best observed single-thread rate, uncontended: 1.34e8 transitions/s while the
+array is in cache, 1.0e8 once it is not — against 9.5e6-1.8e7 for the hash-map
+engine. The M1 gate of 5e8/s is now ~5x away rather than ~50x, which is roughly
+what step 4 of the design note (the `g`-code partition over 20 threads) should
+close. Two obvious single-thread costs remain: the `O(n)` scan that finds a
+fragment's far end, which the TR's Figure 5 does in `O(1)` from a precomputed
+match table; and `rank`, which does four separate table loads that could be one
+packed `(h, index)` array per half.
+
+### Limits
+
+The code is a `u64`, so 32 slots fit. The binding constraint is the rank tables:
+`HalfTables` holds `4^ceil(w/2)` entries per half, ~5 MB at `n = 19` (`N = 18`)
+but order 1 GB per table at `n = 26`, and the sweep builds four of them.
+`HalfTables::new` asserts `width <= 26` so the growth is a deliberate decision
+rather than a surprise; the record targets (`n = 28`) will need that revisited
+along with a lazier table layout. M0a's own `MAX_SLOTS = 24` is untouched.
