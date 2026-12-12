@@ -106,19 +106,45 @@ pub enum FarEnd {
     Slot(usize),
 }
 
+/// Bracket masks of a code: one bit at each occupied slot's even bit position.
+///
+/// `.` and the unused fourth symbol are both excluded, exactly as the `_ => {}`
+/// arm of the per-slot scans did. Iterating the set bits then visits only the
+/// slots that hold a fragment endpoint — a handful of a 25-slot frontier —
+/// instead of every slot in range.
+#[inline]
+fn brackets(code: u64) -> (u64, u64) {
+    const EVEN: u64 = 0x5555_5555_5555_5555;
+    let lo = code & EVEN;
+    let hi = (code >> 1) & EVEN;
+    (lo & !hi, hi & !lo)
+}
+
 /// Slot holding the `)` that matches the `(` at slot `i`.
+#[inline]
 pub fn match_right(code: u64, width: usize, i: usize) -> Option<usize> {
+    let after = 2 * (i + 1);
+    if after >= 64 {
+        return None;
+    }
+    let (open, close) = brackets(code);
+    let upper = if width >= MAX_WIDTH {
+        u64::MAX
+    } else {
+        (1u64 << (2 * width)) - 1
+    };
+    let mut bits = (open | close) & upper & !((1u64 << after) - 1);
     let mut depth = 0i32;
-    for k in i + 1..width {
-        match sym(code, k) {
-            OPEN => depth += 1,
-            CLOSE => {
-                if depth == 0 {
-                    return Some(k);
-                }
-                depth -= 1;
+    while bits != 0 {
+        let k = bits.trailing_zeros() as usize;
+        bits &= bits - 1;
+        if (close >> k) & 1 == 1 {
+            if depth == 0 {
+                return Some(k / 2);
             }
-            _ => {}
+            depth -= 1;
+        } else {
+            depth += 1;
         }
     }
     None
@@ -126,24 +152,39 @@ pub fn match_right(code: u64, width: usize, i: usize) -> Option<usize> {
 
 /// Slot holding the `(` that matches the `)` at slot `i`, if it is matched at
 /// all; `None` marks an unmatched `)`, i.e. a terminal-linked fragment.
+#[inline]
 pub fn match_left(code: u64, i: usize) -> Option<usize> {
+    if i == 0 {
+        return None;
+    }
+    let (open, close) = brackets(code);
+    // `i == MAX_WIDTH` is every slot the code has; anything past that is a
+    // caller error either way, but a masked 64-bit shift would answer it
+    // wrongly and silently, so say "all of them" instead.
+    let below = if i >= MAX_WIDTH {
+        u64::MAX
+    } else {
+        (1u64 << (2 * i)) - 1
+    };
+    let mut bits = (open | close) & below;
     let mut depth = 0i32;
-    for k in (0..i).rev() {
-        match sym(code, k) {
-            CLOSE => depth += 1,
-            OPEN => {
-                if depth == 0 {
-                    return Some(k);
-                }
-                depth -= 1;
+    while bits != 0 {
+        let k = 63 - bits.leading_zeros() as usize;
+        bits &= !(1u64 << k);
+        if (open >> k) & 1 == 1 {
+            if depth == 0 {
+                return Some(k / 2);
             }
-            _ => {}
+            depth -= 1;
+        } else {
+            depth += 1;
         }
     }
     None
 }
 
 /// The M0a `absorb_endpoint` question, answered from the compact code.
+#[inline]
 pub fn far_end(code: u64, width: usize, i: usize) -> FarEnd {
     match sym(code, i) {
         DOT => FarEnd::Slot(i),
@@ -242,6 +283,63 @@ mod tests {
                     }
                     assert_eq!(seen.len() as u64, code_count(width - 1, h0));
                 }
+            }
+        }
+    }
+
+    /// The bit-scan matchers against the per-slot scans they replaced.
+    ///
+    /// Exhaustive over every 7-slot word, valid or not — `match_right` and
+    /// `match_left` are called on codes the sweep believes are valid, but the
+    /// two implementations must agree everywhere or "valid" is doing work the
+    /// comment does not claim.
+    #[test]
+    fn bit_scan_matching_agrees_with_the_per_slot_scan() {
+        fn slow_right(code: u64, width: usize, i: usize) -> Option<usize> {
+            let mut depth = 0i32;
+            for k in i + 1..width {
+                match sym(code, k) {
+                    OPEN => depth += 1,
+                    CLOSE => {
+                        if depth == 0 {
+                            return Some(k);
+                        }
+                        depth -= 1;
+                    }
+                    _ => {}
+                }
+            }
+            None
+        }
+        fn slow_left(code: u64, i: usize) -> Option<usize> {
+            let mut depth = 0i32;
+            for k in (0..i).rev() {
+                match sym(code, k) {
+                    CLOSE => depth += 1,
+                    OPEN => {
+                        if depth == 0 {
+                            return Some(k);
+                        }
+                        depth -= 1;
+                    }
+                    _ => {}
+                }
+            }
+            None
+        }
+        let width = 7;
+        for code in 0..1u64 << (2 * width) {
+            for i in 0..width {
+                assert_eq!(
+                    match_right(code, width, i),
+                    slow_right(code, width, i),
+                    "match_right({code:#x}, {width}, {i})"
+                );
+                assert_eq!(
+                    match_left(code, i),
+                    slow_left(code, i),
+                    "match_left({code:#x}, {i})"
+                );
             }
         }
     }

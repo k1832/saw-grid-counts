@@ -29,10 +29,11 @@ pub use engine::{
     sweep_with_hook, sweep_with_hook_ctx,
 };
 pub use engine2::{
-    Epilogue, Layer, Op2, ParConfig, Stats2, Succ2, Sweep2Result, TSlot, Tables, count_paths2,
-    count_paths2_ctx, count_paths2_par, count_paths2_par_ctx, expand2, group_input_sizes,
-    is_identity_layer, layer_plan, state_space, sweep2, sweep2_ctx, sweep2_par, sweep2_par_ctx,
-    sweep2_par_with_hook, sweep2_par_with_hook_ctx, sweep2_with_hook, sweep2_with_hook_ctx,
+    Epilogue, Layer, MAX_SUCC, Op2, ParConfig, Stats2, Succ2, Sweep2Result, TSlot, Tables,
+    count_paths2, count_paths2_ctx, count_paths2_par, count_paths2_par_ctx, expand2, expand2_into,
+    group_input_sizes, is_identity_layer, layer_plan, state_space, sweep2, sweep2_ctx, sweep2_par,
+    sweep2_par_ctx, sweep2_par_with_hook, sweep2_par_with_hook_ctx, sweep2_with_hook,
+    sweep2_with_hook_ctx,
 };
 pub use m2disk::{
     DEFAULT_AUDIT_RATE, DEFAULT_AUDIT_SEED, DiskWeight, Fault, RunConfig, RunOutcome,

@@ -230,18 +230,46 @@ pub enum Succ2 {
     To(Compact),
 }
 
+/// Most successors a state can have: a `Right` layer branches into skip and
+/// take, every other op is deterministic.
+pub const MAX_SUCC: usize = 2;
+
 /// Successors of `st` under `layer`, written into `out`.
+///
+/// Kept as the `Vec` form because [`crate::m2proto`] and the tests read it that
+/// way; the sweeps call [`expand2_into`], which is the same code over a
+/// fixed-size buffer the compiler can keep in registers.
 pub fn expand2(layer: &Layer, n: usize, st: Compact, out: &mut Vec<Succ2>) {
+    let mut buf = [Succ2::Complete; MAX_SUCC];
+    let k = expand2_into(layer, n, st, &mut buf);
     out.clear();
+    out.extend_from_slice(&buf[..k]);
+}
+
+/// Successors of `st` under `layer` into a fixed buffer; returns how many.
+///
+/// The hot loops call this rather than the `Vec` form: a `Vec` push is a
+/// capacity check, a store and a length update through memory on a path where
+/// the whole result is two words. Measured at 5-7% of the in-RAM sweep.
+#[inline]
+pub fn expand2_into(layer: &Layer, n: usize, st: Compact, out: &mut [Succ2; MAX_SUCC]) -> usize {
+    let mut k = 0usize;
+    // `out` is threaded through rather than captured: a closure that borrowed
+    // it for the whole body would force the buffer into memory, and the point
+    // of the fixed size is that it stays in registers.
+    let push = |s: Succ2, k: &mut usize, out: &mut [Succ2; MAX_SUCC]| {
+        out[*k] = s;
+        *k += 1;
+    };
     match layer.op {
         Op2::Right { i } => {
             let j = i + 1;
             debug_assert!(layer.bp_in.is_none() || layer.bp_in == Some(i));
             // Skipping the edge leaves the frontier alone; slot j cannot be
             // interior yet, so the outgoing marker is clear.
-            out.push(Succ2::To(Compact::new(st.code, false)));
+            push(Succ2::To(Compact::new(st.code, false)), &mut k, out);
             if st.blocked {
-                return; // slot i is interior: no third edge
+                return k; // slot i is interior: no third edge
             }
             let a = sym(st.code, i);
             let b = sym(st.code, j);
@@ -259,11 +287,11 @@ pub fn expand2(layer: &Layer, n: usize, st: Compact, out: &mut Vec<Succ2>) {
                     TSlot::Open => b != DOT,
                 };
                 if spent {
-                    return;
+                    return k;
                 }
             }
             if a == OPEN && b == CLOSE {
-                return; // adjacent matched pair: would close a cycle
+                return k; // adjacent matched pair: would close a cycle
             }
             let (fa, fb) = (far_end(st.code, n, i), far_end(st.code, n, j));
             let mut code = with_sym(with_sym(st.code, i, DOT), j, DOT);
@@ -273,18 +301,18 @@ pub fn expand2(layer: &Layer, n: usize, st: Compact, out: &mut Vec<Succ2>) {
                     // Two terminal-linked fragments joined: a full path iff
                     // nothing else is still dangling.
                     if code == 0 {
-                        out.push(Succ2::Complete);
+                        push(Succ2::Complete, &mut k, out);
                     }
                 }
                 (FarEnd::Terminal, FarEnd::Slot(p)) | (FarEnd::Slot(p), FarEnd::Terminal) => {
                     code = with_sym(code, p, CLOSE);
-                    out.push(Succ2::To(Compact::new(code, blocked_out)));
+                    push(Succ2::To(Compact::new(code, blocked_out)), &mut k, out);
                 }
                 (FarEnd::Slot(p), FarEnd::Slot(q)) => {
                     debug_assert_ne!(p, q);
                     let (lo, hi) = if p < q { (p, q) } else { (q, p) };
                     code = with_sym(with_sym(code, lo, OPEN), hi, CLOSE);
-                    out.push(Succ2::To(Compact::new(code, blocked_out)));
+                    push(Succ2::To(Compact::new(code, blocked_out)), &mut k, out);
                 }
             }
         }
@@ -295,31 +323,32 @@ pub fn expand2(layer: &Layer, n: usize, st: Compact, out: &mut Vec<Succ2>) {
             match sym(st.code, c) {
                 DOT => {
                     let code = with_sym(st.code, c, if term { CLOSE } else { DOT });
-                    out.push(Succ2::To(Compact::new(code, carry)));
+                    push(Succ2::To(Compact::new(code, carry)), &mut k, out);
                 }
                 _ if term => match far_end(st.code, n, c) {
                     FarEnd::Terminal => {
                         if with_sym(st.code, c, DOT) == 0 {
-                            out.push(Succ2::Complete);
+                            push(Succ2::Complete, &mut k, out);
                         }
                     }
                     FarEnd::Slot(p) => {
                         let code = with_sym(with_sym(st.code, c, DOT), p, CLOSE);
-                        out.push(Succ2::To(Compact::new(code, false)));
+                        push(Succ2::To(Compact::new(code, false)), &mut k, out);
                     }
                 },
                 // The fragment endpoint simply moves down into the new vertex,
                 // in the same column: the code is unchanged.
-                _ => out.push(Succ2::To(Compact::new(st.code, carry))),
+                _ => push(Succ2::To(Compact::new(st.code, carry)), &mut k, out),
             }
         }
         Op2::Leave { c } => {
             debug_assert_ne!(layer.bp_in, Some(c));
             if sym(st.code, c) == DOT {
-                out.push(Succ2::To(Compact::new(st.code, st.blocked)));
+                push(Succ2::To(Compact::new(st.code, st.blocked)), &mut k, out);
             }
         }
     }
+    k
 }
 
 /// True when a layer maps every state to itself, so a sweep may skip it.
@@ -437,16 +466,16 @@ fn run_layer_serial<W: Weight>(
     let mut acc = W::default();
     let mut transitions = 0u64;
     let mut live = 0usize;
-    let mut buf: Vec<Succ2> = Vec::with_capacity(2);
+    let mut buf = [Succ2::Complete; MAX_SUCC];
     ix_in.for_each(|rank, st| {
         let w = &cur[rank as usize];
         if *w == zero {
             return;
         }
         live += 1;
-        expand2(layer, n, st, &mut buf);
-        transitions += buf.len() as u64;
-        for s in buf.iter() {
+        let k = expand2_into(layer, n, st, &mut buf);
+        transitions += k as u64;
+        for s in buf[..k].iter() {
             match s {
                 Succ2::Complete => acc.add_assign(w, ctx),
                 Succ2::To(ns) => next[ix_out.rank(*ns) as usize].add_assign(w, ctx),
@@ -531,7 +560,7 @@ fn run_layer_par<W: Weight + Send + Sync>(
                 let mut acc = W::default();
                 let mut transitions = 0u64;
                 let mut live = 0usize;
-                let mut buf: Vec<Succ2> = Vec::with_capacity(2);
+                let mut buf = [Succ2::Complete; MAX_SUCC];
                 for &row in &rows {
                     let row = row as usize;
                     let base = ix_in.row_start(row) as usize;
@@ -541,9 +570,9 @@ fn run_layer_par<W: Weight + Send + Sync>(
                             return;
                         }
                         live += 1;
-                        expand2(layer, n, st, &mut buf);
-                        transitions += buf.len() as u64;
-                        for s in buf.iter() {
+                        let k = expand2_into(layer, n, st, &mut buf);
+                        transitions += k as u64;
+                        for s in buf[..k].iter() {
                             match s {
                                 Succ2::Complete => acc.add_assign(w, ctx),
                                 Succ2::To(ns) => {
@@ -708,7 +737,7 @@ fn run_layer_par_inplace<W: Weight + Send + Sync>(
                 let mut acc = W::default();
                 let mut transitions = 0u64;
                 let mut live = 0usize;
-                let mut buf: Vec<Succ2> = Vec::with_capacity(2);
+                let mut buf = [Succ2::Complete; MAX_SUCC];
                 let mut base = 0usize;
                 for &row in &rows {
                     let row = row as usize;
@@ -721,9 +750,9 @@ fn run_layer_par_inplace<W: Weight + Send + Sync>(
                             return;
                         }
                         live += 1;
-                        expand2(layer, n, st, &mut buf);
-                        transitions += buf.len() as u64;
-                        for s in buf.iter() {
+                        let k = expand2_into(layer, n, st, &mut buf);
+                        transitions += k as u64;
+                        for s in buf[..k].iter() {
                             match s {
                                 Succ2::Complete => acc.add_assign(w, ctx),
                                 Succ2::To(ns) => {
@@ -786,16 +815,16 @@ fn run_layer_serial_inplace<W: Weight>(
     let mut acc = W::default();
     let mut transitions = 0u64;
     let mut live = 0usize;
-    let mut buf: Vec<Succ2> = Vec::with_capacity(2);
+    let mut buf = [Succ2::Complete; MAX_SUCC];
     ix_in.for_each(|rank, st| {
         let w = &scratch[rank as usize];
         if *w == zero {
             return;
         }
         live += 1;
-        expand2(layer, n, st, &mut buf);
-        transitions += buf.len() as u64;
-        for s in buf.iter() {
+        let k = expand2_into(layer, n, st, &mut buf);
+        transitions += k as u64;
+        for s in buf[..k].iter() {
             match s {
                 Succ2::Complete => acc.add_assign(w, ctx),
                 Succ2::To(ns) => arr[ix_out.rank(*ns) as usize].add_assign(w, ctx),

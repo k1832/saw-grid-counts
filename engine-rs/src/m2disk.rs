@@ -109,7 +109,9 @@ use std::time::Instant;
 use rayon::prelude::*;
 
 use crate::chunkidx::{ChunkTables, Layout};
-use crate::engine2::{Epilogue, Layer, Op2, Succ2, expand2, is_identity_layer, layer_plan};
+use crate::engine2::{
+    Epilogue, Layer, MAX_SUCC, Op2, Succ2, expand2_into, is_identity_layer, layer_plan,
+};
 use crate::m2proto::{phase_cut, row_spans};
 use crate::manifest::{self, ManifestWriter};
 use crate::state2::{CLOSE, Compact};
@@ -452,7 +454,7 @@ fn run_layer<W: DiskWeight>(
             let zero = W::default();
             let mut acc = W::default();
             let mut transitions = 0u64;
-            let mut buf: Vec<Succ2> = Vec::with_capacity(2);
+            let mut buf = [Succ2::Complete; MAX_SUCC];
             let mut lbuf: Vec<u64> = Vec::new();
             let mut rbuf: Vec<u64> = Vec::new();
             let rng = &bounds[task..task + 2];
@@ -606,13 +608,13 @@ fn expand<W: DiskWeight>(
     pos: &[u32],
     owner: &[u16],
     task: usize,
-    buf: &mut Vec<Succ2>,
+    buf: &mut [Succ2; MAX_SUCC],
     acc: &mut W,
     transitions: &mut u64,
 ) {
-    expand2(layer, n, st, buf);
-    *transitions += buf.len() as u64;
-    for s in buf.iter() {
+    let k = expand2_into(layer, n, st, buf);
+    *transitions += k as u64;
+    for s in buf[..k].iter() {
         match s {
             Succ2::Complete => acc.add_assign(w, ctx),
             Succ2::To(ns) if ns.code == st.code => {

@@ -35,7 +35,44 @@
 
 use crate::state2::{Compact, MAX_WIDTH, elide, is_valid, sym, unelide};
 
-const INVALID: u8 = u8::MAX;
+/// A half-table entry: the joining height in the top 4 bits, the index within
+/// that height's list in the low 28.
+///
+/// One array and one load per half instead of two of each. Height and index
+/// were always read together — `rank` needs both, `locate` needs both — so the
+/// old `Vec<u8>` beside `Vec<u32>` cost a second random cache line per half, on
+/// tables of `4^14` entries at the record width. Both fields are asserted in
+/// [`HalfTables::new`]: the height against the half-split's own bound, and the
+/// index against the *valid*-code lists it actually holds positions in, which
+/// are Motzkin-order and six orders below the table size.
+const IDX_BITS: u32 = 28;
+const IDX_MASK: u32 = (1 << IDX_BITS) - 1;
+/// Invalid entries are **zero**, and the height field therefore holds `h + 1`.
+///
+/// That is not a stylistic choice. The tables are `4^14` entries at the record
+/// width and only a Motzkin-order handful of those subcodes are valid, so the
+/// array is allocated with `vec![0; n]` — calloc — and the pages nothing writes
+/// are never faulted in. A non-zero sentinel would touch all 1.07 GB of the
+/// left table on every sweep (`MEMORY.md`: allocated and resident differ 4x
+/// here). `h + 1 <= 15` still fits the 4-bit field, asserted in
+/// [`HalfTables::new`].
+const INVALID: u32 = 0;
+
+#[inline]
+fn ent(h: usize, idx: usize) -> u32 {
+    ((h as u32 + 1) << IDX_BITS) | idx as u32
+}
+
+/// Undefined on [`INVALID`]; every caller checks that first.
+#[inline]
+fn ent_h(e: u32) -> usize {
+    (e >> IDX_BITS).wrapping_sub(1) as usize
+}
+
+#[inline]
+fn ent_idx(e: u32) -> u32 {
+    e & IDX_MASK
+}
 
 /// One left subcode's slice of the rank space: the `cnt_r[h]` consecutive ranks
 /// `l || r` for every right subcode `r` of the matching height.
@@ -57,10 +94,8 @@ pub struct HalfTables {
     width: usize,
     h0: usize,
     m: usize,
-    l_h: Vec<u8>,
-    l_idx: Vec<u32>,
-    r_h: Vec<u8>,
-    r_idx: Vec<u32>,
+    l_ent: Vec<u32>,
+    r_ent: Vec<u32>,
     l_list: Vec<Vec<u32>>,
     r_list: Vec<Vec<u32>>,
     cnt_r: Vec<u64>,
@@ -104,19 +139,24 @@ impl HalfTables {
         let hmax = (h0 + m).min(rw);
         let lsize = 1usize << (2 * m);
         let rsize = 1usize << (2 * rw);
-        // `Row::l`, `l_idx` and `r_idx` are `u32`. The first holds a raw
-        // `2 * m`-bit subcode, the other two hold indices bounded by `lsize`
-        // and `rsize`, so every `as u32` below is lossless exactly when both
-        // half sizes fit `u32`.
+        // `Row::l` holds a raw `2 * m`-bit subcode as a `u32`, so every
+        // `as u32` below is lossless exactly when both half sizes fit `u32`.
         assert!(
             lsize <= u32::MAX as usize && rsize <= u32::MAX as usize,
             "half subcodes of width {width} do not fit the u32 table fields"
         );
+        // The other half of the packed entry is the joining height. What bounds
+        // it is the half-split itself, not the table size, so it is a `const`
+        // fact of `MAX_TABLE_WIDTH` rather than a run-time surprise; assert it
+        // anyway so a raised width fails here rather than silently aliasing.
+        assert!(
+            hmax + 1 < 1 << (32 - IDX_BITS),
+            "joining height {hmax} does not fit the packed table's height field"
+        );
 
-        let mut r_h = vec![INVALID; rsize];
-        let mut r_idx = vec![0u32; rsize];
+        let mut r_ent = vec![INVALID; rsize];
         let mut r_list: Vec<Vec<u32>> = vec![Vec::new(); hmax + 1];
-        for r in 0..rsize {
+        for (r, slot) in r_ent.iter_mut().enumerate() {
             let code = r as u64;
             // The start height is forced: it is the net drop over the half.
             let Some(h) = start_height(code, rw) else {
@@ -125,16 +165,22 @@ impl HalfTables {
             if h > hmax || !is_valid(code, rw, h) {
                 continue;
             }
-            r_h[r] = h as u8;
-            r_idx[r] = r_list[h].len() as u32;
+            *slot = ent(h, r_list[h].len());
             r_list[h].push(r as u32);
         }
+        // The index field is 28 bits. What it has to hold is a position within
+        // one height's list of *valid* half codes — a Motzkin-order count, six
+        // orders below `4^14` at the record width — not a raw subcode, so the
+        // check is on the lists and not on the table size.
+        assert!(
+            r_list.iter().all(|v| v.len() <= IDX_MASK as usize),
+            "right half indices of width {width} do not fit the packed field"
+        );
         let cnt_r: Vec<u64> = r_list.iter().map(|v| v.len() as u64).collect();
 
-        let mut l_h = vec![INVALID; lsize];
-        let mut l_idx = vec![0u32; lsize];
+        let mut l_ent = vec![INVALID; lsize];
         let mut l_list: Vec<Vec<u32>> = vec![Vec::new(); hmax + 1];
-        for l in 0..lsize {
+        for (l, slot) in l_ent.iter_mut().enumerate() {
             let Some(h) = end_height(l as u64, m, h0) else {
                 continue;
             };
@@ -143,10 +189,14 @@ impl HalfTables {
             if h > hmax || cnt_r[h] == 0 {
                 continue;
             }
-            l_h[l] = h as u8;
-            l_idx[l] = l_list[h].len() as u32;
+            *slot = ent(h, l_list[h].len());
             l_list[h].push(l as u32);
         }
+
+        assert!(
+            l_list.iter().all(|v| v.len() <= IDX_MASK as usize),
+            "left half indices of width {width} do not fit the packed field"
+        );
 
         let mut base = vec![0u64; hmax + 2];
         for h in 0..=hmax {
@@ -173,10 +223,8 @@ impl HalfTables {
             width,
             h0,
             m,
-            l_h,
-            l_idx,
-            r_h,
-            r_idx,
+            l_ent,
+            r_ent,
             l_list,
             r_list,
             cnt_r,
@@ -208,9 +256,7 @@ impl HalfTables {
     /// record-scale run's resident set before the count array is even
     /// allocated.
     pub fn heap_bytes(&self) -> usize {
-        let flat = self.l_h.capacity()
-            + self.r_h.capacity()
-            + 4 * (self.l_idx.capacity() + self.r_idx.capacity())
+        let flat = 4 * (self.l_ent.capacity() + self.r_ent.capacity())
             + 8 * (self.cnt_r.capacity() + self.base.capacity() + self.row_off.capacity())
             + std::mem::size_of::<Row>() * self.rows.capacity();
         let lists = self
@@ -233,10 +279,14 @@ impl HalfTables {
     pub fn rank(&self, code: u64) -> u64 {
         let l = (code & ((1u64 << (2 * self.m)) - 1)) as usize;
         let r = (code >> (2 * self.m)) as usize;
-        let h = self.l_h[l];
-        debug_assert!(h != INVALID && self.r_h[r] == h, "rank of an invalid code");
-        let h = h as usize;
-        self.base[h] + u64::from(self.l_idx[l]) * self.cnt_r[h] + u64::from(self.r_idx[r])
+        let le = self.l_ent[l];
+        let re = self.r_ent[r];
+        debug_assert!(
+            le != INVALID && ent_h(re) == ent_h(le),
+            "rank of an invalid code"
+        );
+        let h = ent_h(le);
+        self.base[h] + u64::from(ent_idx(le)) * self.cnt_r[h] + u64::from(ent_idx(re))
     }
 
     pub fn unrank(&self, idx: u64) -> u64 {
@@ -291,10 +341,14 @@ impl HalfTables {
     pub fn locate(&self, code: u64) -> (usize, u64) {
         let l = (code & ((1u64 << (2 * self.m)) - 1)) as usize;
         let r = (code >> (2 * self.m)) as usize;
-        let h = self.l_h[l];
-        debug_assert!(h != INVALID && self.r_h[r] == h, "rank of an invalid code");
-        let row = self.row_off[h as usize] + u64::from(self.l_idx[l]);
-        (row as usize, u64::from(self.r_idx[r]))
+        let le = self.l_ent[l];
+        let re = self.r_ent[r];
+        debug_assert!(
+            le != INVALID && ent_h(re) == ent_h(le),
+            "rank of an invalid code"
+        );
+        let row = self.row_off[ent_h(le)] + u64::from(ent_idx(le));
+        (row as usize, u64::from(ent_idx(re)))
     }
 
     /// Visits `(offset within the row, code)` for every state of one row.

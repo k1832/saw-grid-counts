@@ -672,6 +672,12 @@ the 21. `bench2 --weight packed2 --pass I` is the driver.
 builds; `RSS delta` is the process's resident growth across the build, and the
 whole five-width run peaked at 1.06 GiB.
 
+**Superseded.** Packing each half's height and index into one `u32` array (see
+"Memory-level parallelism" at the end of this file) changed both columns: width
+28 now allocates 3476.3 MiB and grows the resident set by 244.8 MiB, against the
+4308.3 / 1073.2 above. The rows here are kept as the measurement that produced
+the "allocated vs resident differ 4x" lesson.
+
 **The gap between the two columns is the result.** `notes/m0b-design.md` §6b
 predicted ~2 GB at width 28; the tables *allocate* 4.3 GB but are only ~1.1 GB
 *resident*. The `u32` index arrays are `vec![0u32; 4^14]` — calloc'd, and written
@@ -2152,3 +2158,229 @@ noise:
 On the campaign hardware the pass-level prediction is
 `max(compute, read + write)` instead of `compute + read + write`: ~31 h instead
 of ~48 h per pass, if the disk holds its 740 MB/s.
+
+---
+
+# Memory-level parallelism: what was tried, and what actually paid
+
+The engine is latency-bound rather than bandwidth-bound — stage M1-B §F
+establishes that from two slot widths — so the obvious next step was to hide
+that latency: batch the pending scattered adds and issue software prefetch
+hints so a core keeps many cache misses outstanding instead of the two or three
+an out-of-order window reaches by itself. **That was built, measured, and
+reverted.** It is a loss at every size and thread count measured here. What did
+pay was removing work: fewer instructions per transition and a smaller random
+footprint per lookup. This section records both, because the negative half is
+the more useful one.
+
+Same machine and build flags as every table above: Intel Core Ultra 7 265F,
+20C/20T, 64 GB DDR5-5600, rustc 1.93.1, `lto = "thin"`, `codegen-units = 1`,
+idle box (checked with `uptime` and `ps` before every run). Every row below
+reproduced the b-file residue for its `N` and modulus, and the out-of-core rows
+reproduced the `N = 20` shakedown run hash bit for bit.
+
+## A. The prefetch experiment, and why it lost
+
+Four variants, all bit-identical to the baseline (a batch *delays* adds, it does
+not reorder them), each built from the same tree at the same settings and run
+back to back on the idle box. `prefetch` was a cargo feature selecting
+`_mm_prefetch` — the crate's only `unsafe`, isolated in one function with a
+SAFETY comment — so the "compiled out" rows are the batching cost on its own,
+with the hints gone.
+
+`N = 18`, `mp61`, `prefix_bits 9`, seconds (lower is better):
+
+| variant | 20 threads | 1 thread |
+| --- | --- | --- |
+| baseline (no batching) | **25.47** | **246.60** |
+| 3-pass batch, rank tables + slot prefetched | 30.90 (+21%) | 338.14 (+37%) |
+| 3-pass batch, prefetch compiled out | 27.45 (+8%) | 284.85 (+16%) |
+| 1-pass batch (32), slot prefetched | 27.03 (+6%) | 265.64 (+8%) |
+| 1-pass batch (32), prefetch compiled out | 26.00 (+2%) | 258.95 (+5%) |
+
+`N = 20`, `mp61`, `prefix_bits 10`, 20 threads: baseline 230.25 s; 3-pass batch
+with prefetch 274.25 s; 1-pass batch 234.00 s; 1-pass batch with prefetch
+234.54 s. And the out-of-core path, the `N = 20` shakedown (`--split 10
+--ram-cap 4G --weight packed2 --pass 0 --audit-rate 0.015625`): baseline
+237.7 s wall / 196.3 s compute, 3-pass batch with the chunk tables prefetched
+263.8 s / 222.4 s — same run hash, 13% slower.
+
+**Provenance.** The baseline rows are the same runs section D quotes, and are
+in the retained artifacts; the variant rows are not, because the code that
+produced them was removed. They are a live measurement recorded here rather
+than a reproducible artifact — reproducing them means writing the batch back.
+
+**Three readings, and none of them is "the prefetch was mistuned".**
+
+1. **There is no deep exposed miss chain to hide.** One thread at `N = 18`
+   retires a transition every 6.4 ns after this change (7.3 ns before) — about 32 cycles — for a body of roughly
+   60-80 instructions, i.e. IPC above 2. A transition whose three dependent
+   random loads were actually missing to DRAM could not be under ~150 ns. The
+   count-array lines have enough reuse (M1-B §F already inferred this from the
+   4 B / 8 B experiment) that most of those accesses are cache hits, and the
+   out-of-order window covers what is left.
+2. **Hinting the rank tables is actively harmful.** Four extra lines pulled into
+   a 48 KiB L1 per transition evict the count-array lines that *do* have reuse.
+   That is the whole difference between the +8% and the +21% rows.
+3. **Even a single hint on the destination slot does not pay for itself**, at
+   either thread count. The instruction is not free and the line is usually
+   already there.
+
+A fourth candidate died the same way. Step 4 above flagged
+`pieces[local[row]][offset]` as ~1.3x partition overhead, and a one-entry
+`row -> piece` cache is the obvious fix. Measured on top of section C's stack
+(so against 22.99 s / 213.84 s, not against the baseline row) it costs **4.5% at
+20 threads and 14.0% on one** — 24.03 s / 243.68 s — because the branch it adds
+mispredicts more often than the load it saves misses.
+
+**So no `unsafe` was added and the crate still has none.** The batching, the
+`prefetch` module and the cargo feature were all removed rather than left in
+switched off: keeping an `unsafe` intrinsic and two code paths alive for a
+measured regression is worse than keeping the measurement.
+
+## B. The Amdahl check, since "latency-bound" was not the answer
+
+Before concluding, the other standing suspicion was measured too: the serial
+per-layer prologue of `run_layer_par` (row keys, `split_at_mut` down the row
+list, task collection), which does not shrink with threads and would explain
+why 10 -> 20 threads returns only ~1.36x. Temporarily instrumented, `N = 18` at
+20 threads spends **0.41 s of 23.19 s in that prologue — 1.8%**. It is not the
+ceiling either. What is left is contention inside the parallel region: at 20
+threads a transition costs ~70 cycles against ~32 on one thread.
+
+That points the remaining lever at *footprint and instruction count*, which is
+what section C does.
+
+## C. What paid: three changes that remove work
+
+All three are bit-identical by construction and by test; none changes a
+schedule, a partition or an order of addition.
+
+1. **Bracket matching by bit scan** (`state2.rs`). `match_right` and
+   `match_left` walked every slot in range with a 2-bit `sym` decode per step.
+   They now extract the `(` and `)` bit masks once — `lo & !hi` and `hi & !lo`
+   over the even bit positions — and iterate only the *occupied* slots with
+   `trailing_zeros` / `leading_zeros`. A frontier holds a handful of endpoints
+   in 19-28 slots, so the loop count drops several-fold, and the far-end scan
+   `expand2` does twice per horizontal edge is the hottest pure-ALU thing in the
+   engine. `state2::tests::bit_scan_matching_agrees_with_the_per_slot_scan`
+   pins the new code to the old one exhaustively over every 7-slot word, valid
+   or not.
+2. **One packed table entry per half** (`rank.rs`). `rank` and `locate` read a
+   height and an index for each half, and those lived in two arrays — `l_h:
+   Vec<u8>` beside `l_idx: Vec<u32>` — so every lookup touched *four* random
+   cache lines. They are now one `Vec<u32>` per half, height in the top 4 bits
+   and index in the low 28: two lines instead of four, and 4 bytes per entry
+   instead of 5. The README's own "four separate table loads that could be one
+   packed `(h, index)` array per half" (stage M0b, "Throughput"), finally done.
+   The field widths are asserted rather than assumed — the index bound is
+   checked against the *valid* half-code lists, which are Motzkin-order, not
+   against the `4^14` table size.
+   **The invalid sentinel is zero, deliberately.** `MEMORY.md` records that
+   these tables allocate 4x what they keep resident because `vec![0u32; 4^14]`
+   is calloc'd and the untouched pages never fault in; a `u32::MAX` sentinel
+   would have written every page. Storing `h + 1` in the height field keeps
+   zero free for "invalid" and keeps the laziness. Measured at width 28, the
+   whole five-width `tables` run:
+
+   | width | heap MiB before | heap MiB now | RSS delta before | RSS delta now |
+   | --- | --- | --- | --- | --- |
+   | 24 | 278.4 | 226.4 | 63.3 | 28.0 |
+   | 26 | 1086.8 | 878.8 | 292.1 | 78.5 |
+   | 28 | 4308.3 | 3476.3 | 1073.2 | **244.8** |
+
+   Allocation falls 19% and resident falls **4.4x**, because the old `l_h` /
+   `r_h` byte arrays were sentinel-filled and therefore fully resident. That is
+   0.8 GB of DRAM handed back on a record-width run before the count array is
+   even allocated.
+3. **A fixed-size successor buffer** (`engine2.rs`, `m2disk.rs`). `expand2`
+   wrote its at most two successors into a `Vec<Succ2>`: a capacity check, a
+   store and a length update through memory on a path whose whole result is two
+   words. `expand2_into` writes a `[Succ2; MAX_SUCC]` and returns the count; the
+   `Vec` form is kept as a thin wrapper because `m2proto` and the tests read it
+   that way.
+
+   **This one is a cautionary tale about `#[inline]`.** As a plain `pub fn` the
+   array version was a *regression* — 24.62 s / 245.04 s against 24.34 s /
+   228.50 s for the `Vec` it replaced, because a non-inlined callee must
+   materialise the buffer in memory anyway and now pays a call as well. With
+   `#[inline]` on `expand2_into` (and on `far_end`, `match_right`,
+   `match_left`, which are called through the same path) the buffer stays in
+   registers: 22.99 s / 213.84 s. The refactor is worth 6% and the attribute is
+   worth ~12% on its own (the far_end/match inlines add the rest); measuring only the first would have thrown the change away.
+
+Incremental, `N = 18`, `mp61`, `prefix_bits 9`, seconds:
+
+| step | 20 threads | 1 thread |
+| --- | --- | --- |
+| baseline | 25.47 | 246.60 |
+| + bit-scan bracket matching | 24.37 | 229.60 |
+| + packed half-table entries | 24.34 | 228.50 |
+| + fixed successor buffer, not inlined | 24.62 | 245.04 |
+| + `#[inline]` on `expand2_into` | 23.22 | 214.85 |
+| + `#[inline]` on `far_end` / `match_*` | 22.99 | 213.84 |
+
+## D. Before and after
+
+In RAM, `bench2`, `prefix_bits` at its cap, one run each on the idle
+box. Every residue is unchanged and matches the b-file.
+
+| N | weight | threads | before s | after s | before trans/s | after trans/s | gain |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 18 | mp61 | 20 | 25.47 | 23.18 | 1.320e9 | 1.450e9 | +9.9% |
+| 18 | mp32 | 20 | 23.78 | 20.96 | 1.413e9 | 1.604e9 | +13.5% |
+| 20 | mp61 | 20 | 230.25 | 206.42 | 1.426e9 | 1.591e9 | +11.5% |
+| 20 | mp32 | 20 | 212.29 | 183.42 | 1.547e9 | 1.790e9 | +15.7% |
+| 18 | mp61 | 1 | 246.60 | 213.90 | 1.363e8 | 1.572e8 | +15.3% |
+| 18 | mp32 | 1 | 239.52 | 201.86 | 1.403e8 | 1.665e8 | +18.7% |
+
+Out of core, the `N = 20` shakedown
+(`m2run --weight packed2 --pass 0 --split 10 --ram-cap 4G --audit-rate
+0.015625 20`), same command both times:
+
+| | wall | read | compute | write | stall | peak RSS |
+| --- | --- | --- | --- | --- | --- | --- |
+| before | 237.7 s | 35.1 s | 196.3 s | 32.4 s | 6.1 s | 8780 MiB |
+| after | 222.1 s | 36.2 s | 178.6 s | 31.9 s | 6.5 s | 8795 MiB |
+
+(The `after` row is one run; the change was shaken down three times as it
+settled, at 220.5 / 222.1 / 220.3 s wall and 178.5 / 178.6 / 178.7 s compute.
+Compute is stable to 0.1 s across all three, the wall spread is ~1%, and all
+three produced the run hash, residues and manifest below.)
+
+**Compute is 9.0% faster and the artifacts are unchanged**: run hash
+`1334d58438947e1809dce1a06cebda715b901c538ee3a9b1bf4a5b0f88af1e01`, residues
+`76359569|1371065494`, 104231039136 B read, 102165313824 B written, and a
+**byte-identical `manifest.txt`** — mac `38bd9fec…` on both sides. The whole
+suite (153 tests, 152 of them pre-existing) is green, and `cargo fmt` /
+`cargo clippy --all-targets --release -- -D warnings` are silent.
+
+**The 1.5-2x this stage aimed at was not reached, and the reason is not
+tuning.** 1.10-1.19x is what removing this much work is worth, and the
+prefetching that was supposed to supply the rest is measurably counterproductive
+here. `mp32` gains more than `mp61` at both sizes (1.16x against 1.12x at
+`N = 20`), which is the expected direction now that fewer instructions stand
+between the memory accesses: the engine has moved a little *closer* to its
+bandwidth ceiling, not further from it.
+
+## E. What is left, in order of expected size
+
+- **The identity-layer skip, in RAM.** The out-of-core engine already skips the
+  `(n-1)^2` `Down` layers that stage M2 §D proved are the exact identity, and
+  measured 1.43x for it. The in-RAM sweep still runs them, and each one costs a
+  full array traversal, so the same skip is worth roughly *half the layers*
+  there — comfortably the largest remaining lever, and larger than everything in
+  section C put together. It is not done here because it changes the layer
+  sequence the M0a/M0b differential gate and
+  `parallel_layers_match_the_serial_engine` walk layer by layer, so it needs a
+  decision about those gates (a flag, or teaching the comparison to skip in
+  lockstep) rather than a micro-optimisation.
+- **`out_key` is release-dead weight.** `run_layer_par` allocates and fills a
+  `u32` per output row purely to feed a `debug_assert`. It is inside the 1.8%
+  prologue, so this is small, but it is free.
+- **Perf counters.** Every attribution in section A is inferred from wall clocks
+  at matched settings, because `perf_event_paranoid` is 4 on this box and
+  raising it needs root. A counter run elsewhere would settle whether the
+  20-thread ceiling is L3 capacity, memory-controller queueing or something
+  else — and section A's claim that the misses are mostly hits is exactly the
+  kind of statement that deserves a counter.
