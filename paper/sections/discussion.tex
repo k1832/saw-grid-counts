@@ -45,7 +45,7 @@ partial drawing of the bottom part from its own corner, the end corner.  The
 \emph{corner-linked end} of a state is its loose end that runs back to its own
 corner.  A pair is \emph{legal} when $\sigma$ and $\bar\tau$ satisfy three
 conditions:
-\begin{itemize}
+\begin{itemize}[(J1)]
 \item[(J1)] they hold loose ends in the same slots;
 \item[(J2)] each has exactly one loose end joined to its own corner; and
 \item[(J3)] the \emph{alternating sequence}, which starts at the
@@ -87,7 +87,7 @@ count read off the sweep is correct whenever~(S) holds.
 \begin{figure}[t]
 \centering
 \begin{tikzpicture}[
-  x=6.4mm, y=-6.4mm,
+  x=5.9mm, y=-5.9mm,
   topspare/.style={black!40, line width=0.45pt},
   rowm/.style={black, line width=1.3pt},
   botspare/.style={black!40, line width=0.45pt, densely dotted},
@@ -98,7 +98,7 @@ count read off the sweep is correct whenever~(S) holds.
                minimum size=2.7mm, line width=0.5pt},
   vdot/.style={circle, fill=black!45, inner sep=0pt, minimum size=0.9mm},
   tny/.style={font=\tiny},
-  lbl/.style={font=\scriptsize}]
+  lbl/.style={font=\footnotesize}]
 
 %% Coordinates are (column, row); the y axis points down, so row 0, which
 %% holds the start corner, is at the top.
@@ -353,8 +353,9 @@ usable proof must avoid.
 
 \paragraph{Internal.}
 The Python prototype, the engine and the separately written Hamiltonian program
-(Section~\ref{sec:impl}) were written by the same authors from the same
-understanding of the transition rule, so an error in that understanding would
+(Section~\ref{sec:impl}) all come from the same understanding of the
+transition rule, and the last two were written with the same AI tool
+(Section~\ref{sec:ai-use}), so an error in that understanding would
 appear in all of them.  The mitigation is external: every published size we
 computed is checked against its published value, which others computed
 independently of us.  Table~\ref{tab:variant-checks} says how far that reaches

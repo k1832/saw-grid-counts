@@ -51,7 +51,7 @@ right edge is not, so a state has at most one blocked position.
   vdot/.style={circle, fill=black!45, inner sep=0pt, minimum size=0.85mm},
   cut/.style={black, densely dashed, line width=0.6pt},
   order/.style={black!45, line width=0.45pt, -{Straight Barb[length=1.1mm]}},
-  lbl/.style={font=\scriptsize},
+  lbl/.style={font=\footnotesize},
   tny/.style={font=\tiny},
   code/.style={font=\ttfamily\small},
   arrowto/.style={-{Straight Barb[length=1.3mm]}, line width=0.5pt}]
@@ -88,7 +88,7 @@ right edge is not, so a state has at most one blocked position.
 \end{scope}
 
 %% ---------------- panel (b): another with the same summary --------------
-\begin{scope}[shift={(5.0,0)}]
+\begin{scope}[shift={(5.4,0)}]
 \begin{scope}[shift={(0,3)}, yscale=-1]
 
   \foreach \a/\b/\c/\d in {0/0/1/0, 1/0/2/0, 2/0/3/0,
@@ -222,21 +222,21 @@ states.
 
   %% the two reproduced terms and the next term
   \draw[black!45, densely dashed] (axis cs:26,1e8) -- (axis cs:26,2e13);
-  \node[font=\scriptsize, rotate=90, anchor=west, inner sep=1.5pt]
+  \node[font=\footnotesize, rotate=90, anchor=west, inner sep=1.5pt]
     at (axis cs:26,1.7e13) {\sawcount{26}};
   \draw[black!45, densely dashed] (axis cs:27,1e8) -- (axis cs:27,2e13);
-  \node[font=\scriptsize, rotate=90, anchor=west, inner sep=1.5pt]
+  \node[font=\footnotesize, rotate=90, anchor=west, inner sep=1.5pt]
     at (axis cs:27,1.7e13) {\sawcount{27}};
   \draw[black!45, densely dashed] (axis cs:28,1e8) -- (axis cs:28,2e13);
-  \node[font=\scriptsize, rotate=90, anchor=west, inner sep=1.5pt]
+  \node[font=\footnotesize, rotate=90, anchor=west, inner sep=1.5pt]
     at (axis cs:28,1.7e13) {\sawcount{28}};
 
   %% what fits where, at four bytes an entry
   \draw[black!55, dashdotted] (axis cs:4.3,1.6e10) -- (axis cs:29.7,1.6e10);
-  \node[font=\scriptsize, anchor=south west, inner sep=1.5pt]
+  \node[font=\footnotesize, anchor=south west, inner sep=1.5pt]
     at (axis cs:5.0,1.75e10) {64\,GB of memory at 4 bytes an entry};
   \draw[black!55, dashdotted] (axis cs:4.3,5e11) -- (axis cs:29.7,5e11);
-  \node[font=\scriptsize, anchor=south west, inner sep=1.5pt]
+  \node[font=\footnotesize, anchor=south west, inner sep=1.5pt]
     at (axis cs:5.0,5.5e11) {2\,TB drive at 4 bytes an entry};
 
   \addplot[figblue, line width=0.9pt] table[x=n,y=states]
@@ -249,12 +249,12 @@ states.
     table[x=n,y=states] {figures/statecounts-partner.dat};
   \addlegendentry{measured peak, partner index per slot}
 
-  \node[figorange, font=\scriptsize, anchor=west, align=left]
+  \node[figorange, font=\footnotesize, anchor=west, align=left]
     at (axis cs:11.6,300) {partner index per slot: 1.286 times\\
                            the closed form at $\nverts=5$, 1.264 at $\nverts=18$};
   \draw[figorange, line width=0.5pt, -{Straight Barb[length=1.2mm]}]
     (axis cs:11.4,420) -- (axis cs:9.6,7000);
-  \node[font=\scriptsize, anchor=east, inner sep=3pt]
+  \node[font=\footnotesize, anchor=east, inner sep=3pt]
     at (axis cs:25.8,1.6e12) {$\statespace{28} = 5.207 \times 10^{11}$};
 \end{axis}
 

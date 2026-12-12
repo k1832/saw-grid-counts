@@ -130,11 +130,11 @@ processed.
   hot/.style={draw=black!70, line width=0.5pt, fill=figblue!22,
               minimum size=4.0mm, inner sep=0pt},
   order/.style={black!55, line width=0.4pt, -{Straight Barb[length=1.2mm]}},
-  lbl/.style={font=\scriptsize},
+  lbl/.style={font=\footnotesize},
   tny/.style={font=\tiny},
   arrowto/.style={-{Straight Barb[length=1.4mm]}, line width=0.5pt},
   filebox/.style={draw=black!60, rounded corners=1pt, line width=0.5pt,
-                  minimum width=20mm, minimum height=5.5mm, font=\scriptsize}]
+                  minimum width=20mm, minimum height=5.5mm, font=\footnotesize}]
 
 %% ---------------- panel (a): the first phase of a row -------------------
 %% The unit is two key pairs wide; the key pair (4,5) carries the straddling
@@ -225,7 +225,7 @@ schedule contains no reshuffling step.}
   hotentry/.style={draw=black!70, line width=0.5pt, fill=figblue!22,
                    minimum width=7mm, minimum height=5mm, inner sep=0pt},
   walk/.style={figblue, line width=1.2pt, line cap=round, line join=round},
-  lbl/.style={font=\scriptsize},
+  lbl/.style={font=\footnotesize},
   tny/.style={font=\tiny},
   arrowto/.style={-{Straight Barb[length=1.4mm]}, line width=0.5pt}]
 
@@ -245,8 +245,8 @@ schedule contains no reshuffling step.}
   \foreach \c/\b in {0/1,1/1,2/0,3/1} \node[slotbox] at (5*\c,0) {\b};
   \draw[figorange, densely dashed, line width=0.6pt] (7.5,4.2) -- (7.5,-4.2);
   \node[tny, figorange, anchor=south] at (7.5,4.2) {split column $\splitcol = 2$};
-  \node[tny, anchor=north] at (2.5,-2.9) {prefix key};
-  \node[tny, anchor=north] at (12.5,-2.9) {suffix key};
+  \node[tny, anchor=north east] at (7,-2.9) {prefix key};
+  \node[tny, anchor=north west] at (8,-2.9) {suffix key};
   \node[lbl, anchor=north] at (7.5,-7) {(b) occupancy pattern};
 \end{scope}
 \draw[arrowto] (49.5,0) -- (55.5,0);
@@ -259,10 +259,10 @@ schedule contains no reshuffling step.}
   \node[tny, black!55, anchor=south, rotate=90] at (-3.6,5) {height};
   \draw[walk] (0,5) -- (5,0) -- (10,5) -- (15,0);
   \foreach \x/\s in {2.5/{)},7.5/{(},12.5/{)}}
-    \node[font=\ttfamily\scriptsize] at (\x,7.6) {\s};
+    \node[font=\ttfamily\footnotesize] at (\x,7.6) {\s};
   \node[lbl, anchor=north] at (7.5,-4) {(c) steps of the loose ends};
 \end{scope}
-\node[tny, anchor=west, align=left, text width=39mm] at (84,1)
+\node[tny, anchor=south west, align=left, text width=30mm] at (83,-6.6)
   {A left end steps up and a right end down, from the start height one to
    zero, never below zero.  Three occupied slots admit two such sequences
    wherever they sit, so every pattern with three occupied slots owns a
@@ -285,7 +285,7 @@ schedule contains no reshuffling step.}
   \node[tny, anchor=north] at (63,-5.6) {suffix \texttt{10}};
   \node[tny, anchor=north] at (77,-5.6) {suffix \texttt{01}};
   \node[tny, black!55, anchor=east] at (-0.8,-4.4) {entry};
-  \node[tny, anchor=west, align=left, text width=37mm] at (87,0)
+  \node[tny, anchor=west, align=left, text width=28mm] at (86,0)
     {this segment starts at entry\\ $2 + 3 + 3 + 2 = 10$: the buckets
      \texttt{00}, \texttt{10} and \texttt{01}, then the segment \texttt{10}
      of bucket \texttt{11}};
@@ -294,9 +294,9 @@ schedule contains no reshuffling step.}
 \end{scope}
 
 %% ---------------- the Motzkin count ---------------------------------------
-\node[lbl, anchor=north] at (62,-38.5)
+\node[lbl, anchor=north, align=center] at (62,-38.5)
   {all segments together: $4$ patterns with one occupied slot $\times\, 1$
-   state $+$ $4$ patterns with three $\times\, 2$ states
+   state\\ $+$ $4$ patterns with three $\times\, 2$ states
    $= 12 = \Motz{5} - \Motz{4}$};
 \end{tikzpicture}
 \caption{How the engine places a frontier state in its count array on disk,
@@ -472,7 +472,10 @@ rented 128\,GB server, and each of its uninterrupted passes peaked at
 \setlength{\tabcolsep}{4pt}
 \begin{tabular}{@{}lrrrrL{110pt}@{}}
 \toprule
-Term & Split column & Smallest unit & Budget flag & Planned resident & Machine class \\
+Term & \begin{tabular}[b]{@{}r@{}}Split\\column\end{tabular}
+  & \begin{tabular}[b]{@{}r@{}}Smallest\\unit\end{tabular}
+  & \begin{tabular}[b]{@{}r@{}}Budget\\flag\end{tabular}
+  & \begin{tabular}[b]{@{}r@{}}Planned\\resident\end{tabular} & Machine class \\
 \midrule
 $\sawcount{28}$ & 13 or 14 & 15.9\,GB & 32\,GiB & 79\,GB
   & 128\,GB, or 64\,GB with spot-check re-execution off ($\approx$48\,GB) or
@@ -863,3 +866,56 @@ run it again.
 %% regate.sh (ignored tests for N = 14..20 cells, the N = 20 shakedown hash and
 %% m3verify; --long: N = 21, 22 and A003763(10)); tests/hamiltonian.rs and
 %% tests/hamref.rs.  The one unsafe block: src/m2disk.rs, posix_fadvise.
+
+%% Required by Springer Nature's AI policy (describe generative-AI use in the
+%% methods) and ACM's.  Written to be fair in both directions: the author's
+%% role as the author states it (2026-10-25), every kind of AI use, and what
+%% the checks do and do not cover.  Do not add "the author checked the proofs":
+%% the author has not said so.
+\subsection{Use of AI tools}
+\label{sec:ai-use}
+
+The author chose the problem and its goals, chose among the designs, decided
+the campaigns and what to spend on them, and reviewed and changed the code.  AI tools did
+much of the work at the author's direction, in the ways this subsection lists.
+
+\paragraph{Code, runs and text.}  We used Claude Code (Anthropic), a coding
+agent, with the models Claude Opus~5 and~5.5, Claude Fable~5 and~5.1 and Claude
+Sonnet~5 and~5.5, and for a few hours of campaign monitoring Claude Opus~4.8
+as an automatic fallback, from 31 August 2026 until this paper was submitted.  It wrote
+every program of Table~\ref{tab:programs} except the two Python prototypes,
+which existed before this work began, and it extended the half-grid prototype
+to an even number of vertices.
+\todo{Say who wrote the two Python prototypes (the author, or which AI tool).}
+It also wrote the tests, the campaign
+drivers and deployment scripts, and the scripts that generate the figures and
+the generated tables.  It launched and monitored the campaigns and helped
+diagnose the input and output problems of Section~\ref{sec:ioclass}.  It
+proposed designs that the author then chose among, including the edge
+partition for an even number of vertices and the disk schedule.  It
+searched the literature and checked our citations against their sources.  It
+drafted the proofs of Appendix~\ref{app:glue} and most of the text of this
+paper.
+
+\paragraph{Reviews.}  Gemini Deep Think (Google) reviewed two parts of the
+design adversarially: the disk schedule of Section~\ref{sec:engine} and the
+argument behind the joining lemma for an even number of vertices.  Its first
+review of the disk schedule found a real flaw, which was fixed before the
+schedule was built.
+\todo{Confirm whether the second review of the Appendix~A proof
+(notes/glue-proof-review-2026-10-22-b.md) was Gemini Deep Think.}
+Fresh Claude Code sessions, which had not seen the work, reviewed the proof of Appendix~\ref{app:glue} and audited drafts of this paper.  One of
+them wrote the separately written lemma check, which we adopted unchanged apart from its comments.
+
+\paragraph{What this means for the results.}  Each reproduced term matches a
+value that others computed and published, so for those terms the tools'
+output is checked against work done without them.  The new terms are
+different.  They rest on programs the tool wrote, checked by the means that
+Table~\ref{tab:results-ham} and Section~\ref{sec:threats} describe.  The
+programs we call separately written came from separate sessions of the same
+tool.  They share no code beyond what
+Table~\ref{tab:programs} lists, but they may share the tool's habits, so we do not
+count them as independent in the sense of two human teams.  The proofs of
+Appendix~\ref{app:glue} were reviewed by the tools above and tested by
+programs at small sizes, not by a second human mathematician.  The author is
+responsible for all of the paper, including what the tools produced.

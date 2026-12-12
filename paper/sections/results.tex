@@ -51,8 +51,8 @@ rows give none, because the cloud bill does not separate the machines.  The
 desktop is ours, so it has no hourly cost.}
 \label{tab:hardware}
 \small
-\setlength{\tabcolsep}{3.5pt}
-\begin{tabular}{@{}lrlL{82pt}L{83pt}r@{}}
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}lrlL{60pt}L{60pt}r@{}}
 \toprule
 Machine & Cores & Memory & Storage & Used for
   & \begin{tabular}[b]{@{}r@{}}Cost\\per hour\end{tabular} \\
@@ -237,7 +237,7 @@ passes.  The last column is the number of verifier checks that failed.  No pass
 drew a warning.}
 \label{tab:a27-passes}
 \footnotesize
-\setlength{\tabcolsep}{4pt}
+\setlength{\tabcolsep}{2.5pt}
 \begin{tabular}{@{}rrlrrrrr@{}}
 \toprule
 Pass & Moduli, $d$ & Machine & Wall clock & Written & Transitions & Units re-executed & Failed \\
@@ -278,9 +278,9 @@ which is also where the sequence entry stops~\citep{oeis:A001184}.  We give thei
 leave the decimal values in the artifact (Section~\ref{sec:repro}).  Two of the
 three, the 19-vertex and 21-vertex counts, were confirmed modulo two primes, the
 first two moduli of our computation ($2^{31}-1$ and $2^{31}-19$), by the
-separately written Hamiltonian program of Table~\ref{tab:programs}.  The same
-authors wrote that program around a different data structure, and it shares
-only the modular-arithmetic types with the engine.  %% A001184(11) check attempts: the cloud run (deploy/hamref_vm.sh) was lost when the
+separately written Hamiltonian program of Table~\ref{tab:programs}.  It was
+written around a different data structure, in a separate session of the same AI
+tool (Section~\ref{sec:ai-use}), and it shares only the modular-arithmetic types with the engine.  %% A001184(11) check attempts: the cloud run (deploy/hamref_vm.sh) was lost when the
 %% cloud campaign ended; the rerun log is artifacts/ham/hampath-N22/hamref-w23-capped.txt
 %% (start 2026-10-23 07:23:27 UTC, killed at the cap 2026-11-04 00:13:47 UTC = 11.7 days,
 %% schedule 0 only; schedule 1 skipped by decision, hence its exit 127).
@@ -314,8 +314,9 @@ product of the moduli less the two redundant ones, so a margin under 31 bits is
 under one modulus.  ``Reproduction'' marks a term that was already published,
 which serves as a check on the rule changes, and ``new'' a term this work adds.
 For a new term, ``confirmed by the separately written Hamiltonian program''
-means that program computed the same residues modulo two primes.  The same
-authors wrote it, and it shares only the modular-arithmetic types with the
+means that program computed the same residues modulo two primes.  It came
+from a separate session of the same AI tool (Section~\ref{sec:ai-use}), and it
+shares only the modular-arithmetic types with the
 engine.  ``Single implementation'' means only the engine has computed the
 term: for \seq{A001184}(11) both attempts at a check by the separately written
 Hamiltonian program were stopped before they finished, and \seq{A003763}(14) is far
@@ -323,7 +324,7 @@ beyond what that program can hold in memory.}
 \label{tab:results-ham}
 \footnotesize
 \setlength{\tabcolsep}{4pt}
-\begin{tabular}{@{}lL{56pt}rrrrlL{96pt}@{}}
+\begin{tabular}{@{}lL{56pt}rrrrlL{76pt}@{}}
 \toprule
 Sequence & Object & \begin{tabular}[b]{@{}r@{}}Vertices\\per side\end{tabular}
   & Digits & Moduli & Margin & Method & Status \\
@@ -456,7 +457,7 @@ identical across all eight passes.  The last column is the number of verifier
 checks that failed.  No pass drew a warning.}
 \label{tab:ham28-passes}
 \footnotesize
-\setlength{\tabcolsep}{4pt}
+\setlength{\tabcolsep}{2.5pt}
 \begin{tabular}{@{}rrlrrrrr@{}}
 \toprule
 Pass & Moduli, $d$ & Machine & Wall clock & Written & Transitions & Units re-executed & Failed \\

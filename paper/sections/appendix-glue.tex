@@ -35,7 +35,7 @@ $\deg_X(v)$ for the number of edges of $X$ at $v$.
 \begin{lemma}[walks]
 \label{lem:app-walks}
 A set $W$ of edges is a walk if and only if
-\begin{itemize}
+\begin{itemize}[(W1)]
 \item[(W1)] $\deg_W(p) = \deg_W(q) = 1$, and every other vertex has degree $0$
   or $2$ in $W$; and
 \item[(W2)] $W$ contains no cycle.
@@ -70,7 +70,7 @@ $\theta(r,c) = (\nverts-1-r, \nverts-1-c)$.
 \begin{lemma}[where the edges lie]
 \label{lem:app-edges}
 \leavevmode
-\begin{itemize}
+\begin{itemize}[(a)]
 \item[(a)] Every edge at a vertex of a row $r < m$ lies in
   $E_{\mathrm{top}} \setminus H$.
 \item[(b)] Every edge at a vertex of a row $r > m$ lies in $E_{\mathrm{bot}}$.
@@ -107,7 +107,7 @@ $E_{\mathrm{top}} \setminus H$.
 \label{def:app-drawing}
 Let $D$ be a set of edges and $z$ a corner.  A \emph{partial drawing of $D$
 from $z$} is a set $X \subseteq D$ such that
-\begin{itemize}
+\begin{itemize}[(D1)]
 \item[(D1)] $\deg_X(v) \leq 2$ for every vertex $v$;
 \item[(D2)] $X$ contains no cycle; and
 \item[(D3)] $\deg_X(z) = 1$, and every other vertex all of whose grid edges
@@ -127,7 +127,7 @@ of row $m$, and with the vertex $(m,c)$.
 \begin{lemma}[shape of a partial drawing]
 \label{lem:app-shape}
 Let $X$ be a partial drawing in one of the three cases, from its corner $z$.
-\begin{itemize}
+\begin{itemize}[(iii)]
 \item[(i)] Every vertex of row $m$ has degree at most $2$ in $X$, and at
   most $1$ when $D$ is $E_{\mathrm{top}} \setminus H$ or $E_{\mathrm{bot}}$.
 \item[(ii)] Every component of $X$ with an edge is a path whose two ends
@@ -196,7 +196,7 @@ $\hat y[\sigma]$ be the sum of the counts, at the first moment, of the sweep
 states whose loose ends and joins are those of $\sigma$, and let
 $\hat u[\sigma]$ be the same sum at the second moment.  Property~(S) is the
 statement
-\begin{itemize}
+\begin{itemize}[(S)]
 \item[(S)] $\hat u[\sigma] = u[\sigma]$ and $\hat y[\sigma] = y[\sigma]$
   for every frontier state $\sigma$ of row $m$.
 \end{itemize}
@@ -271,7 +271,7 @@ Fix a partial drawing $A$ of $E_{\mathrm{top}}$ from $p$ and a partial
 drawing $B$ of $E_{\mathrm{bot}}$ from $q$.  Call their frontier states the
 top state and the bottom state.  The three conditions of the lemma, made
 precise, are these.
-\begin{itemize}
+\begin{itemize}[(J1)]
 \item[(J1)] $L(A) = L(B)$.
 \item[(J2)] Each state has exactly one loose end joined to the corner.
 \item[(J3)] Given (J1), the \emph{alternating sequence} visits every slot
@@ -492,7 +492,7 @@ Lemma~\ref{lem:glue} part by part.
 \begin{proof}
 \emph{Where the edges lie.}  A vertex $(r,c)$ has its horizontal edges in row
 $r$ and its vertical edges between rows $r-1$, $r$ and $r+1$.  So
-\begin{itemize}
+\begin{itemize}[(a$'$)]
 \item[(a$'$)] every edge at a vertex of a row $r < m$ lies in
   $E'_{\mathrm{top}}$, because all three rows are at most $m$;
 \item[(b$'$)] every edge at a vertex of a row $r > m+1$ lies in
