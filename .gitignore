@@ -1,0 +1,7 @@
+__pycache__/
+# third-party downloads kept local only (unclear redistribution rights);
+# our notes (*.md) and the OEIS b-file stay tracked
+lit/*.pdf
+lit/*.txt
+!lit/b007764.txt
+lit/ggcount.pl
