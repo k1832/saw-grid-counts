@@ -12,8 +12,11 @@ jobs:
         working-directory: engine-rs
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      # Fixed to the desktop's compiler: each new stable release adds warnings,
+      # and the warning check below fails on them.
+      - uses: dtolnay/rust-toolchain@master
         with:
+          toolchain: 1.93.1
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@v2
         with:
