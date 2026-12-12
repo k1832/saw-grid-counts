@@ -36,20 +36,11 @@ out['a26_pass_starts']={k:v.isoformat() for k,v in sorted(starts.items())}
 # 3. abandoned cloud a(27)
 q=[l for l in fw if re.match(r'\S+ saw-q\d',l)]
 out['a27cloud']=(git_time('e3e89eb'), dt.datetime.fromisoformat(q[-1][:19]+'+00:00'), 'launcher commit e3e89eb; last saw-q line in fleet-watch.log; first saw-q line '+q[0][:20])
-# 4. a(27) on hel1
-sr=open(f'{R}/artifacts/a27/hel1/service-restarts.txt').read()
-m=re.search(r'Sep 18 (\d\d:\d\d:\d\d) saw-hel1 systemd\[1\]: Starting saw-campaign.service \(first start',sr)
-hel1_start=dt.datetime.fromisoformat('2026-09-18T'+m.group(1)+'+02:00').astimezone(UTC)  # box clock CEST
-att={}
-for line in open(f'{R}/artifacts/hetzner-watch.log'):
-    for box,body in re.findall(r'(hetzner\d): ([^|]*)\|', line):
-        for mm in re.finditer(r'=== pass (\d+) attested and cleaned \(([^)]*)\) ===', body):
-            att.setdefault((box,int(mm.group(1))), ban(mm.group(2)))
-h1=[att[('hetzner1',i)] for i in range(8)]
-last=open(f'{R}/artifacts/hetzner-watch.log').read().splitlines()[-1]
-mean=(h1[7]-h1[0])/7
-proj=h1[7]+2*mean
-out['a27hel1']=(hel1_start, h1, 'last watch line: '+last[:60], 'mean pass (1..7) %.2f d; projected end of pass 9 %s'%(mean.total_seconds()/86400, proj.isoformat()))
+# 4. a(27) on hel1: banners of its campaign log (the Hetzner watch log stops before pass 9 is attested)
+cl1=open(f'{R}/artifacts/a27/hel1/campaign.log').read()
+h1=[ban(x) for x in re.findall(r'=== pass \d+ attested and cleaned \(([^)]*)\) ===',cl1)]
+st1=ban(re.search(r'=== pass 0 -> \S+ \(([^)]*)\) ===',cl1).group(1))
+out['a27hel1']=(st1,h1)
 # 5. A003763(14) on hel2
 cl=open(f'{R}/artifacts/ham28/hel2/campaign.log').read()
 b=[ban(x) for x in re.findall(r'=== pass \d+ attested and cleaned \(([^)]*)\) ===',cl)]

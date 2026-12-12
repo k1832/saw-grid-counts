@@ -11,9 +11,9 @@ The sequence database counts \emph{vertices} per side and the engine counts \emp
 carries two numbers that differ by one.  We write $\sawcount{\nverts}$ for the
 published term, always with $\nverts$ vertices per side, and
 $\Ncells = \nverts - 1$ for the number of cells.  The current record
-$\sawcount{27}$ is a grid of $26 \times 26$ cells.  The target
-$\sawcount{28}$ is $27 \times 27$ cells.  Every grid size in this paper names
-its unit.
+$\sawcount{27}$ is a grid of $26 \times 26$ cells.  The next term,
+$\sawcount{28}$, which we size but do not compute, is $27 \times 27$ cells.
+Every grid size in this paper names its unit.
 
 Table~\ref{tab:notation} lists the symbols, and Table~\ref{tab:vocabulary}
 the words that this paper uses in one fixed sense.  Two terms from the sources
@@ -27,15 +27,16 @@ no gaps, which is what lets the count array be a flat array with no keys stored
 beside the values.
 
 \begin{table}[t]
-\caption{Symbols.  The last column gives the value at the record target
-$\sawcount{28}$, or a dash where the symbol has no single value there.}
+\caption{Symbols.  The last column gives the value at the next term,
+$\sawcount{28}$, as a reference for scale.  A dash
+means the symbol has no single value there.}
 \label{tab:notation}
 \small
 \begin{tabular}{@{}lL{200pt}ll@{}}
 \toprule
 Symbol & Meaning & Introduced in & At $\sawcount{28}$ \\
 \midrule
-$\nverts$ & vertices per side, the published index & Sec.~\ref{sec:notation} & 28 \\
+$\nverts$ & vertices per side, the published index & Sec.~\ref{sec:intro} & 28 \\
 $\Ncells$ & cells per side, $\Ncells = \nverts - 1$ & Sec.~\ref{sec:intro} & 27 \\
 $\fw$ & frontier width in slots, $\fw = \nverts$ & Sec.~\ref{sec:background} & 28 \\
 $\sawcount{\nverts}$ & term $\nverts$ of \seq{A007764} & Sec.~\ref{sec:intro} & 177 digits, predicted \\
@@ -47,7 +48,7 @@ $\rho$ & ratio of the two state sets, eq.~\eqref{eq:iobudget} & Sec.~\ref{sec:en
 $\splitcol$ & split column between the two phases & Sec.~\ref{sec:engine} & 13 or 14 \\
 $\lanes$ & prime moduli used for one term & Sec.~\ref{sec:integrity} & $19 + 2$ \\
 $\rnsrange$ & product of the $\lanes - 2$ smallest moduli & Sec.~\ref{sec:integrity} & --- \\
-$\truevalue$ & the value being computed & Sec.~\ref{sec:integrity} & $\sawcount{28}$ \\
+$\truevalue$ & the term a computation reconstructs & Sec.~\ref{sec:integrity} & $\sawcount{28}$ \\
 $P$ & product of moduli in the proof of Theorem~\ref{thm:rns} & Sec.~\ref{sec:integrity} & --- \\
 $t$ & the integer multiple of $P$ in that proof & Sec.~\ref{sec:integrity} & --- \\
 $s$ & bytes per array entry & Sec.~\ref{sec:engine} & 4 or 8 \\
@@ -57,7 +58,7 @@ $u$, $y$ & numbers of partial drawings by frontier state in Lemma~\ref{lem:glue}
 $x$ & loop weight given to each cycle in the joining step & Sec.~\ref{sec:discussion} & --- \\
 $h$ & number of loose ends in a class of the joining step & Sec.~\ref{sec:discussion} & --- \\
 $\sigma$, $\tau$ & top state, and bottom state turned; $\bar\tau$ is its half turn & Sec.~\ref{sec:discussion} & --- \\
-$i$ & index of \seq{A001184} and of \seq{A003763} & Sec.~\ref{sec:results} & --- \\
+$i$ & index of \seq{A001184} and of \seq{A003763} & Sec.~\ref{sec:variants} & --- \\
 $d$ & the constant in a modulus written $2^{31} - d$ & Sec.~\ref{sec:results} & --- \\
 \bottomrule
 \end{tabular}

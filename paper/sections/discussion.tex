@@ -67,9 +67,22 @@ drawings directly from the definition and confirms~(S) state by state at 3 to
 7 vertices per side.  The counts it compares against come from the Python
 prototype's sweep, which it imports, so it checks that prototype and is not
 independent of it.  At 3 to 6 it also confirms that the legal pairs are
-exactly the pairs into which the walks split (Section~\ref{sec:repro}).  So
-the lemma itself is proved without conditions, and a half-grid count read off
-the sweep is correct whenever~(S) holds.
+exactly the pairs into which the walks split (Appendix~\ref{app:glue}).
+
+The separately written lemma check (Table~\ref{tab:programs}) was written from
+the definitions of Appendix~\ref{app:glue} alone, during an external review
+of the proof, and it shares no code with the prototypes.  It confirms that the sum of the lemma
+equals the published term at 3, 5 and 7 vertices per side, and that the
+corresponding sum for the cut between rows (Proposition~\ref{prop:rowcut})
+does at 4 and 6.  It confirms Lemma~\ref{lem:app-turn}.  It decides~(J3) two
+ways, by following the alternating sequence and by testing whether the graph of
+joins defined there is connected, and the two agree on every
+pair.  At 3 to 5 vertices per side it confirms that the legal pairs are
+exactly the pairs whose union is a walk.  It also checks
+Lemma~\ref{lem:app-sequence} on every pair of pairings of up to nine loose
+ends, crossing ones included, which is 893\,025 pairs at nine.  It does not
+test~(S).  So the lemma itself is proved without conditions, and a half-grid
+count read off the sweep is correct whenever~(S) holds.
 
 \begin{figure}[t]
 \centering
@@ -201,8 +214,8 @@ cut between rows.
 We do not use the half-grid alternative, because its joining step costs more
 than halving the sweep saves.  Combining pairs of frontier states within one
 class of matching loose-end sets is quadratic in the size of the class, and
-those classes are large at record size.  Table~\ref{tab:glue} gives the
-counts.  At the record target the joining step is $2.8 \times 10^{17}$
+those classes are large on large grids.  Table~\ref{tab:glue} gives the
+counts.  At the next term, $\sawcount{28}$, the joining step would be $2.8 \times 10^{17}$
 operations, about nine processor-years at $10^9$ operations a second.  Halving
 the sweep would save roughly $3 \times 10^{14}$ transitions a pass.  The
 half-grid alternative loses by about three orders of magnitude.
@@ -267,7 +280,7 @@ establish.
 The integrity layer does not establish that our answer is correct.  It is
 built to detect, with high probability, a random fault of the class named in
 Section~\ref{sec:integrity} that changes the answer, mainly through the
-redundant residues.  We measure its cost and show that each mechanism fires on
+redundant moduli.  We measure its cost and show that each mechanism fires on
 injected faults.  We do not measure its detection probability.  Faults outside
 that class pass through it.
 
@@ -283,13 +296,14 @@ processor that is reliably wrong in the same way both survive it.
 The location of a faulty residue is conditional on the value being smaller than
 the product $\rnsrange$ of the $\lanes - 2$ smallest moduli, and no arithmetic
 on the residues can establish that condition.  A fault-free campaign that fixed
-too few moduli may look exactly like a single fault.  We control this by fixing
-the number of moduli in advance from an independent bound.
+too few moduli may look exactly like a single fault.  We control this with the
+provisioning rule of Section~\ref{sec:integrity}, which fixes the number of
+moduli in advance from an independent bound.
 
 Finally, nothing here is a proof that the sweep counts what we say it counts.
 That is a question about the algorithm.  We check it against published values
-at small sizes and against the Python prototype, a reference implementation
-written separately from the engine, and not by a machine-checked proof.  A
+at small sizes and against the Python prototype, the reference sweep the engine
+was ported from, and not by a machine-checked proof.  A
 machine-checked proof of the transition rule is the natural next step and is
 not in this paper.
 
@@ -313,7 +327,7 @@ enumerating is left as a direction for future work.  VeriPB proofs for dynamic
 programs exist for optimisation problems.  There they cost a few lines of proof
 per state and transition, and they were checked at a little under a thousand
 states and transitions per second~\citep{demirovic2024dp}.  Our sweep performs
-on the order of $10^{15}$ transitions per term at record size.
+on the order of $10^{15}$ transitions per term at the largest size we compute.
 
 One machinery that would apply is the sum-check protocol~\citep{lund1992algebraic,
 goldwasser2015muggles}, with the repetition within a layer, the same rule
@@ -325,14 +339,14 @@ together~\citep{kothapalli2022nova}, in the manner already demonstrated for
 iterated automata at scale~\citep{angel2024reef}.  For that machinery the
 open question is cost rather than feasibility: whether the transition table
 decomposes in the way lookup arguments need, and what one layer costs to prove
-at frontier width 28.
+at a frontier width of 28, as in \seq{A003763}(14).
 
-Our own demonstration is far below the record.  The Python prototype's
+Our own demonstration is at sizes far below $\sawcount{27}$.  The Python prototype's
 transition chain, run through a layer-by-layer sum-check modulo $2^{61}-1$,
 is accepted for honest runs at 2 to 9 vertices per side.  A run at 4 vertices
-per side with one corrupted entry is rejected at the layer that was corrupted.  Its verifier
+per side with one corrupted entry is rejected at the layer that was corrupted.  Its checking side
 still reads each layer's sparse matrix to evaluate it, which is the cost a
-real certificate must avoid.
+usable proof must avoid.
 
 \subsection{Threats to validity}
 \label{sec:threats}
@@ -344,8 +358,8 @@ understanding of the transition rule, so an error in that understanding would
 appear in all of them.  The mitigation is external: every published size we
 computed is checked against its published value, which others computed
 independently of us.  Table~\ref{tab:variant-checks} says how far that reaches
-for the two Hamiltonian rule changes.  It covers every published
-corner-to-corner path count.  Two published cycle counts, at 16 and 26 vertices
+for the two Hamiltonian rule changes.  It covers every published count of
+Hamiltonian paths between opposite corners.  Two published cycle counts, at 16 and 26 vertices
 per side, are unchecked, because we never ran those two sizes.
 
 The cycle-rule mistake of Section~\ref{sec:variants} was caught the same way,
@@ -359,7 +373,7 @@ catches a rule error that changes which states are reachable.
 \caption{How far the Hamiltonian rule changes of Section~\ref{sec:variants} are
 checked against published values.  Sizes are vertices per side, and they step by
 two because Hamiltonian cycles exist only at an even number of vertices per side
-and corner-to-corner Hamiltonian paths only at an odd one.  ``Exact value''
+and Hamiltonian paths between opposite corners only at an odd one.  ``Exact value''
 compares the whole integer, ``one residue'' compares the count modulo a single
 61-bit prime against the published value reduced the same way, and ``all
 residues'' compares a value reconstructed from ten residues at 22 vertices per
@@ -377,7 +391,7 @@ Sequence & Exact value & One residue & All residues & Published, not checked
 \midrule
 \seq{A003763}, Hamiltonian cycles & 2 to 14 & 18, 20 & 22, 24 & 16, 26
   & 28 \\
-\seq{A001184}, corner-to-corner paths & 3 to 13 & 15, 17 & --- & none
+\seq{A001184}, Hamiltonian paths between opposite corners & 3 to 13 & 15, 17 & --- & none
   & 19, 21, 23 \\
 \bottomrule
 \end{tabular}
@@ -394,7 +408,7 @@ are interruptible, so their wall-clock figures are ranges rather than points,
 and they are not comparable with the desktop figures.
 
 Section~\ref{sec:ioclass} is the sharpest form of this threat that we met.  The
-same program, unchanged, ran five to sixteen times slower on a rented volume than
+same engine, unchanged, ran five to sixteen times slower on a rented volume than
 the desktop measurements predicted, for four reasons that are properties of the
 storage and not of the schedule.  We found and fixed all four, and the fixes
 change no answer.  What we cannot claim is that we have found
@@ -415,25 +429,43 @@ a fault-rate estimate for this hardware class.  The exposure is stated so that
 a reader can judge what they support.
 
 \paragraph{Resources.}
-Desktop-class memory, 64\,GB, is enough for two of the campaigns in this paper with
-both mechanisms on: reading overlapped with computing, and spot-check
-re-execution.  The ten passes of $\sawcount{26}$ ran on 64\,GB cloud machines
-in that configuration, and each peaked at 44.4\,GB (41.4\,GiB) resident.  For
-the Hamiltonian-cycle record target of Section~\ref{sec:variants} the sizing
-mode plans 42\,GB resident in the same configuration
-(Table~\ref{tab:sizing}).  That campaign ran on a rented server with
-128\,GB, and each of its seven passes that ran without interruption peaked at
-44.8\,GB (41.7\,GiB).  The measured peak is about 6\% above the plan and
-still within 64\,GB.  Desktop-class memory does not run $\sawcount{28}$ with
-both mechanisms on: Section~\ref{sec:rambound} gives a 128\,GB requirement for
-that, or 64\,GB with spot-check re-execution off, which forfeits the spot-check coverage of
-Section~\ref{sec:integrity} for that campaign.  Any claim in this paper that
-the method runs on desktop-class memory should be read with that one
-exception.
+The $\sawcount{26}$ campaign ran in desktop-class memory, 64\,GB, with both
+mechanisms on: reading overlapped with computing, and spot-check
+re-execution.  Its ten passes ran on 64\,GB cloud machines in that
+configuration, and each peaked at 44.4\,GB (41.4\,GiB) resident.  The
+$\sawcount{27}$ and \seq{A003763}(14) campaigns ran on rented servers with
+128\,GB.  For the new Hamiltonian-cycle term of Section~\ref{sec:variants} the
+sizing mode plans 42\,GB resident with both mechanisms on
+(Table~\ref{tab:sizing}).  Each of the seven passes of that campaign that ran
+without interruption peaked at 44.8\,GB (41.7\,GiB), about 6\% above the plan
+and below 64\,GB, but we did not run it on a 64\,GB machine.  Each of the eight passes of
+$\sawcount{27}$ that ran without interruption peaked at 64.4\,GB (60.0\,GiB)
+resident, at split column 13 with 64 reader threads
+(Table~\ref{tab:a27-passes}).  None of the passes that reconstruct
+$\sawcount{27}$ ran on a 64\,GB machine.  The abandoned cloud attempt at
+$\sawcount{27}$ did run on 64\,GB machines, with smaller units, but none of
+its passes finished (Table~\ref{tab:hardware}).  Any claim in this paper that
+the method runs on desktop-class memory should therefore be read with two
+exceptions: $\sawcount{27}$, for which no finished pass shows that 64\,GB is
+enough, and $\sawcount{28}$.
+
+For the next term, $\sawcount{28}$, the plan does not fit desktop-class memory
+with both mechanisms on.  Section~\ref{sec:rambound} plans 128\,GB for it, or
+64\,GB with spot-check re-execution off, which would give up the spot-check
+coverage of Section~\ref{sec:integrity}.  Under the provisioning rule of
+Section~\ref{sec:integrity}, a campaign for it would carry 21 moduli, 19 for
+the value and 2 redundant (Table~\ref{tab:notation}).  At two moduli a pass,
+that is eleven passes of 203\,TB each (Table~\ref{tab:budget}), about
+2.2\,PB written in all.
+%% 21 = 19 + 2 from tab:notation; 11 passes = ceil(21 / 2); 11 x 203 TB =
+%% 2233 TB.  a(27) peaks: "peak RSS" 61451-61453 MiB in the pass*.log of the
+%% eight uninterrupted passes (artifacts/a27/hel1).  Cloud attempt: "units
+%% 4096" per phase in artifacts/fleet-watch.log against "units 2048" on the
+%% a(27) server; the furthest any cloud pass got was phase 33 of 54.
 
 \paragraph{Generalisation not established.}
 We do not claim that the two-phase schedule applies to frontier computations in
 general.  It rests on a specific property of this transition rule, that a layer
-changes the grouping bits only at the two columns it touches.  Whether an
+can change whether a slot is occupied only at the slots its edge touches.  Whether an
 analogous property holds for other frontier problems is future work, not a
 claim of this paper.

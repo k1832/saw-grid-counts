@@ -16,9 +16,10 @@ The engine stores a frontier state as a code of two bits per slot and
 addresses the count array by ranking that code, using the half-split minimal
 perfect hash of \citet[Sec.~4.2]{iwashita2013grid}.  Ranking is a base offset
 plus one table lookup per half of the string, and the lookup tables are small
-next to the array.  At the $\sawcount{28}$ frontier width they occupy 3.4\,GiB
-of address space and about 245\,MiB of resident memory, because they are
-allocated zeroed and written only at the codes that are valid.
+next to the array.  At the frontier width of $\sawcount{28}$, the next term,
+they occupy 3.4\,GiB of address space.  Only
+about 245\,MiB of it is resident, because the tables are allocated zeroed and
+written only at the codes that are valid.
 
 Arithmetic is modular.  A pass carries either one 61-bit residue per 64-bit
 array entry or two 31-bit residues in the same entry.  The two-residue mode
@@ -207,7 +208,7 @@ and it moves a state only between the two keys of a pair.  So a unit (a) is a
 window of whole key pairs taken across every prefix bucket, and it reaches the
 disk as one span per bucket.  Every layer of the second phase leaves the prefix
 key alone, so a unit (b) is one whole prefix bucket, whose span is a contiguous
-run of the file.  Table~\ref{tab:spans} gives the span lengths the campaigns
+stretch of the file.  Table~\ref{tab:spans} gives the span lengths the campaigns
 measured.  No phase writes outside the unit it holds in memory, and the
 schedule contains no reshuffling step.}
 \label{fig:schedule}
@@ -377,7 +378,7 @@ $2\nverts$ phases, and each writes on average the fraction $(1+\rho)/2$ of the
 larger set of states.  At $\nverts = 25$ that fraction is $0.870$.  The engine
 checks its own byte counter against this closed form at the end of every pass.
 
-Table~\ref{tab:budget} holds the measurements and the two sizes computed from
+Table~\ref{tab:budget} holds the measurements and the one size computed from
 equation~\eqref{eq:iobudget}.
 One pass of $\Ncells = 24$ cells carrying two residues wrote 7.82\,TB.  That is
 $0.870$ of the naive figure of $2\nverts$ traversals of the larger set of
@@ -386,20 +387,25 @@ residues matched the published term.  The pass is also nearly flat.  From the
 tenth to the twenty-fourth of its 25 grid rows, the first phase of a row took
 360 to 365 seconds, except one row at 402 seconds, and the second phase took
 607 to 615 seconds.  The first nine rows, while the array fills, vary more, and
-the last row has fewer layers.  Flatness is what makes extrapolation to a
-record size credible.
+the last row has fewer layers.  Flatness is what makes extrapolation to
+larger grids credible.
 %% Row timings: artifacts/a25/a25-desktop.log, rows 9..23 (numbered from 0),
 %% computed by script; the outlier is row 17.
 
 \begin{table}[t]
-\caption{Cost of one pass carrying two residues.  The first two rows are
-measured, the first on the desktop and the second as the ten passes of
-Table~\ref{tab:a26-passes}.  The last two rows are the closed form of
-equation~\eqref{eq:iobudget} evaluated at those sizes, not measurements.  ``Files'' is peak occupancy, both array
-files at once.  The wall clock of the second row is a range because some of
-those machines are interruptible, meaning the provider may reclaim one and the
-pass then resumes elsewhere.  Its upper end is a lower bound, because the log
-of one resumed pass omits part of its first run (Table~\ref{tab:a26-passes}).}
+\caption{Cost of one pass carrying two residues.  The first three rows are
+measured: the first on the desktop, the second as the ten passes of
+Table~\ref{tab:a26-passes}, and the third as the ten passes of
+Table~\ref{tab:a27-passes}.  The last row is the closed form of
+equation~\eqref{eq:iobudget} evaluated at that size, not a measurement.  It is
+$\sawcount{28}$, the next term.  ``Files'' is
+peak occupancy, both array files at once.  The wall clock of the second row is
+a range because some of those machines are interruptible, meaning the provider
+may reclaim one and the pass then resumes elsewhere.  Its upper end is a lower
+bound, because the log of one resumed pass omits part of its first run
+(Table~\ref{tab:a26-passes}).  The upper end of the third row's wall clock is
+a pass that was interrupted and resumed, and it includes the interruption.  The
+closed form gives no wall clock, so the last row has a dash there.}
 \label{tab:budget}
 \small
 \begin{tabular}{@{}llrrrrl@{}}
@@ -408,8 +414,8 @@ Term & Cells & Array entries & Files & Written & Wall clock & Status \\
 \midrule
 $\sawcount{25}$ & 24 & $2.248\times10^{10}$ & 313\,GB & 7.82\,TB & 6.28\,h & measured \\
 $\sawcount{26}$ & 25 & $6.396\times10^{10}$ & 890\,GB & 23.15\,TB & 45.2 to at least 51.1\,h & measured \\
-$\sawcount{27}$ & 26 & $1.824\times10^{11}$ & 2.54\,TB & 68.5\,TB & \tbd & computed \\
-$\sawcount{28}$ & 27 & $5.207\times10^{11}$ & 7.25\,TB & 203\,TB & \tbd & computed \\
+$\sawcount{27}$ & 26 & $1.824\times10^{11}$ & 2.54\,TB & 68.55\,TB & 82.9 to 84.6\,h & measured \\
+$\sawcount{28}$ & 27 & $5.207\times10^{11}$ & 7.25\,TB & 203\,TB & --- & closed form \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -425,17 +431,18 @@ reach.  That last figure includes reading overlapped with computing
 (Section~\ref{sec:overlap}) and spot-check re-execution
 (Section~\ref{sec:integrity}).  The first keeps one extra unit buffer, and the
 second keeps two unit-sized snapshots.  Table~\ref{tab:sizing} gives the plan
-at the two record targets of this paper.
+for two terms at 28 vertices per side: $\sawcount{28}$, the next term of
+\seq{A007764}, and \seq{A003763}(14), which we computed.
 
-At the $\sawcount{28}$ target the plan with both mechanisms on does not fit a
+For $\sawcount{28}$ the plan with both mechanisms on does not fit a
 64\,GB machine.  It fits only with spot-check re-execution off, which forfeits
 that coverage (Section~\ref{sec:integrity}), or with the overlap off as well,
-which forfeits the overlap too.  An $\sawcount{28}$ campaign would therefore run
-on a 128\,GB machine with both mechanisms on, or on a 64\,GB machine with
-spot-check re-execution off and that trade stated wherever the result is
-reported.
+which forfeits the overlap too.  An $\sawcount{28}$ campaign would therefore
+need a 128\,GB machine with both mechanisms on, or a 64\,GB machine with
+spot-check re-execution off, and a report of such a result would have to state
+that trade.
 
-The Hamiltonian-cycle target of Section~\ref{sec:variants} is smaller, and its
+The Hamiltonian-cycle term of Section~\ref{sec:variants} is smaller, and its
 plan fits a 64\,GB machine such as the desktop with both mechanisms on.  The
 campaign itself ran on a rented server with 128\,GB
 (Section~\ref{sec:results}).  There each pass that ran without interruption
@@ -449,10 +456,11 @@ provide in this configuration, and below 64\,GB.
 %% passes; the interrupted pass reports less).
 
 \begin{table}[t]
-\caption{Plan from the engine's sizing mode at the two record targets in this
-paper, both at 28 vertices per side, with reading overlapped with computing
-(Section~\ref{sec:overlap}) and spot-check re-execution at its default rate
-(Section~\ref{sec:integrity}) both on.  ``Planned resident'' is the sizing
+\caption{Plan from the engine's sizing mode for two terms at 28 vertices per
+side: $\sawcount{28}$, the next term of \seq{A007764}, and
+\seq{A003763}(14), which we computed.  Both plans have reading overlapped with
+computing (Section~\ref{sec:overlap}) and spot-check re-execution at its
+default rate (Section~\ref{sec:integrity}) on.  ``Planned resident'' is the sizing
 mode's estimate at the split column given, not a bound on every split.  The
 budget flag is in binary gigabytes (GiB), the unit in which the engine reads
 it.  Every other figure is in decimal gigabytes (GB).  ``Machine class'' is
@@ -464,7 +472,7 @@ rented 128\,GB server, and each of its uninterrupted passes peaked at
 \setlength{\tabcolsep}{4pt}
 \begin{tabular}{@{}lrrrrL{110pt}@{}}
 \toprule
-Target & Split column & Smallest unit & Budget flag & Planned resident & Machine class \\
+Term & Split column & Smallest unit & Budget flag & Planned resident & Machine class \\
 \midrule
 $\sawcount{28}$ & 13 or 14 & 15.9\,GB & 32\,GiB & 79\,GB
   & 128\,GB, or 64\,GB with spot-check re-execution off ($\approx$48\,GB) or
@@ -497,24 +505,40 @@ manifests identical byte for byte.
 \subsection{Four causes of slow input and output on rented volumes}
 \label{sec:ioclass}
 
-The cloud campaigns found four separate causes of slow input and output, none
-of which appears on the desktop.  The cloud machines of Table~\ref{tab:hardware}
-used two classes of network volume: one backed by hard disks, the slower class,
-and one backed by solid-state drives, the faster.  The four causes are worth
+The abandoned cloud attempt at $\sawcount{27}$, on six cloud machines
+(Table~\ref{tab:hardware}), found four separate causes of slow input and
+output, none of which appears on the desktop.  Those machines used two classes
+of network volume: one backed by hard disks, the slower class, and one backed
+by solid-state drives, the faster.  The four causes are worth
 reporting together, because each one on its own leaves most of the loss in
 place, and because all four are properties of the storage and of the shape of
 the requests, not defects in the schedule.  Table~\ref{tab:ioclass} is the
 measurement: the rate of each stream before and after each change, and the time
-the affected phase took.  None of the four changes was in the engine that ran
+the affected phase took.
+
+None of the four changes was in the engine that ran
 the ten passes of $\sawcount{26}$ in Table~\ref{tab:a26-passes}, so the wall
-clock reported there is what a pass costs without them.
+clock reported there is what a pass costs without them.  All four were in place
+for the campaigns on the two dedicated servers, which computed $\sawcount{27}$
+and \seq{A003763}(14).  The build that ran them contains the three changes to
+the engine, and the server setup script of the same version sets the
+read-ahead size of cause~2 before the engine starts.  Both campaigns wrote to local NVMe drives,
+and both ran at split column 13 with 64 reader threads.
+%% Build: every manifest of artifacts/a27/hel1 and artifacts/ham28/hel2 names
+%% code=...git=247b8bb.  git merge-base --is-ancestor finds 1f733ba (cause 1,
+%% concurrent reads), 14e8888 (cause 3, page-aligned writes) and 02d5df4
+%% (cause 4, POSIX_FADV_RANDOM) in 247b8bb; cause 2 is the udev rule and the
+%% ExecStartPre of deploy/setup-hetzner.sh and saw-campaign.service at
+%% 247b8bb.  Split column and reader threads: "split column 13" and "64
+%% reader threads" in the pass*.log of both servers.  No committed note gives
+%% a reason for either setting on the dedicated servers.
 
 \paragraph{Cause 1: one request at a time.}
 A unit in the first phase reads one span per bucket, and the first version of
 the reader issued those reads one after another.  Span length falls as the split
 column rises and as the memory budget falls, and Table~\ref{tab:spans} shows how
-far.  At 26 cells per side, the $\sawcount{27}$ reproduction, a span is about
-32\,KB, and a unit reads one from each of eight thousand buckets.  Thousands of
+far.  In the cloud attempt, at 26 cells per side, a span was about 32\,KB, and a
+unit read one from each of eight thousand buckets.  Thousands of
 unrelated reads of that size, with one request outstanding at a time, ask a
 network volume for latency rather than for bandwidth.  Both classes of volume
 answered far below the rate at which they stream, and the reads starved the
@@ -563,9 +587,9 @@ a page for a partial write.
 The explanation is the shape of the writes.  A phase writes one span per
 bucket, and the first version of the writer issued one positioned write per
 span at the span's own offset.  A span starts at a multiple of eight bytes, the
-size of one array entry, and not in general at a multiple of the 4\,KB page.  At
-26 cells per side, the $\sawcount{27}$ reproduction, the writes of a phase run
-from 28 to 178\,KB, so the ends of a span almost never fall on a page boundary.
+size of one array entry, and not in general at a multiple of the 4\,KB page.  In
+the cloud attempt, at 26 cells per side, the writes of a phase ran from 28 to
+178\,KB, so the ends of a span almost never fell on a page boundary.
 The first time a pass writes an array file that costs nothing, because the file
 has no pages there yet.  Every later phase writes into a file whose pages
 already exist, and then the file system has to read each end page back before
@@ -576,7 +600,7 @@ The writer now keeps a carry per bucket.  It holds back the bytes of a span
 past its last 4\,KB boundary and puts them in front of that bucket's next span,
 which is the adjacent one, because consecutive units write adjacent spans.
 Every write is then a whole number of pages, except the first and the last that
-a bucket receives in a phase.  A run at 16 cells per side with many units
+a bucket receives in a phase.  A pass at 16 cells per side with many units
 touches 64 times fewer page boundaries after the change.  Nothing the integrity
 layer of Section~\ref{sec:integrity} sees moves: the bytes on disk, the
 digests, the manifest and the final hash are the same.  We checked this by
@@ -680,9 +704,10 @@ Time for that phase, in hours & 4.3 & 1.3 \\
 \caption{Span length is set by the split column and the memory budget together,
 and it decides whether a volume is asked for bandwidth or for latency.  A unit
 reads one span per bucket, so the number of spans in a unit is the number of
-buckets and does not appear here.  The last row is the setting the cloud
-$\sawcount{27}$ machines moved to after the measurements of
-Table~\ref{tab:ioclass}.}
+buckets and does not appear here.  The row at 25 cells is the $\sawcount{26}$
+campaign.  The two rows at 26 cells are the abandoned cloud attempt at
+$\sawcount{27}$, and the last is the setting its machines moved to after the
+measurements of Table~\ref{tab:ioclass}.}
 \label{tab:spans}
 \small
 \begin{tabular}{@{}lrrrr@{}}
@@ -737,9 +762,9 @@ damage into the answer.  That costs one read of the file.
 
 Every resume is recorded.  It appends a manifest entry that names the phase it
 rewinds to, the running hash and the array digest at that point, and the
-version of the program that resumed.  The verifier checks each rewind against
+version of the engine that resumed.  The verifier checks each rewind against
 the manifest's own history (check~2 of Table~\ref{tab:checks}), and it warns
-when a pass was resumed onto a different build of the program, as pass~0 of
+when a pass was resumed onto a different build of the engine, as pass~0 of
 $\sawcount{26}$ was (Section~\ref{sec:results}).  The bytes an interrupted
 phase wrote before it stopped are not in the byte counter, and the resume
 entry records an upper bound on them.
@@ -791,6 +816,12 @@ separately written Hamiltonian program & Hamiltonian cycles and paths with its o
   & Rust & engine's arithmetic types only \\
 drawing check & enumerates partial drawings directly and compares them with the
   prototypes' counts and joining condition & Python & both prototypes \\
+separately written lemma check & checks the joining condition and the lemmas
+  of its proof on small grids, from the definitions of
+  Appendix~\ref{app:glue} alone & Python & --- \\
+%% The lemma check is tools/glue_indep_check.py (log
+%% artifacts/glue/indep-check.log); it imports only sys, itertools and
+%% collections.
 \bottomrule
 \end{tabular}
 \end{table}

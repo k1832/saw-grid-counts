@@ -1,8 +1,9 @@
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
-%% Reproducing and extending A007764: a disk-resident frontier sweep with an
-%% integrity layer.
+%% Reproducing A007764 and extending two Hamiltonian sequences: an out-of-core
+%% frontier sweep with an integrity layer.
 %%
-%% Target venue: ACM Journal of Experimental Algorithmics (JEA).
+%% Target venue: ACM Transactions on Algorithms (TALG), Empirical Track.
+%% (ACM JEA closed to submissions after 2023 and sends authors to this track.)
 %% Build: make          (pdflatex, bibtex, pdflatex, bibtex, pdflatex x2)
 %%        make check    (fails on overfull or underfull hboxes, undefined
 %%                       references or citations, and missing characters)
@@ -95,7 +96,10 @@
 %% re-check" (the separate program that repeats the reconstruction), "the
 %% separately written Hamiltonian program" (the hash-map program; it shares only the
 %% engine's modular-arithmetic types), "the drawing check" (it imports both
-%% prototypes, so never call it independent of them).
+%% prototypes, so never call it independent of them), "the separately written
+%% lemma check" (tools/glue_indep_check.py: it tests the joining lemma of
+%% Appendix A from the appendix's definitions alone and shares no code with
+%% the prototypes or the engine).
 %% STORAGE: "volume" for a network device, "drive" for a local drive, "disk"
 %% for storage in general.
 %%
@@ -175,7 +179,7 @@
 \input{macros}
 
 %% --- journal metadata ----------------------------------------------------
-\acmJournal{JEA}
+\acmJournal{TALG}
 \acmVolume{0}
 \acmNumber{0}
 \acmArticle{0}
@@ -207,8 +211,10 @@
 \ccsdesc[300]{Theory of computation~Dynamic programming}
 \ccsdesc[300]{Software and its engineering~Correctness}
 
-\title{Reproducing and Extending \seq{A007764}: An Out-of-Core Frontier Sweep
-       with an Integrity Layer}
+%% The optional short form is the running head.
+\title[Reproducing \seq{A007764} and Extending Two Hamiltonian Sequences]%
+      {Reproducing \seq{A007764} and Extending Two Hamiltonian Sequences: An
+       Out-of-Core Frontier Sweep with an Integrity Layer}
 
 %% Front matter carries no \todo: acmart upper-cases the author line for the
 %% running head, which turns the colour name inside \todo into an undefined

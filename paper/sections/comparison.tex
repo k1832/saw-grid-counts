@@ -28,7 +28,7 @@ The problems differ, the years differ, and the hardware differs by orders of
 magnitude.  It is there because a reader wants to know the scale of each
 undertaking.
 
-\begin{table}[t]
+\begin{table}[tp]
 \caption{Neighbouring records and their evidence.  ``Verification'' is what the
 authors did to gain confidence in a \emph{new} result, not in values someone
 had already published.  ``Evidence'' is what a third party can inspect without
@@ -40,10 +40,13 @@ marks a figure the source does not give.  The last row before ours runs on volun
 number the source does not give, so its core count is written as ``many''.  Our first row is nine cloud machines with eight physical cores,
 64\,GB of memory and 1.2\,TB of network SSD scratch apiece.  Passes 0 and 1 ran
 on one of them and every other pass had a machine of its own, so the wall
-clock is per pass.  The ten passes wrote 231.5\,TB in total.  Our second row is
-one dedicated server with sixteen physical cores, 128\,GB of memory and about
-7.6\,TB of local NVMe scratch, which ran eight passes one after another.  Its
-wall clock is also per pass, and the eight passes wrote 876.4\,TB in total.}
+clock is per pass.  The ten passes wrote 231.5\,TB in total.  Our second and
+third rows ran on the $\sawcount{27}$ server and the \seq{A003763}(14) server.
+Each has sixteen physical cores, 128\,GB of memory and about 7.6\,TB of local
+NVMe scratch, and each ran its passes one after another.  Their wall clock is
+also per pass.  The ten passes of
+$\sawcount{27}$ wrote 685.5\,TB in total, and the eight of \seq{A003763}(14)
+wrote 876.4\,TB.}
 \label{tab:comparison}
 \footnotesize
 \setlength{\tabcolsep}{3pt}
@@ -72,8 +75,8 @@ Van Hirtum et al.\ 2024
   & $4.9 \times 10^{8}$ sub-results, each checkable \\
 Preu\ss er and Engelhardt 2017
   & $Q(27)$ & \tbd & FPGA & about a year
-  & none at the time, and the first independent recomputation, reported nine
-    years later in a preprint, reproduced the total
+  & none at the time.  An independent recomputation, reported nine years later
+    in a preprint, reproduced the total
   & none published \\
 PrimeGrid, with the scheme of Li and Gallot 2022
   & record-size probable primes & --- & many & ---
@@ -88,25 +91,28 @@ This work
   & the manifest of each pass, its digests, its re-executions, its residues, and
     an attestation over them \\
 This work
+  & $\sawcount{27}$, reproduction & 128\,GB & 16 & 82.9 to 84.6\,h per pass
+  & as for $\sawcount{26}$, with 1.6\% of the units re-executed
+  & as in the row above \\
+This work
   & \seq{A003763}, $28 \times 28$ vertices, new term & 128\,GB & 16
   & 85.3 to 86.8\,h per pass
   & sixteen moduli, two of them redundant, digests re-derived on read-back,
-    and 1.5\% of the units re-executed; no second implementation
-  & the manifest of each pass, its digests, its re-executions, its residues, and
-    an attestation over them \\
+    and 1.5\% of the units re-executed; computed by the engine alone
+  & as in the rows above \\
 \bottomrule
 \end{tabular}
 \end{table}
 
-\todo{add a row for $\sawcount{27}$ and one for $\sawcount{28}$ when those
-campaigns finish.  Until then this table claims the $\sawcount{26}$
-reproduction and the new \seq{A003763} term, and nothing more.}
-
 The table supports two observations, each narrower than it may look.  First,
 the two rows closest to our problem carry the least inspectable evidence.
-Before this work neither of Iwashita's two terms had been independently
-recomputed.  Our campaign reproduces $\sawcount{26}$, and $\sawcount{27}$ still
-has not been recomputed until that campaign finishes.  Second, the design we
+As far as we can determine, neither of Iwashita's two terms had been
+independently recomputed before this work.  Our campaigns reproduce both.  For
+$\sawcount{27}$ the margin of the reconstruction is under one modulus
+(Section~\ref{sec:results}).  The size bound that Theorem~\ref{thm:rns} assumes
+therefore comes from the published value, as the provisioning rule of
+Section~\ref{sec:integrity} provides for a reproduction.
+Second, the design we
 adopt is not new in computing at large.  The PrimeGrid row has a stronger
 mechanism, deployed at far greater scale.  GIMPS has run the Gerbicz check on
 first-time tests since 2018 and has replaced double-checking with proofs since

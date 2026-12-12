@@ -1,27 +1,29 @@
 %% Abstract.  Rules applied: context first, self-contained, 150-250 words, one
 %% result per sentence, no coined terms, no claim stronger than what is
-%% proven.  The word "certified" must not appear.  Every number the campaigns
-%% have not yet produced is a \todo, never a guess.
-Counting the self-avoiding walks that connect opposite corners of a square grid
-is a standard test of exact enumeration.  The last new term of this sequence,
-entry \seq{A007764} of the On-Line Encyclopedia of Integer Sequences, was
-computed in 2013 on a server with 1.5\,TB of memory.  As far as we can
-determine, it was published only in a table of values and never recomputed.
+%% proven.  The word "certified" must not appear.  No \todo here: acmart
+%% breaks on it in front matter.  The second-program check of
+%% A001184(11) was stopped unfinished twice, so "two ... and two" is final.  The 1.5 TB server is attributed to the smaller
+%% term only: the 2013 report documents that computation, and of the larger
+%% only a trial run on the same machine.
+Counting the self-avoiding walks between opposite corners of a square grid is
+a standard test of exact enumeration.  The last two terms of this sequence,
+entry \seq{A007764} of the On-Line Encyclopedia of Integer Sequences, were
+computed in 2013, the smaller on a server with 1.5\,TB of memory.
 
-We report the first independent reproduction of the previous term, at 26
-vertices per side, from twenty prime moduli.
-Reproducing the last term, at 27 vertices per side, is in progress.
-\todo{report a(28) and the finished reproduction of a(27) here if the campaigns
-land; otherwise delete this sentence (the title is the user's decision)}.  We used
-a 20-core desktop with 64\,GB of memory, rented machines with
-eight physical cores, and two rented 16-core servers.  Two techniques make
-this possible.  The first is a sweep that keeps its count array on disk.
-Building on an invariant of earlier in-memory programs, it processes each grid
-row in two phases in which every read and every write is one contiguous span.  The bytes written follow a closed
-form, confirmed to three digits at every size measured.  The second is an
-integrity layer with a stated fault model and a measured detection cost.  It
-chains a hash per phase, re-derives digests on read-back, re-executes randomly
-sampled work units at about 1 to 2\% of wall clock, and carries redundant
-residues that locate one faulty residue if enough moduli were fixed in
-advance.  With changes to one rule and, for cycles, to its bookkeeping, the same
-program counts Hamiltonian paths and cycles.
+To our knowledge, we report the first independent reproductions of both, at 26
+and 27 vertices per side.  Each, computed modulo twenty primes, matches the
+published value.  We used a 20-core desktop with 64\,GB of memory, rented
+8-core machines, and two rented 16-core servers with 128\,GB.  One technique
+is a sweep that keeps its count array on disk.  Building on an invariant of
+earlier in-memory programs, it processes each grid row in two phases in which
+every read and write is contiguous.  The bytes written follow a closed form,
+confirmed to three digits at every size measured.  The other is an integrity
+layer with a stated fault model and a measured detection cost.  It chains a
+hash per phase, re-derives digests on read-back, re-executes randomly sampled
+work units at 1 to 2\% of wall clock, and uses redundant moduli, which locate
+one faulty residue if enough moduli were fixed in advance.
+
+With small changes, our sweep also counts Hamiltonian paths between opposite
+corners and Hamiltonian cycles.  It gives four terms that are new to our
+knowledge.  A separately written program by the same authors confirms two of
+them modulo two primes, and two rest on the sweep alone.

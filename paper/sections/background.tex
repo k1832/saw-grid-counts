@@ -159,7 +159,7 @@ that panel~(d) decides next.  The two drawings differ, but they leave the same s
 and joined the same
 way, so both are summarised by the same frontier state and their counts are
 added.  Four partial drawings share this state at this point.  Panel (c) draws
-the state twice: as its loose ends, and as the string the program stores, in
+the state twice: as its loose ends, and as the string the engine stores, in
 which \texttt{.} is a free slot, \texttt{(} a left end and \texttt{)} a right
 end.  Nesting says which end goes with which, so no partner index is stored,
 and the partial path that runs back to the start corner keeps an unmatched
@@ -193,7 +193,7 @@ lets a campaign be sized at any target without extrapolating.  And because our
 implementation allocates exactly $\statespace{\nverts}$ entries and checks that
 its count of \emph{live states}, the states that are reachable and so carry a
 non-zero count, reaches exactly that number, the closed form doubles as
-a correctness check that runs on every build.  At the record target,
+a correctness check that runs on every build.  For the next term, at
 $\nverts = 28$, equation~\eqref{eq:statespace} gives $5.207 \times 10^{11}$
 states.
 
@@ -220,7 +220,7 @@ states.
   tick style={black!60},
   clip=false]
 
-  %% campaign sizes
+  %% the two reproduced terms and the next term
   \draw[black!45, densely dashed] (axis cs:26,1e8) -- (axis cs:26,2e13);
   \node[font=\scriptsize, rotate=90, anchor=west, inner sep=1.5pt]
     at (axis cs:26,1.7e13) {\sawcount{26}};
@@ -275,17 +275,18 @@ states.
 \caption{How the number of frontier states grows with the grid.  The line is
 the closed form of equation~\eqref{eq:statespace}, computed here for every size
 from $\nverts = 5$ to $\nverts = 29$ vertices per side.  The filled circles are
-the peak number of live states our program reported at the sizes it was
+the peak number of live states the engine reported at the sizes it was
 benchmarked, from 5 to 24 vertices per side, and they land on the line at every
-one of them, which is the check that the program allocates and fills exactly
+one of them, which is the check that the engine allocates and fills exactly
 the state set the closed form describes.  The open squares
 are the same peaks for an encoding that stores a partner index in every slot
 rather than two bits, measured up to $\nverts = 18$.  That encoding is about
 1.27 times larger, and the factor eases slowly as the grid grows.  The two
 dash-dotted rules are where an array of four-byte entries stops fitting in the
-memory and then on the drive of the desktop machine.  The dashed verticals are
-the two campaign sizes and the record target, and the closed form at the
-record target is $5.207 \times 10^{11}$ states.  The inset is the same closed
+memory and then on the drive of the desktop machine.  The dashed verticals
+mark the two terms we reproduce, $\sawcount{26}$ and $\sawcount{27}$, and the
+next term, $\sawcount{28}$.  The closed form at the next term is
+$5.207 \times 10^{11}$ states.  The inset is the same closed
 form divided by its value one size smaller: one more vertex per side costs a
 factor that rises from 2.47 at the left of the plot to 2.86 at the right, in
 storage and in the work of each layer.  Running time grows faster still,
@@ -318,8 +319,8 @@ Four of its ideas matter here.
 \end{enumerate}
 The fourth idea predates their report.  Jensen's parallel
 algorithm~\citep{jensen2003parallel} and the program of
-\citet{guttmann2022domain} rest on the same invariant, that an update changes
-which frontier edges are occupied only at the edges it touches.  Both use it to
+\citet{guttmann2022domain} rest on the same invariant, that a layer can change
+whether a slot is occupied only at the slots its edge touches.  Both use it to
 process each new column in two halves, redistributing the data between
 processors or cores twice per column.  We use all four ideas, the in-place
 update only when the array is in memory.  Section~\ref{sec:engine} applies the
@@ -327,10 +328,11 @@ fourth to an array on disk.  There the array is ordered so that each phase
 reads and writes its groups in contiguous spans of the file, and no
 redistribution of the data is needed.
 
-The incumbent computations ran on 30 cores of a server with 1.5\,TB of
-memory, and no part of either computation kept its array on disk.
-Table~\ref{tab:comparison} gives their reported figures beside ours.  We were
-able to reconstruct all of their memory numbers as
+The incumbent report documents its computation of $\sawcount{26}$ on 30 cores
+of a server with 1.5\,TB of memory, and one trial run toward $\sawcount{27}$ on
+the same machine.  Neither kept its array on disk.
+Table~\ref{tab:comparison} gives the report's figures beside ours.  We were
+able to reconstruct all of its memory numbers as
 equation~\eqref{eq:statespace} times the size of one array entry, to within
 rounding, which is how we checked our reading of their design before porting
 it.
@@ -391,5 +393,3 @@ We could not obtain the body of \citet{enting1980finite}, so our account of it a
 that build on it, by \citet{jensen1999polygons} and by
 \citet{jensen2003parallel}, trace their method to Enting's and describe it as
 a single boundary line moved across the lattice.  Neither describes a cut.
-\todo{read the body of Enting 1980 before camera ready.  IOP marks it free to
-read, but scripted fetches hit a bot check, so it needs a person in a browser.}

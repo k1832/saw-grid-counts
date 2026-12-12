@@ -22,12 +22,15 @@ study of 1.53 million hard disk drives over 41 months found more than
 400\,000 checksum mismatches, that is, data the drive returned changed without
 reporting an error~\citep{bairavasundaram2008corruption}.  That study is of
 hard disks, not of the solid-state drives we used.
-At campaign scale such faults are not negligible.  One term at record size is
-weeks of wall clock, on the order of $10^{15}$ transitions, and hundreds of
-terabytes of writes.  On consumer hardware such as our desktop those writes pass
-through memory without error-correcting codes.  The campaigns reported here ran
-on machines with error-correcting memory
-(Section~\ref{sec:faults-observed}).
+At campaign scale such faults are not negligible.  The ten passes that
+reproduce $\sawcount{27}$, the largest known term of \seq{A007764}, took
+34.7 days of wall clock, $1.85 \times 10^{15}$ transitions and 685.5\,TB of
+writes (Section~\ref{sec:results}).  On consumer hardware such as our desktop those writes would pass
+through memory without error-correcting codes.  The campaigns that reconstruct
+$\sawcount{26}$, $\sawcount{27}$ and \seq{A003763}(14) ran on rented machines
+with error-correcting memory (Section~\ref{sec:faults-observed}).  The
+desktop computed $\sawcount{25}$ and the Hamiltonian terms held in memory
+without it (Section~\ref{sec:results}).
 
 We do not defend against a dishonest prover, that is, whoever runs the
 computation and wants a wrong answer accepted.  Every digest we check is one the
@@ -149,7 +152,7 @@ engine.  We sample re-executions instead.
 \node[bx, densely dashed, draw=black!55, text width=120mm, fill=black!3]
   (ver) at (65,3)
   {afterwards the verifier reads the manifest, the arrays and the residues, and
-   prints one attestation: thirteen checks, plus one more if the program
+   prints one attestation: thirteen checks, plus one more if the engine
    version changed during the pass, and one verdict};
 \end{tikzpicture}
 \caption{How the mechanisms of the integrity layer fit around one phase of a
@@ -166,8 +169,10 @@ spot-check re-execution covers a sample of the arithmetic.  Along the bottom, th
 pass are combined with those of the other passes, and the reconstruction is read as an
 error-correcting code rather than only as a number: two moduli beyond what the
 size of the answer needs turn a wrong residue from something noticed into
-something located.  The sampling rate and the count of moduli are the settings
-of the $\sawcount{26}$ campaign.  The fault classes beside the arrows are the
+something located.  The sampling rate is that of all three campaigns of
+Table~\ref{tab:exposure}.  The count of moduli is that of the $\sawcount{26}$
+and $\sawcount{27}$ campaigns, and the \seq{A003763}(14) campaign used sixteen.
+The fault classes beside the arrows are the
 claims of Table~\ref{tab:mechanisms}, and Table~\ref{tab:tamper} is the
 measurement that each one fires.}
 \label{fig:integrity}
@@ -175,8 +180,10 @@ measurement that each one fires.}
 
 \subsection{Four mechanisms}
 
-Table~\ref{tab:mechanisms} states what each mechanism catches and what it
-cannot.  The rest of this subsection is the detail the table cannot carry.
+Figure~\ref{fig:integrity} shows how the four mechanisms fit around one phase
+of a pass.  Table~\ref{tab:mechanisms} states what each mechanism catches and
+what it cannot.  The rest of this subsection is the detail the table cannot
+carry.
 
 \begin{table}[t]
 \caption{The four mechanisms and the boundary of each.  The manifest binds
@@ -236,7 +243,7 @@ fault rather than an artifact of scheduling.  The sample is drawn from a
 recorded seed, so a reader of the manifest can say which units were checked, and
 a resume re-checks exactly the units the interrupted run would have.  The count
 is therefore recomputable rather than merely reported, and the verifier
-(Section~\ref{sec:verifier}) redraws it for every phase entry, including entries a resume superseded.  A run cannot
+(Section~\ref{sec:verifier}) redraws it for every phase entry, including entries a resume superseded.  A pass cannot
 inflate its own coverage.  Finally the sampling is invisible in the result:
 passes at rates $0$, $1/8$ and $1$ produce one final hash, one residue, one byte count
 and one transition count.
@@ -253,7 +260,7 @@ rate sampled nothing, rather than let it pass as covered.
 The computation is done modulo $\lanes$ primes and the answer is reconstructed
 from the residues by the Chinese remainder theorem, which recovers an integer
 from its remainders as long as the integer is smaller than the product of the
-moduli.  Working this way is universal in this literature, where it is used
+moduli.  Working this way is universal in the work we surveyed, where it is used
 mainly to fit large numbers into machine
 words~\citep{clisby2012transfer,iwashita2013grid}.  Conway notes in passing that
 it also offers some redundancy, because a fault in one modulus will usually
@@ -316,13 +323,14 @@ literally as: \emph{if} the value is below $\rnsrange$, the faulty residue is
 the one named.  A fault-free campaign that fixed too few moduli may be reported
 as a located fault.
 
-We therefore treat provisioning as part of the protocol.  The number of moduli
-is fixed before the campaign from a size obtained independently.  When we
-reproduce a term, that size is the published term.  For a new term it is an
-estimate: from the fitted growth law for a term of \seq{A007764}, and for
-\seq{A003763}(14) from the ratio of consecutive published terms, which put the
-new term at 387 to 391 bits against the 434 bits of range that sixteen moduli
-give.  The bound itself is that $\lanes - 2$ must exceed $\log_2\truevalue$
+We therefore fix the number of moduli in advance by a rule, which we call the
+provisioning rule.  The rule derives the number from a size obtained
+independently, before the campaign starts.  When we reproduce a term, that size is the published
+term.  For a new term it is an
+estimate.  For \seq{A003763}(14) it came from the ratio of consecutive
+published terms, which put the new term at 387 to 391 bits against the 434 bits
+of range that sixteen moduli give.  For a new term of \seq{A007764} it would
+come from the fitted growth law.  The bound itself is that $\lanes - 2$ must exceed $\log_2\truevalue$
 divided by $\log_2$ of the smallest modulus, which for our moduli, all just
 below $2^{31}$, is slightly less than 31.  Choosing the number of moduli after
 seeing the reconstruction would be circular.  The reconstruction tool prints the
@@ -334,23 +342,29 @@ warns when the margin is under one modulus.
 
 One command, the verifier, reads the manifest of a pass and prints a one-page
 attestation.  Table~\ref{tab:checks} lists its thirteen checks.  A pass whose
-manifest names more than one version of the program gets a fourteenth, which
+manifest names more than one version of the engine gets a fourteenth, which
 reports that change as a warning.  The verifier runs in 0.14 seconds on a pass
 of $\sawcount{20}$.
 
 On a campaign pass two of the thirteen are skipped by design, and the
 attestation reports each as skipped.  The check of the retained array file has
 nothing to read, because campaign passes do not keep their arrays.  The check
-across redundant residues needs the residues of every pass, so it runs once,
+of the redundant moduli needs the residues of every pass, so it runs once,
 over all of them, when the term is reconstructed.
 
 \begin{table}[t]
 \caption{The thirteen checks of the verifier, in the order the attestation
-prints them.  A check that fails makes the verdict a failure.  The coverage
-check is the one that can warn instead: a pass run with sampling switched off
-passes it with a warning, and the verdict then reads consistent but not fully
-covered.  A positive sampling rate that drew no unit fails it.  ``Skipped''
-marks the two checks that have nothing to check on a single campaign pass.}
+prints them.  A check that fails makes the verdict ``FAILED''.  With no
+failure and no warning, the verdict says that the record ``is internally
+consistent and matches the artifacts on disk''.  Check~6 can warn instead of
+failing: a pass run with sampling switched off passes it with a warning, and a
+positive sampling rate that drew no unit fails it.  The fourteenth check, which
+a pass gets only when its manifest names more than one engine version, also
+warns.  Either warning gives the same verdict, ``consistent, BUT NOT FULLY
+COVERED''.  ``Skipped'' marks the two checks that have nothing to check on a
+single campaign pass.}
+%% Verdict strings: Report::verdict in engine-rs/src/m3check.rs.  The version
+%% warning's verdict: artifacts/a26/p0/pass0.attestation.
 \label{tab:checks}
 \footnotesize
 \setlength{\tabcolsep}{4pt}
@@ -381,7 +395,7 @@ marks the two checks that have nothing to check on a single campaign pass.}
   set of states it writes \\
 11 & retained array & the array file kept at the end against the last phase's
   digest (skipped: campaign passes keep no array) \\
-12 & redundant residues & the residues of every pass of the term, read as one
+12 & redundant moduli & the residues of every pass of the term, read as one
   redundant set (skipped on a single pass) \\
 13 & residue binding & the residue file, in which the pass writes its final
   residues, against the residues the final entry commits to \\
@@ -390,8 +404,8 @@ marks the two checks that have nothing to check on a single campaign pass.}
 \end{table}
 
 Four of those checks exist because a manifest can flatter the pass it
-describes.  A run can turn its own instruments off, so checks 4 and 5 read the
-manifest's declarations instead of assuming them.  A run can report
+describes.  A pass can be run with its own instruments off, so checks 4 and 5
+read the manifest's declarations instead of assuming them.  A pass can report
 re-executions it did not perform, so check 7 redraws the counts from the seed.
 The residue file lies outside every chain, so check 13 binds it to the manifest
 explicitly.
@@ -408,10 +422,10 @@ produced the same final hash and the same residue, so the instrument does not mo
 the measurement.
 
 That is a controlled measurement on one machine at one size.  The campaign
-figure is separate and smaller: each of the ten passes that reconstruct
-$\sawcount{26}$ spent 1.2 to 1.4\% of its wall clock re-executing sampled
-units, at the same sampling rate, because a larger term spends a larger share
-of its time moving bytes.  Table~\ref{tab:exposure} carries it.
+figures are separate and smaller.  At the same sampling rate, each pass of the
+three campaigns spent 1.2 to 1.5\% of its wall clock re-executing sampled
+units: 1.2 to 1.4\% for $\sawcount{26}$, 1.5\% for $\sawcount{27}$ and 1.2
+to 1.3\% for \seq{A003763}(14) (Table~\ref{tab:exposure}).
 
 \begin{table}[t]
 \caption{Cost of the integrity layer.  Six passes of $\sawcount{20}$ on the
@@ -419,9 +433,9 @@ desktop.  The first four are identical except for which mechanisms were on, at
 a memory budget that divides the pass into 320 units.  The bottom two show what
 happens at a budget large enough that a phase is a single unit.  The expected
 fraction of computation repeated is unchanged, but at the default rate the
-sample is empty, and the verifier fails such a pass.  Only a pass run with
-sampling switched off, at rate $0$, is reported as consistent but not
-covered.}
+sample is empty, and the verifier fails such a pass.  A pass run with
+sampling switched off, at rate $0$, instead gets the verdict ``consistent,
+BUT NOT FULLY COVERED'' (Table~\ref{tab:checks}).}
 \label{tab:cost}
 \small
 \begin{tabular}{@{}llrrr@{}}
@@ -444,15 +458,15 @@ Table~\ref{tab:tamper} lists an injected fault per row and the mechanism that
 caught it.  Every row is also a regression test.  Rows (a), (b) and (e) stop
 the pass before the offending phase is committed, so they leave the manifest
 short rather than wrong, and the verifier then fails four or five of its
-thirteen (or fourteen, when the program version changed) checks on what
+thirteen (or fourteen, when the engine version changed) checks on what
 survives.
 
 Row (f) needed no tampering at all.  A pass
 stopped and resumed with a different sampling seed keeps an intact chain,
 finishes, and is still caught, because the sample counts are redrawn rather
 than believed.  Such a resume is a plausible operator mistake.  Row (h) is a
-disclosure: a pass run with sampling off is reported as consistent but not
-covered, and the verifier exits successfully.
+disclosure: a pass run with sampling off gets the verdict ``consistent, BUT
+NOT FULLY COVERED'', and the verifier exits successfully.
 
 \begin{table}[t]
 \caption{What fires when.  Each row is one injected fault and the mechanism
@@ -481,7 +495,7 @@ mistaken resume and a pass run with one mechanism switched off.}
 (g) & one digit of the residue file, which no chain covers & the check binding
   the residue file to the manifest \\
 (h) & \emph{nothing}: a pass run with sampling switched off & the verdict,
-  which reported the pass as consistent but not covered \\
+  ``consistent, BUT NOT FULLY COVERED'' \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -493,24 +507,26 @@ mistaken resume and a pass run with one mechanism switched off.}
 %% the two readings the zero admits.  A fault detected by a later campaign
 %% belongs here with the mechanism that caught it, the machine and the point in
 %% the pass.
-No check failed in the ten passes that reconstruct $\sawcount{26}$, nor in the
-eight that reconstruct \seq{A003763}(14).  Table~\ref{tab:exposure} is the
+No check failed in the ten passes that reconstruct $\sawcount{26}$, in the ten
+that reconstruct $\sawcount{27}$, or in the eight that reconstruct
+\seq{A003763}(14).  Table~\ref{tab:exposure} is the
 exposure that produced that zero.  One pass of $\sawcount{26}$ drew a warning
-rather than a failure.  It was resumed onto a rebuilt program, so its manifest
-names two versions of the code, and the verifier reports that pass as
-consistent with its artifacts but not fully covered.  The warning is in the
+rather than a failure.  It was resumed onto a rebuilt engine, so its manifest
+names two versions of the code.  The verifier gives the same verdict for every
+warning (Table~\ref{tab:checks}), so that pass reads ``consistent, BUT NOT
+FULLY COVERED'', although every mechanism ran in it.  The warning is in the
 table for the same reason the zero is: a pass that hides its own
-irregularities is worth less than one that does not.  One pass of
-\seq{A003763}(14) was also interrupted and resumed, but on the same build of
-the program, so its manifest names one version and the verifier has nothing to
-warn about.
+irregularities is worth less than one that does not.  Two passes of
+$\sawcount{27}$ and one of \seq{A003763}(14) were also interrupted and
+resumed, but on the same build of the engine, so each manifest names one
+version and the verifier has nothing to warn about.
 
 A zero means something only with its exposure beside it, and even then it
 admits two readings.  Either no fault occurred in these passes, or one occurred
 below what the integrity layer detects.  The second reading is not a remote
 one.  Spot-check re-execution repeats one unit in 64, the read-back digests
 cover bytes on disk and not bytes in memory, and no mechanism here sees a fault
-that repeats.  The redundant residues narrow the second reading.  Provided the
+that repeats.  The redundant moduli narrow the second reading.  Provided the
 value is below $\rnsrange$, a fault that changed one final residue would have
 been located, and one that changed two would have been detected.  An
 undetected fault therefore left every final residue unchanged, or changed
@@ -520,10 +536,12 @@ The rented machines are the favourable case for the fault model of this
 section, because they have error-correcting memory: by our own reading for one
 server, and by the providers' statements for the others.
 Table~\ref{tab:ecc} gives the evidence per machine.  The reading is fault data
-in its own right.  On the server that runs the $\sawcount{27}$ campaign, the
+in its own right.  On the server that ran the $\sawcount{27}$ campaign, the
 kernel's memory-error driver counted zero corrected and zero uncorrected errors
-over 29.1 days, from the boot before the campaign's first pass to 17 October
-2026.
+over 34.8 days, from the boot before the campaign's first pass to a reading
+after its last.  The server was not rebooted in between, so the count covers
+the whole campaign.  Its two drives reported zero media errors at a reading
+during pass 8 and again after pass 9.
 
 \begin{table}[t]
 \caption{Evidence that the campaign machines have error-correcting memory.  Only
@@ -541,8 +559,9 @@ Machine & Evidence & Source \\
 \midrule
 the $\sawcount{27}$ server & firmware: ``Multi-bit ECC''; the kernel's
   memory-error driver active, every memory rank in SECDED mode; zero corrected
-  and zero uncorrected errors in 2\,517\,390\,s (29.1 days) & our reading, 17
-  October 2026 \\
+  and zero uncorrected errors in 3\,004\,584\,s (34.8 days), from the boot
+  before the first pass to after the last, with no reboot between
+  & our readings, 17 and 23 October 2026 \\
 the \seq{A003763}(14) server & the order confirmation lists ECC memory, and so
   does the provider's page for the model this auction configuration comes
   from~\citep{hetzner:ax101} & the provider \\
@@ -560,32 +579,34 @@ it has yet written or run for anything close to the totals in the table.
 \begin{table}[t]
 \caption{The exposure that produced a zero.  Each column is the total over
 the passes of one campaign: the ten passes that reconstruct $\sawcount{26}$,
-on nine cloud machines, and the eight that reconstruct \seq{A003763}(14), all
-on one dedicated server.  The counts of checks are taken from the verifier's
-reports.  The one figure that is per pass rather than a total says so.  For the
-interrupted pass of \seq{A003763}(14), only the run that finished it reports
-that figure.  The one warning is the $\sawcount{26}$ pass resumed onto a
-rebuilt program.  For both campaigns in the table, error-correcting memory
-rests on the provider's documentation rather than on a reading of ours
-(Table~\ref{tab:ecc}).  This exposure says least about the fault class the desktop is
-most open to.}
+on nine cloud machines, the ten that reconstruct $\sawcount{27}$, on the
+$\sawcount{27}$ server, and the eight that reconstruct \seq{A003763}(14), on
+the \seq{A003763}(14) server.  The counts of checks are taken from the verifier's reports.  The one
+figure that is per pass rather than a total says so.  For the interrupted
+passes of $\sawcount{27}$ and \seq{A003763}(14), only the run that finished
+each reports that figure.  The one warning is the $\sawcount{26}$ pass resumed
+onto a rebuilt engine.  For the $\sawcount{27}$ column, error-correcting
+memory rests on a reading of ours.  For the other two it rests on the
+providers' documentation (Table~\ref{tab:ecc}).  This exposure says least
+about the fault class the desktop is most open to.}
 \label{tab:exposure}
-\small
-\begin{tabular}{@{}lrr@{}}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}L{150pt}rrr@{}}
 \toprule
-Measure & $\sawcount{26}$ & \seq{A003763}(14) \\
+Measure & $\sawcount{26}$ & $\sawcount{27}$ & \seq{A003763}(14) \\
 \midrule
-Passes & 10 & 8 \\
-Machines & 9 & 1 \\
-Physical cores per machine & 8 & 16 \\
-Machine hours & ${\geq}\,$469.7 & 689.7 \\
-Written & 231.5\,TB & 876.4\,TB \\
-Written to & network SSD & local NVMe \\
-Units re-executed & 4\,060 of 266\,240 & 56\,152 of 3\,670\,016 \\
-Wall clock spent recomputing them, per pass & 1.2 to 1.4\% & 1.2 to 1.3\% \\
-Phases whose input was checked against its digest & 520 of 520 & 448 of 448 \\
-Checks that failed & 0 & 0 \\
-Checks that warned & 1 & 0 \\
+Passes & 10 & 10 & 8 \\
+Machines & 9 & 1 & 1 \\
+Physical cores per machine & 8 & 16 & 16 \\
+Machine hours & ${\geq}\,$469.7 & 833.9 & 689.7 \\
+Written & 231.5\,TB & 685.5\,TB & 876.4\,TB \\
+Written to & network SSD & local NVMe & local NVMe \\
+Units re-executed & 4\,060 of 266\,240 & 17\,230 of 1\,105\,920 & 56\,152 of 3\,670\,016 \\
+Wall clock spent re-executing them, per pass & 1.2 to 1.4\% & 1.5\% & 1.2 to 1.3\% \\
+Phases whose input was checked against its digest & 520 of 520 & 540 of 540 & 448 of 448 \\
+Checks that failed & 0 & 0 & 0 \\
+Checks that warned & 1 & 0 & 0 \\
 \bottomrule
 \end{tabular}
 \end{table}

@@ -17,16 +17,22 @@ them on $2i+1$ vertices per side.  For $i \ge 1$ it is the subsequence
 $\seq{A001184}(i) = \seq{A121788}(2i)$ of \seq{A121788}, which is indexed by
 cells per side.  The entry of \seq{A121788} calls its objects ``crossing
 Hamiltonian walks''~\citep{oeis:A121788}.  By our reading of its terms, it
-counts the corner-to-corner paths of maximum length.  Paths with free ends have
+counts the longest paths between opposite corners.  Paths with free ends have
 their own sequence~\citep{oeis:A120443,jacobsen2007exact}, and so do cycles,
 \seq{A003763}~\citep{oeis:A003763,pettersson2014hamiltonian}.  The
-corner-to-corner paths and the cycles are both counted by the sweep of
-Section~\ref{sec:background}, with small changes to the rule that decides which
-successors of a frontier state are legal.  We describe the changes, the parity
+Hamiltonian paths between opposite corners and the Hamiltonian cycles are both
+counted by the sweep of Section~\ref{sec:background}, with small changes to
+the rule that decides which successors of a frontier state are legal.
+Adapting a program for self-avoiding walks to related counts is not new.  The
+incumbent report modified its program to count all cycles,
+\seq{A140517}~\citep[Sec.~5]{iwashita2013grid}.
+\citet[Sec.~5]{bousquetmelou2005saw} counted the walks crossing a square by
+length up to 17 cells per side, and their counts of Hamiltonian paths (their
+Table~6), the longest of those walks, reach the same size.  We describe the changes, the parity
 facts that decide which grid sizes have any solutions at all, and one mistake
 that produced a plausible wrong answer.
 
-\subsection{Corner-to-corner Hamiltonian paths}
+\subsection{Hamiltonian paths between opposite corners}
 
 Before an edge decision, a slot reads as degree zero when it is free and not
 the blocked position, degree one when it holds a loose end, and degree two when
@@ -81,10 +87,10 @@ is on the final layer.
 Colour the grid like a chessboard.  Every edge connects the two colours, so a path
 alternates colours.  Both corners always have the same colour, whatever the
 grid size, because their coordinates differ by an even amount.  A
-corner-to-corner Hamiltonian path therefore exists only when the number of
+Hamiltonian path between opposite corners therefore exists only when the number of
 vertices is odd, that is, when the number of vertices per side is odd.  At the
 other sizes the sweep returns zero.  There \seq{A121788} lists, by our reading,
-the longest corner-to-corner paths, which miss one vertex, and our rule does
+the longest paths between opposite corners, which miss one vertex, and our rule does
 not count them.  For cycles the condition is the opposite: a closed path alternating
 colours needs the two colour classes to be equal in size, so Hamiltonian cycles
 exist only when the number of vertices per side is even.
@@ -99,8 +105,8 @@ incumbent report uses for cycles~\citep[Sec.~5]{iwashita2013grid}.  At 28
 vertices per side the cycle array is 0.54 times the size of the path array.
 
 Under the Hamiltonian rules many entries of the count array are never
-non-zero.  Table~\ref{tab:variant-states} gives, for each of our in-memory
-Hamiltonian runs, the peak number of live states against the size of the
+non-zero.  Table~\ref{tab:variant-states} gives, for each Hamiltonian term we
+computed in memory, the peak number of live states against the size of the
 array.  About a third of the entries are live at these sizes, for paths and
 cycles alike, and the fraction falls slightly from one size to the next.  Under
 the \seq{A007764} rule every entry is live, at every size we measured
@@ -111,8 +117,8 @@ layout over the reachable states alone would remove that waste, but it would
 need a ranking of the reachable set, which we do not have.
 
 \begin{table}[t]
-\caption{Occupancy of the count array under the Hamiltonian rules, at the five
-in-memory Hamiltonian runs of Table~\ref{tab:results-ham}.  ``Peak live
+\caption{Live fraction of the count array under the Hamiltonian rules, for the
+five Hamiltonian terms of Table~\ref{tab:results-ham} computed in memory.  ``Peak live
 states'' is the largest number of states with a non-zero count at any layer of
 the sweep, as the engine reports it.  ``Array entries'' is the size of the
 count array, which equals the closed form of the text:
@@ -125,7 +131,7 @@ over the second.}
 \toprule
 Problem & Vertices per side $\nverts$ & Peak live states & Array entries & Live \\
 \midrule
-Corner-to-corner paths & 19 & 16\,223\,187 & 44\,315\,637 & 36.6\% \\
+Paths between opposite corners & 19 & 16\,223\,187 & 44\,315\,637 & 36.6\% \\
  & 21 & 122\,496\,390 & 349\,911\,204 & 35.0\% \\
  & 23 & 938\,109\,450 & 2\,791\,964\,574 & 33.6\% \\
 Cycles & 22 & 184\,037\,880 & 543\,310\,782 & 33.9\% \\
@@ -134,17 +140,16 @@ Cycles & 22 & 184\,037\,880 & 543\,310\,782 & 33.9\% \\
 \end{tabular}
 \end{table}
 
-Corner-to-corner Hamiltonian paths need the same count array as \seq{A007764}
+Hamiltonian paths between opposite corners need the same count array as \seq{A007764}
 at the same size, and the engine holds that array in the desktop's memory up to
 24 vertices per side (Table~\ref{tab:engine-perf}).  So the three new path
 counts, at 19, 21 and 23 vertices per side, were computed in memory.
-Hamiltonian cycles at 28 vertices per side need 0.54 times the array of an
-\seq{A007764} record attempt at that size, and about one seventh to one eighth
-of its transitions per pass.  The \seq{A003763}(14) campaign applied
+Hamiltonian cycles at 28 vertices per side need 0.54 times the array of
+$\sawcount{28}$ and about one seventh to one eighth of its transitions per pass.  The \seq{A003763}(14) campaign applied
 $7.64 \times 10^{13}$ transitions per pass.  For $\sawcount{28}$ we estimate
 $5.7 \times 10^{14}$ per pass: the $1.85 \times 10^{14}$ measured for each pass of
 $\sawcount{27}$, times the growth of 3.08 measured from $\sawcount{26}$ to
-$\sawcount{27}$.  One dedicated server computed \seq{A003763}(14)
+$\sawcount{27}$.  \seq{A003763}(14) was computed on one rented server
 (Section~\ref{sec:results}).
 
 Counting all simple cycles, \seq{A140517}~\citep{oeis:A140517}, needs the same

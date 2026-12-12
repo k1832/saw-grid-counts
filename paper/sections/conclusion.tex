@@ -1,25 +1,34 @@
 %% CONCLUSION
 %% Short by design: restate what was computed, what it cost, and the one thing
-%% we would like the reader to take away.  No new claims, no new numbers.
-%% Status: real prose, with the result sentence pending the campaigns.
+%% we would like the reader to take away.  No new claims, no new numbers: the
+%% cost of the next term restates the Resources paragraph of Section
+%% sec:threats.  The outcome sentence uses the introduction's wording and no
+%% stronger.  The second-program check of A001184(11) was stopped unfinished
+%% twice, so "two ... and two" is final.
 \section{Conclusion}
 \label{sec:conclusion}
 
-We set out to extend a sequence that had gained no term in thirteen years, on
-hardware that anyone can rent, and to make the result inspectable without
-recomputing it.
-\todo{restate the outcome in one sentence once the campaigns finish, using the
-wording of Section~\ref{sec:intro} and no stronger.}
+We set out to recompute the last terms of a sequence that had gained no term
+in thirteen years.  We wanted to do this on hardware that anyone can rent, and
+to make the result inspectable without recomputing it.  To our knowledge, we
+report the first independent reproductions of $\sawcount{26}$ and
+$\sawcount{27}$.  We also report four new terms of two Hamiltonian sequences.
+The separately written Hamiltonian program confirms two of them modulo two
+primes, and two rest on the engine alone (Section~\ref{sec:results}).  We did
+not attempt the next term, $\sawcount{28}$, because of its cost: its 21
+moduli, two to a pass, would take 11 passes of about 203\,TB each, about
+2.2\,PB of writes in all (Section~\ref{sec:threats}).
 
 Two things carried the computation.  The first is a schedule for keeping the
 count array on disk.  It follows from a property of the transition rule that
-earlier parallel programs already used in memory: a layer changes the grouping
-bits only at the two columns it touches.  That gives two phases per grid row,
-in which every read and every write is one contiguous span, and a closed form
-for the bytes written.  The second is the integrity layer.  It costs 1 to 2\%
-of wall clock, and it turns a result whose only evidence was a decimal number
-into one accompanied by a manifest whose internal consistency a third party
-can check in seconds.
+earlier parallel programs already used in memory: a layer can change whether a
+slot is occupied only at the slots its edge touches.  That gives two phases per
+grid row, in which every read and every write is one contiguous span, and a
+closed form for the bytes written.  The second is the integrity layer.  Its
+spot-check re-execution costs 1 to 2\% of wall clock.  For every computation
+that kept its array on disk, the integrity layer turns a result whose only
+evidence was a decimal number into one accompanied by a manifest whose
+internal consistency a third party can check in seconds.
 
 We hope the integrity layer is the part that others reuse.  Its cost is small
 enough to measure and to absorb, so an enumeration result no longer has to be

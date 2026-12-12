@@ -230,6 +230,20 @@ split, and that the joining test of the half-grid prototype, which it imports,
 agrees with its own on every pair.  Section~\ref{sec:halfgrid} describes the check, and the artifact
 (Section~\ref{sec:repro}) holds its logs.
 
+The separately written lemma check of Table~\ref{tab:programs} was written
+during an external review of the proof, from the definitions of this appendix
+alone, and it shares no code with the prototypes.  It does not test (S).  It
+confirms that the sum of Lemma~\ref{lem:glue} equals $\sawcount{\nverts}$ at
+3, 5 and 7 vertices per side and that the sum of
+Proposition~\ref{prop:rowcut} does at 4 and 6.  It confirms
+Lemma~\ref{lem:app-turn}.  It decides (J3) two ways, by following the
+alternating sequence and by testing whether the graph of joins $J$, defined
+below, is connected, and the two agree on every pair of states that hold loose
+ends in the same slots.  At 3 to 5 vertices per side it confirms, pair by
+pair, that the legal pairs are exactly the pairs whose union is a walk.  It
+also checks Lemma~\ref{lem:app-sequence} on every pair of pairings of up to
+nine loose ends, crossing ones included, which is 893\,025 pairs at nine.
+
 \begin{lemma}[the bottom part, turned]
 \label{lem:app-turn}
 The map $X \mapsto \theta(X)$ is a one-to-one correspondence between the
