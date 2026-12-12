@@ -376,6 +376,7 @@ fn run_layer_serial<W: Weight>(
     n: usize,
     (ix_in, cur): Side<'_, W>,
     (ix_out, next): SideMut<'_, W>,
+    ctx: W::Ctx,
 ) -> LayerTotals<W> {
     let zero = W::default();
     let mut acc = W::default();
@@ -392,8 +393,8 @@ fn run_layer_serial<W: Weight>(
         transitions += buf.len() as u64;
         for s in buf.iter() {
             match s {
-                Succ2::Complete => acc.add_assign(w),
-                Succ2::To(ns) => next[ix_out.rank(*ns) as usize].add_assign(w),
+                Succ2::Complete => acc.add_assign(w, ctx),
+                Succ2::To(ns) => next[ix_out.rank(*ns) as usize].add_assign(w, ctx),
             }
         }
     });
@@ -422,12 +423,21 @@ fn run_layer_par<W: Weight + Send + Sync>(
     slots: &[usize],
     (ix_in, cur): Side<'_, W>,
     (ix_out, next): SideMut<'_, W>,
+    ctx: W::Ctx,
     pool: &rayon::ThreadPool,
 ) -> LayerTotals<W> {
     debug_assert_eq!(next.len() as u64, ix_out.size());
     let nkeys = 1usize << slots.len();
 
     let nrows_out = ix_out.num_rows();
+    // Row indices and per-key piece indices are `u32`. Both are bounded by the
+    // number of valid half subcodes — 4.8e6 at the width-28 record target — but
+    // a count array past 2^32 *slots* is routine from `N = 22` on, so the two
+    // limits are worth keeping visibly apart.
+    assert!(
+        nrows_out <= u32::MAX as usize && ix_in.num_rows() <= u32::MAX as usize,
+        "row indices are stored as u32"
+    );
     let mut out_key = vec![0u32; nrows_out];
     let mut local = vec![0u32; nrows_out];
     let mut pieces: Vec<Vec<&mut [W]>> = (0..nkeys).map(|_| Vec::new()).collect();
@@ -480,14 +490,14 @@ fn run_layer_par<W: Weight + Send + Sync>(
                         transitions += buf.len() as u64;
                         for s in buf.iter() {
                             match s {
-                                Succ2::Complete => acc.add_assign(w),
+                                Succ2::Complete => acc.add_assign(w, ctx),
                                 Succ2::To(ns) => {
                                     let (orow, ooff) = ix_out.locate(*ns);
                                     debug_assert_eq!(
                                         out_key[orow] as usize, key,
                                         "a transition crossed the g-code partition"
                                     );
-                                    owned[local[orow] as usize][ooff as usize].add_assign(w);
+                                    owned[local[orow] as usize][ooff as usize].add_assign(w, ctx);
                                 }
                             }
                         }
@@ -502,7 +512,7 @@ fn run_layer_par<W: Weight + Send + Sync>(
     let mut transitions = 0u64;
     let mut live = 0usize;
     for (a, t, l) in &results {
-        acc.add_assign(a);
+        acc.add_assign(a, ctx);
         transitions += t;
         live += l;
     }
@@ -520,7 +530,18 @@ pub fn sweep2_with_hook<W: Weight + Send + Sync>(
     mode: Epilogue,
     hook: impl FnMut(usize, &Indexer, &[W], &W),
 ) -> Sweep2Result<W> {
-    sweep2_core(n_cells, mode, None, hook)
+    sweep2_core(n_cells, mode, None, W::Ctx::default(), hook)
+}
+
+/// [`sweep2_with_hook`] with the weight arithmetic's runtime parameters, e.g.
+/// the prime pair of a [`crate::weight::Packed2`] pass.
+pub fn sweep2_with_hook_ctx<W: Weight + Send + Sync>(
+    n_cells: usize,
+    mode: Epilogue,
+    ctx: W::Ctx,
+    hook: impl FnMut(usize, &Indexer, &[W], &W),
+) -> Sweep2Result<W> {
+    sweep2_core(n_cells, mode, None, ctx, hook)
 }
 
 /// [`sweep2_with_hook`] over rayon, partitioned by the `g`-code of TR §4.4.
@@ -532,7 +553,18 @@ pub fn sweep2_par_with_hook<W: Weight + Send + Sync>(
     cfg: ParConfig,
     hook: impl FnMut(usize, &Indexer, &[W], &W),
 ) -> Sweep2Result<W> {
-    sweep2_core(n_cells, mode, Some(cfg), hook)
+    sweep2_core(n_cells, mode, Some(cfg), W::Ctx::default(), hook)
+}
+
+/// [`sweep2_par_with_hook`] with the weight arithmetic's runtime parameters.
+pub fn sweep2_par_with_hook_ctx<W: Weight + Send + Sync>(
+    n_cells: usize,
+    mode: Epilogue,
+    cfg: ParConfig,
+    ctx: W::Ctx,
+    hook: impl FnMut(usize, &Indexer, &[W], &W),
+) -> Sweep2Result<W> {
+    sweep2_core(n_cells, mode, Some(cfg), ctx, hook)
 }
 
 pub fn sweep2_par<W: Weight + Send + Sync>(
@@ -543,15 +575,35 @@ pub fn sweep2_par<W: Weight + Send + Sync>(
     sweep2_par_with_hook(n_cells, mode, cfg, |_, _, _: &[W], _| {})
 }
 
+/// [`sweep2_par`] with the weight arithmetic's runtime parameters.
+pub fn sweep2_par_ctx<W: Weight + Send + Sync>(
+    n_cells: usize,
+    mode: Epilogue,
+    cfg: ParConfig,
+    ctx: W::Ctx,
+) -> Sweep2Result<W> {
+    sweep2_par_with_hook_ctx(n_cells, mode, cfg, ctx, |_, _, _: &[W], _| {})
+}
+
 /// OEIS A007764 through the parallel compact engine.
 pub fn count_paths2_par<W: Weight + Send + Sync>(n_cells: usize, cfg: ParConfig) -> W {
     sweep2_par::<W>(n_cells, Epilogue::Deferred, cfg).acc
+}
+
+/// [`count_paths2_par`] with the weight arithmetic's runtime parameters.
+pub fn count_paths2_par_ctx<W: Weight + Send + Sync>(
+    n_cells: usize,
+    cfg: ParConfig,
+    ctx: W::Ctx,
+) -> W {
+    sweep2_par_ctx::<W>(n_cells, Epilogue::Deferred, cfg, ctx).acc
 }
 
 fn sweep2_core<W: Weight + Send + Sync>(
     n_cells: usize,
     mode: Epilogue,
     cfg: Option<ParConfig>,
+    ctx: W::Ctx,
     mut hook: impl FnMut(usize, &Indexer, &[W], &W),
 ) -> Sweep2Result<W> {
     if n_cells == 0 {
@@ -583,7 +635,7 @@ fn sweep2_core<W: Weight + Send + Sync>(
     let mut cur: Vec<W> = vec![W::default(); start.size() as usize];
     // Initial frontier: `s` at slot 0 as a degree-0 terminal, i.e. the single
     // unmatched `)`; every other slot free.
-    cur[start.rank(Compact::new(u64::from(CLOSE), false)) as usize] = W::one();
+    cur[start.rank(Compact::new(u64::from(CLOSE), false)) as usize] = W::one(ctx);
 
     let mut next: Vec<W> = Vec::new();
     let mut acc = W::default();
@@ -613,12 +665,20 @@ fn sweep2_core<W: Weight + Send + Sync>(
         };
         let totals = if parallel {
             let pool = pool.as_ref().expect("checked above");
-            run_layer_par(layer, n, &slots, (ix_in, &cur), (ix_out, &mut next), pool)
+            run_layer_par(
+                layer,
+                n,
+                &slots,
+                (ix_in, &cur),
+                (ix_out, &mut next),
+                ctx,
+                pool,
+            )
         } else {
             next.fill(W::default());
-            run_layer_serial(layer, n, (ix_in, &cur), (ix_out, &mut next))
+            run_layer_serial(layer, n, (ix_in, &cur), (ix_out, &mut next), ctx)
         };
-        acc.add_assign(&totals.acc);
+        acc.add_assign(&totals.acc, ctx);
         stats.transitions += totals.transitions;
         stats.peak_states = stats.peak_states.max(totals.live);
         std::mem::swap(&mut cur, &mut next);
@@ -646,10 +706,24 @@ pub fn sweep2<W: Weight + Send + Sync>(n_cells: usize, mode: Epilogue) -> Sweep2
     sweep2_with_hook(n_cells, mode, |_, _, _: &[W], _| {})
 }
 
+/// [`sweep2`] with the weight arithmetic's runtime parameters.
+pub fn sweep2_ctx<W: Weight + Send + Sync>(
+    n_cells: usize,
+    mode: Epilogue,
+    ctx: W::Ctx,
+) -> Sweep2Result<W> {
+    sweep2_with_hook_ctx(n_cells, mode, ctx, |_, _, _: &[W], _| {})
+}
+
 /// OEIS A007764 via the compact engine: corner-to-corner self-avoiding paths on
 /// an `N x N` grid of cells.
 pub fn count_paths2<W: Weight + Send + Sync>(n_cells: usize) -> W {
     sweep2::<W>(n_cells, Epilogue::Deferred).acc
+}
+
+/// [`count_paths2`] with the weight arithmetic's runtime parameters.
+pub fn count_paths2_ctx<W: Weight + Send + Sync>(n_cells: usize, ctx: W::Ctx) -> W {
+    sweep2_ctx::<W>(n_cells, Epilogue::Deferred, ctx).acc
 }
 
 /// Closed-form size of the count array for `n_cells`: `M_{n+1} - M_{n-1}` with

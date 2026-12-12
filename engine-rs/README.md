@@ -33,15 +33,21 @@ test:
 
 ## Weight modes
 
-| mode | type | range |
-| --- | --- | --- |
-| exact | `U256` | add-only 256-bit; covers well past `a(20)` |
-| exact | `u128` | up to `a(12)`; used as an independent cross-check |
-| mod p | `Mp61` | `p = 2^61 - 1`, fully reduced |
+| mode | type | bytes/slot | range |
+| --- | --- | --- | --- |
+| exact | `U256` | 32 | add-only 256-bit; covers well past `a(20)` |
+| exact | `u128` | 16 | up to `a(12)`; used as an independent cross-check |
+| mod p | `Mp61` | 8 | `p = 2^61 - 1`, fully reduced |
+| mod p | `Mp32` | 4 | one runtime 31-bit prime |
+| mod p x2 | `Packed2` | 8 | two runtime 31-bit primes, one per 32-bit lane |
 
 `u128` is **not** enough for `a(13) = 6.9e40` (`u128::MAX = 3.4e38`), hence the
 small dependency-free `U256`. `<u128 as Weight>::add_assign` panics on
 overflow rather than wrapping silently.
+
+The last two carry their moduli at runtime through `Weight::Ctx`, and are what
+the CRT passes of milestone M4 will use — see stage M1-A at the bottom of this
+file. Every weight works with either engine.
 
 ## Ground truth
 
@@ -350,9 +356,10 @@ that could be one packed `(h, index)` array per half.
 The code is a `u64`, so 32 slots fit. The binding constraint is the rank tables:
 `HalfTables` holds `4^ceil(w/2)` entries per half, ~5 MB at `n = 19` (`N = 18`)
 but order 1 GB per table at `n = 26`, and the sweep builds four of them.
-`HalfTables::new` asserts `width <= 26` so the growth is a deliberate decision
-rather than a surprise; the record targets (`n = 28`) will need that revisited
-along with a lazier table layout. M0a's own `MAX_SLOTS = 24` is untouched.
+`HalfTables::new` asserts a width ceiling so the growth is a deliberate decision
+rather than a surprise; stage M1-A raised it from 26 to 28 and measured the
+cost — see "Rank tables at record width" below. M0a's own `MAX_SLOTS = 24` is
+untouched.
 
 ---
 
@@ -548,5 +555,207 @@ are enough groups to steal.
   anyway) is M3 scope — `../notes/m0b-design.md` §6c.
 - No in-place (single-buffer) update; the sweep still double-buffers.
 - No packed 31-bit dual-residue mode, no CRT driver, no out-of-core layer.
+  (The packed mode and the width ceiling land in M1-A, below; the CRT driver and
+  the out-of-core layer are still open.)
 - `HalfTables` still asserts `width <= 26`, and the `g`-major layout that would
   remove the 1.3x partition overhead is unbuilt. All of this is M1/M2 scope.
+
+---
+
+# Stage M1-A — packed dual residues, width-28 tables, `N = 21` and `N = 22`
+
+Three steps toward the record-scale configuration, on top of the M0b engine
+(1.23e9 transitions/s at 20 threads, M1 gate passed). Same machine and build
+flags as every table above: Intel Core Ultra 7 265F, 20C/20T, 64 GB DDR5-5600,
+rustc 1.93.1, `lto = "thin"`, `codegen-units = 1`, idle box.
+
+## A. `Packed2` — two 31-bit residues per `u64`
+
+`CLAUDE.md` §5 needs 19 + 2 primes of 31 bits to reconstruct `a(28)` (~585
+bits; `19 x 31 = 589`). At one prime per pass that is 21 sweeps of a
+multi-terabyte array; packing two lanes into the same 8-byte slot makes it 11. The lanes are independent: lane 0 in the
+low 32 bits mod `p0`, lane 1 in the high 32 bits mod `p1`, each fully reduced.
+
+```
+N = 22, 20 threads:   mp61   2662 s   1.19e9 trans/s   1 prime  per pass, 8 B/slot
+                    packed2  2837 s   1.12e9 trans/s   2 primes per pass, 8 B/slot
+```
+
+6.6% more wall clock per pass — and, read against `mp61`, that is **not** a
+throughput win. An `mp61` pass retires 61 residue bits in 2662 s and a `packed2`
+pass retires 62 in 2837 s, so per residue bit `packed2` is 4.6% *slower*, and a
+full `a(28)` reconstruction is 13 `mp61` passes against 12 `packed2` ones. Near
+parity, not a factor.
+
+What `packed2` is actually for is **array traffic**, which is the currency M2's
+out-of-core engine spends. `CLAUDE.md` §5 sizes the record run at 4 bytes per
+state (`1.7e12 states x 4 B`) — one 31-bit prime per pass, i.e. `Mp32`. Against
+that baseline `packed2` retires two primes per traversal of the same bytes: 12
+passes over the array instead of 23, at identical bytes per slot per prime. The
+extra 6.6% of ALU work buys half the I/O on an engine that is memory-bound.
+No `Mp32` run at this scale has been measured, so the halving is an arithmetic
+statement about passes, not a measured wall clock.
+
+**Why the lanes cannot interfere.** Every lane holds a value `< 2^31`, so a lane
+sum is `< 2^32` and cannot carry out of its own 32-bit field; the conditional
+subtract restores the invariant. Mutation testing sharpened this: reducing a
+lane by the *other* lane's prime, or dropping a lane's conditional subtract, are
+both caught by the test suite — but adding the two packed words in one
+instruction, and masking with `2^31 - 1` instead of `2^32 - 1`, are **not**,
+because under the `< 2^31` invariant they are the same program. The invariant is
+what is load-bearing, not the way the add is spelled. `src/weight.rs` says so at
+the type.
+
+### Runtime moduli: the `Weight::Ctx` associated type
+
+A prime baked into the type is unusable for a CRT driver that must run many
+different primes over the project's life, so `Weight` gained an associated
+`Ctx`, passed by value into `one` and `add_assign`:
+
+| weight | `Ctx` | bytes/slot |
+| --- | --- | --- |
+| `U256`, `u128`, `Mp61` | `()` | 32 / 16 / 8 |
+| `Mp32` | `Prime32` | 4 |
+| `Packed2` | `PrimePair` | 8 |
+
+It costs nothing where it is `()`. Every engine entry point comes in two
+flavours — `sweep2_par(...)` uses `Ctx::default()`, `sweep2_par_ctx(..., ctx)`
+takes it explicitly — so no existing call site changed.
+
+### The production prime schedule
+
+`weight::prime_schedule(k)` returns the `k` largest primes below `2^31`, in
+descending order, derived by trial division rather than tabulated: a reproducer
+needs the *rule*, not a list to be trusted. It starts at `2^31 - 1` (the Mersenne
+prime M31), then 2147483629, 2147483587, 2147483579, …
+
+A full `a(28)` reconstruction is `prime_schedule(21)`: 19 primes to cover the
+~585 bits of a 177-digit answer (`19 x 31 = 589`) plus 2 redundant ones for RNS
+error detection and location, exactly as `CLAUDE.md` §5 requires (the older
+625-bit/21-prime figure predates the 2026-08-31 indexing fix). `PrimePair`
+addresses that schedule two at a time, so a run is named by a *pass index*:
+pass `i` is lane primes `2i` and `2i + 1`. Passes 0..=9 plus one odd lane cover
+the 21. `bench2 --weight packed2 --pass I` is the driver.
+
+### Tests
+
+- `weight::tests::packed_lanes_are_independent_of_each_other` — every pair of
+  boundary-straddling lane values against `Mp32` on each prime separately.
+- `weight::tests::packed_lane_one_survives_lane_zero_wrapping` — 1000 wraps of
+  lane 0 with a sentinel in lane 1.
+- `oeis::packed2_lanes_equal_single_prime_sweeps` — whole-sweep version, three
+  passes, `a(1)..a(11)`.
+- `oeis::packed2_reconstructs_a1_through_a13_per_lane` — both lanes against the
+  exact `U256` ground truth reduced.
+- `oeis::packed2_lanes_do_not_influence_each_other_across_a_sweep` — changing
+  one lane's prime leaves the other lane's whole-sweep residue bit-identical.
+- `oeis::mp32_agrees_with_exact` — the single-prime reference itself.
+- `parallel::packed2_arrays_are_bit_identical_for_every_thread_count` — the M3
+  determinism requirement, comparing the *packed word* so a thread-dependent
+  lane leak cannot hide behind a correct final residue.
+
+## B. Rank tables at record width
+
+`HalfTables::new` asserted `width <= 26`; `rank::MAX_TABLE_WIDTH` is now 28, the
+`a(27)` frontier and the widest the record targets need. Measured with
+`cargo run --release --bin tables`:
+
+| width | build s (main) | build s (elided) | total s | heap MiB (main) | heap MiB (elided) | heap MiB | RSS delta MiB | layer states |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 20 | 0.03 | 0.01 | 0.04 | 11.0 | 6.8 | 17.8 | 6.9 | 124348275 |
+| 22 | 0.08 | 0.05 | 0.13 | 43.9 | 26.2 | 70.1 | 22.8 | 987212856 |
+| 24 | 0.30 | 0.20 | 0.50 | 174.1 | 104.3 | 278.4 | 63.3 | 7913642086 |
+| 26 | 1.22 | 0.80 | 2.02 | 671.0 | 415.8 | 1086.8 | 292.1 | 63964370301 |
+| 28 | 4.81 | 3.18 | 7.99 | 2673.9 | 1634.4 | 4308.3 | 1073.2 | 520735012027 |
+
+`heap MiB` is the exact allocated size of both tables a sweep at that width
+builds; `RSS delta` is the process's resident growth across the build, and the
+whole five-width run peaked at 1.06 GiB.
+
+**The gap between the two columns is the result.** `notes/m0b-design.md` §6b
+predicted ~2 GB at width 28; the tables *allocate* 4.3 GB but are only ~1.1 GB
+*resident*. The `u32` index arrays are `vec![0u32; 4^14]` — calloc'd, and written
+only at the valid subcodes — so the untouched zero pages are never faulted in.
+The prediction was right about resident cost and low by 2x on address space,
+which matters for a box with overcommit disabled and not otherwise. Build time
+is 8 s and not a concern.
+
+Sampling replaces exhaustive enumeration past width 18:
+`rank::tests::rank_roundtrips_on_samples_at_width_24` (in the default suite) and
+`rank_roundtrips_on_samples_at_widths_26_and_28` (`--ignored`, 10.2 s, 1.06 GiB)
+check `rank(unrank(i)) == i`, validity, `locate` agreement and the blocked-slot
+invariant on 20000 SplitMix64-drawn indices plus every index a random draw
+misses: `0`, `1`, `count - 1`, the main/blocked seam and every start-height
+block boundary of both halves. The count itself is checked *exactly* against
+`M_{w+1} - M_{w-1}` at widths 24, 26 and 28.
+
+### `u32` audit
+
+`N = 22` is the first size whose count array (2.79e9 slots) exceeds `u32`. Ranks
+and array indices were already `u64`/`usize` throughout; what is `u32` is
+table-local — a raw half subcode (`2 * ceil(w/2)` bits, so 28 of 32 at width 28)
+and per-height/per-row indices. Both are now asserted rather than assumed:
+
+- a `const` block in `rank.rs` ties `MAX_TABLE_WIDTH` to the 32-bit subcode
+  field and to `size_of::<usize>() >= 8`;
+- `HalfTables::new` asserts both half sizes fit `u32`;
+- `run_layer_par` asserts the row counts fit `u32`.
+
+Nothing was found broken; the checks exist so that raising a width later fails
+loudly.
+
+## C. `N = 21` and `N = 22` in RAM
+
+20 threads, `prefix_bits = 8`, `Deferred` epilogue, one process per weight mode.
+Every residue was checked against `../lit/b007764.txt` entries 21, 22 and 23
+(`b[N + 1] = a(N)`) reduced mod each modulus — **both lanes** for `packed2`.
+
+```
+mod 2^61 - 1
+  N     peak states     array slots       transitions        secs       trans/sec  peak RSS MiB         a(N) mod 2^61-1
+ 21       987212856       987212856     1022330731080      831.47          1.23e9        15094     1868500377076981210
+ 22      2791964574      2791964574     3176437131438     2662.29          1.19e9        42656     2043572129115479458
+
+packed2 pass 0 (lane 0 mod 2^31-1, lane 1 mod 2147483629)
+  N     peak states     array slots       transitions        secs       trans/sec  peak RSS MiB     lane 0      lane 1
+ 20       349911204       349911204      328337338303      284.36          1.15e9         5357   76359569  1371065494
+ 21       987212856       987212856     1022330731080      888.76          1.15e9        15097 1511748870   865145114
+ 22      2791964574      2791964574     3176437131438     2837.11          1.12e9        42686 1976418041   892073105
+```
+
+Process peak RSS: 41.65 GiB (`mp61`) and 41.68 GiB (`packed2`) — the two 8-byte
+buffers of a 2.79e9-slot array plus ~100 MB of tables. Double-buffered `u64` at
+`N = 22` fits 64 GB with ~20 GB to spare, so no fallback was needed; `N = 23`
+(7.91e9 slots, 126 GB double-buffered) does not, and is where the in-place
+update or the out-of-core layer becomes mandatory.
+
+**Array size.** `peak states == array slots == M_{n+1} - M_{n-1}` exactly at
+both sizes (987212856 and 2791964574) — the closed form is asserted in `bench2`
+on both counters now, not just on the allocation.
+
+**Throughput.** 1.23e9 (`N = 21`) and 1.19e9 (`N = 22`) mod `2^61-1`: the
+`N = 19`/`N = 20` plateau holds at 8x the array size, with a 3% droop at
+`N = 22`. `packed2` runs 6.2-6.4% slower per transition than `mp61` at every size
+measured (1.15e9 at `N = 20` and `21`, 1.12e9 at `N = 22`), which is the cost of
+two conditional subtracts instead of one — and buys 62 residue bits per pass
+instead of 61 while retiring two schedule primes.
+
+The two `#[ignore]`d b-file tests `parallel_modp_a21_a22_match_bfile` and
+`packed2_a21_a22_match_bfile` pin these residues. They are opt-in for the
+obvious reason (45 GB, ~50 min each at `N = 22`); the values in them are the
+ones the runs above produced through the identical entry point.
+
+## What M1-A does **not** do
+
+- No CRT reconstruction driver: the lanes are computed and checked, but nothing
+  yet combines 23 residues into an integer. M4.
+- No `N = 23` and no out-of-core layer — `N = 22` is the in-RAM ceiling for
+  double-buffered 8-byte slots on 64 GB, and the next size needs M2's machinery
+  (or the in-place update, still unbuilt).
+- No width-28 *sweep*: the tables are the deliverable here, the sweep is a
+  ~4.2 TB array.
+- No `Mp32`-only production mode. `Mp32` exists as the reference the packed
+  lanes are tested against and as the 4-byte slot M2 will want; it has no
+  benchmark row.
+- The release-build partition self-check and the layer-hash chain are still M3,
+  unchanged by this stage.

@@ -61,7 +61,7 @@ fn m0a_layers(n_cells: usize) -> (Vec<LayerMap>, Vec<U256>, U256) {
             if let Some(layer) = layer {
                 assert_mid_row_invariant(st, n, layer, k);
             }
-            map.entry(project(st, n, bp)).or_default().add_assign(w);
+            map.entry(project(st, n, bp)).or_default().add_assign(w, ());
         }
         maps.push(map);
         accs.push(*acc);

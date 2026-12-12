@@ -6,7 +6,10 @@
 //! index `n` lists the `n x n` *vertex* grid and therefore equals `a(n - 1)`
 //! here.
 
-use engine_rs::{Epilogue, Mp61, P61, U256, count_paths, count_paths2, state_space, sweep2};
+use engine_rs::{
+    Epilogue, Mp32, Mp61, P61, Packed2, Prime32, PrimePair, U256, count_paths, count_paths2,
+    count_paths2_ctx, state_space, sweep2,
+};
 
 /// `a(1)` .. `a(13)`.
 const EXPECTED: [&str; 13] = [
@@ -145,6 +148,101 @@ fn compact_peak_live_states() {
         let res = sweep2::<Mp61>(n, Epilogue::Deferred);
         assert_eq!(res.stats.peak_states, peak, "peak live states at N = {n}");
         assert_eq!(res.stats.peak_states as u128, state_space(n));
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Stage M1-A: the packed dual-residue mode.
+// ---------------------------------------------------------------------------
+
+/// Each lane of a packed sweep must be *exactly* the sweep that mode would have
+/// run on its own prime — a whole-sweep version of the unit test in
+/// `weight::tests::packed_lanes_are_independent_of_each_other`, so a leak that
+/// only shows up after millions of adds still gets caught.
+#[test]
+fn packed2_lanes_equal_single_prime_sweeps() {
+    for pass in [0usize, 3, 7] {
+        let primes = PrimePair::from_schedule(pass);
+        for n in 1..=11usize {
+            let packed: Packed2 = count_paths2_ctx(n, primes);
+            let (lo, hi) = packed.lanes();
+            let want_lo: Mp32 = count_paths2_ctx(n, primes.p0);
+            let want_hi: Mp32 = count_paths2_ctx(n, primes.p1);
+            assert_eq!(lo, want_lo.value(), "pass {pass}, lane 0, a({n})");
+            assert_eq!(hi, want_hi.value(), "pass {pass}, lane 1, a({n})");
+        }
+    }
+}
+
+/// `a(1)..a(13)` reduced mod each lane prime, against the exact ground truth.
+#[test]
+fn packed2_reconstructs_a1_through_a13_per_lane() {
+    for pass in [0usize, 5] {
+        let primes = PrimePair::from_schedule(pass);
+        for (i, expected) in EXPECTED.iter().enumerate() {
+            let n = i + 1;
+            let exact = U256::from_dec_str(expected).expect("decimal");
+            let (lo, hi) = count_paths2_ctx::<Packed2>(n, primes).lanes();
+            assert_eq!(
+                u64::from(lo),
+                exact.rem_small(u64::from(primes.p0.value())),
+                "pass {pass}, lane 0, a({n})"
+            );
+            assert_eq!(
+                u64::from(hi),
+                exact.rem_small(u64::from(primes.p1.value())),
+                "pass {pass}, lane 1, a({n})"
+            );
+        }
+    }
+}
+
+/// Lane independence stated over the engine rather than over one add: changing
+/// only lane 1's prime must leave lane 0's whole-sweep residue untouched, and
+/// vice versa.
+///
+/// Mutation that fails here (verified): reducing either lane by the other's
+/// prime. Dropping a lane's conditional subtract does *not* fail this test —
+/// it corrupts both lanes together, so the two runs still agree — which is why
+/// `packed2_lanes_equal_single_prime_sweeps` and the `weight` unit tests, which
+/// compare against an absolute reference, are the ones that catch it.
+#[test]
+fn packed2_lanes_do_not_influence_each_other_across_a_sweep() {
+    let s = engine_rs::prime_schedule(3);
+    let pair_a = PrimePair::new(s[0], s[1]);
+    let pair_b = PrimePair::new(s[0], s[2]);
+    let pair_c = PrimePair::new(s[2], s[1]);
+    for n in 1..=11usize {
+        let a = count_paths2_ctx::<Packed2>(n, pair_a).lanes();
+        let b = count_paths2_ctx::<Packed2>(n, pair_b).lanes();
+        let c = count_paths2_ctx::<Packed2>(n, pair_c).lanes();
+        assert_eq!(a.0, b.0, "lane 0 moved when lane 1's prime changed, a({n})");
+        assert_eq!(a.1, c.1, "lane 1 moved when lane 0's prime changed, a({n})");
+        // Once `a(N)` is past 2^31 the two lanes carry genuinely different
+        // residues, so the equalities above are not vacuous.
+        if n >= 7 {
+            assert_ne!(a.0, a.1, "a({n})");
+        }
+    }
+}
+
+/// The single-prime mode is the reference the lanes are held to, so it gets its
+/// own tie to ground truth.
+#[test]
+fn mp32_agrees_with_exact() {
+    for index in [0usize, 1, 9] {
+        let p = Prime32::from_schedule(index);
+        for (i, expected) in EXPECTED.iter().enumerate() {
+            let n = i + 1;
+            let exact = U256::from_dec_str(expected).expect("decimal");
+            let got: Mp32 = count_paths2_ctx(n, p);
+            assert_eq!(
+                u64::from(got.value()),
+                exact.rem_small(u64::from(p.value())),
+                "prime {} , a({n})",
+                p.value()
+            );
+        }
     }
 }
 

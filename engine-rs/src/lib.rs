@@ -18,14 +18,18 @@ pub mod state2;
 pub mod weight;
 
 pub use engine::{
-    Stats, SweepConfig, SweepResult, count_paths, dump_states, sweep, sweep_with_hook,
+    Stats, SweepConfig, SweepResult, count_paths, count_paths_ctx, dump_states, sweep, sweep_ctx,
+    sweep_with_hook, sweep_with_hook_ctx,
 };
 pub use engine2::{
     Epilogue, Layer, Op2, ParConfig, Stats2, Sweep2Result, TSlot, Tables, count_paths2,
-    count_paths2_par, layer_plan, state_space, sweep2, sweep2_par, sweep2_par_with_hook,
-    sweep2_with_hook,
+    count_paths2_ctx, count_paths2_par, count_paths2_par_ctx, layer_plan, state_space, sweep2,
+    sweep2_ctx, sweep2_par, sweep2_par_ctx, sweep2_par_with_hook, sweep2_par_with_hook_ctx,
+    sweep2_with_hook, sweep2_with_hook_ctx,
 };
 pub use rank::{HalfTables, Indexer};
 pub use state::State;
 pub use state2::{Compact, project};
-pub use weight::{Mp61, P61, U256, Weight};
+pub use weight::{
+    LANE_LIMIT, Mp32, Mp61, P61, Packed2, Prime32, PrimePair, U256, Weight, prime_schedule,
+};

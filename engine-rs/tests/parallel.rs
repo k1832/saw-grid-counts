@@ -5,7 +5,10 @@
 //! every thread count. Disjoint slot ownership is what buys that, and these
 //! tests are what keeps it honest.
 
-use engine_rs::{Epilogue, Mp61, ParConfig, Stats2, U256, count_paths2_par, sweep2_par_with_hook};
+use engine_rs::{
+    Epilogue, Mp61, Packed2, ParConfig, PrimePair, Stats2, U256, count_paths2_par,
+    count_paths2_par_ctx, sweep2_par_with_hook, sweep2_par_with_hook_ctx,
+};
 
 /// Forces the parallel path even at the small `N` the tests can afford: the
 /// production default skips layers below 2^21 slots.
@@ -43,6 +46,51 @@ fn arrays_are_bit_identical_for_every_thread_count() {
             assert_eq!(stats.peak_slots, want_stats.peak_slots);
         }
     }
+}
+
+/// Every layer's full array under the packed dual-residue weight.
+fn packed_layers(
+    n_cells: usize,
+    mode: Epilogue,
+    threads: usize,
+    primes: PrimePair,
+) -> (Vec<Vec<u64>>, Packed2, Stats2) {
+    let mut out = Vec::new();
+    let res =
+        sweep2_par_with_hook_ctx::<Packed2>(n_cells, mode, cfg(threads), primes, |_, _, w, _| {
+            out.push(w.iter().map(|x| x.raw()).collect());
+        });
+    (out, res.acc, res.stats)
+}
+
+/// The same bit-identity requirement for `Packed2`.
+///
+/// It is the mode the record-scale passes will run in, so the M3 layer-hash
+/// chain needs its arrays reproducible too — and the packed word is compared
+/// raw, both lanes at once, so a thread-dependent leak between lanes would show
+/// up here even if each lane's final residue happened to survive.
+#[test]
+fn packed2_arrays_are_bit_identical_for_every_thread_count() {
+    let primes = PrimePair::from_schedule(2);
+    for mode in [Epilogue::Deferred, Epilogue::Faithful] {
+        let (want, want_acc, want_stats) = packed_layers(10, mode, 1, primes);
+        assert!(want.len() > 200, "N = 10 should have hundreds of layers");
+        for threads in [2, 4, 10, 20, 0] {
+            let (got, acc, stats) = packed_layers(10, mode, threads, primes);
+            assert_eq!(got.len(), want.len(), "{mode:?}, {threads} threads");
+            for (k, (a, b)) in want.iter().zip(&got).enumerate() {
+                assert_eq!(a, b, "{mode:?}, {threads} threads: layer {k} differs");
+            }
+            assert_eq!(acc, want_acc, "{mode:?}, {threads} threads: ACC");
+            assert_eq!(stats.transitions, want_stats.transitions);
+            assert_eq!(stats.peak_states, want_stats.peak_states);
+            assert_eq!(stats.peak_slots, want_stats.peak_slots);
+        }
+    }
+    // The partition must not move a lane either: compare against the serial
+    // engine's answer, which the differential gate validated.
+    let serial: Packed2 = engine_rs::count_paths2_ctx(10, primes);
+    assert_eq!(count_paths2_par_ctx::<Packed2>(10, cfg(20), primes), serial);
 }
 
 /// The serial engine is the reference the differential gate validated, so the
@@ -105,6 +153,48 @@ fn parallel_modp_a16_through_a20_match_bfile() {
     for (n, residue) in expected {
         let got: Mp61 = count_paths2_par(n, ParConfig::default());
         assert_eq!(got.value(), residue, "parallel a({n}) mod p");
+    }
+}
+
+/// OEIS b007764.txt entries 22 and 23, i.e. `a(21)` and `a(22)` here: the two
+/// in-RAM sizes stage M1-A added. `N = 22` allocates ~45 GB (2.79e9 slots,
+/// double-buffered at 8 B), so this needs a machine with 64 GB and nothing else
+/// running: `cargo test --release -- --ignored --test-threads 1`.
+///
+/// `count_paths2_par` discards the sweep statistics, so the Motzkin array-size
+/// identity is not re-checked here; `src/bin/tables.rs` and `src/bin/bench2.rs`
+/// assert it, and `bench2` is what produced these two residues.
+#[test]
+#[ignore = "slow: N = 21 is ~15 min / 16 GB, N = 22 is ~45 min / 45 GB"]
+fn parallel_modp_a21_a22_match_bfile() {
+    let expected = [
+        (21, 1_868_500_377_076_981_210u64),
+        (22, 2_043_572_129_115_479_458),
+    ];
+    for (n, residue) in expected {
+        let got: Mp61 = count_paths2_par(n, ParConfig::default());
+        assert_eq!(got.value(), residue, "parallel a({n}) mod p");
+    }
+}
+
+/// The same two sizes through the packed dual-residue mode, both lanes against
+/// the b-file. Schedule pass 0, i.e. the two largest primes below 2^31.
+#[test]
+#[ignore = "slow: N = 21 is ~15 min / 16 GB, N = 22 is ~50 min / 45 GB"]
+fn packed2_a21_a22_match_bfile() {
+    // b007764.txt entries 22 and 23 reduced mod 2^31 - 1 and mod 2147483629.
+    let expected = [
+        (21, 1_511_748_870u32, 865_145_114u32),
+        (22, 1_976_418_041, 892_073_105),
+    ];
+    let primes = PrimePair::from_schedule(0);
+    assert_eq!(
+        (primes.p0.value(), primes.p1.value()),
+        (2_147_483_647, 2_147_483_629)
+    );
+    for (n, lane0, lane1) in expected {
+        let got: Packed2 = count_paths2_par_ctx(n, ParConfig::default(), primes);
+        assert_eq!(got.lanes(), (lane0, lane1), "packed a({n})");
     }
 }
 

@@ -70,15 +70,48 @@ pub struct HalfTables {
     total: u64,
 }
 
+/// Widest frontier [`HalfTables`] will build.
+///
+/// The half tables hold `4^ceil(w/2)` entries each, so this is a memory
+/// decision, not an encoding one: 168 MB per table at width 24, 670 MB at 26,
+/// 2.7 GB at 28. Width 28 is `n = 28`, the `a(27)` frontier — the widest the
+/// record targets need — and a sweep builds two tables (widths `w` and `w - 1`).
+///
+/// It is also the width at which the `u32` fields below stop being obviously
+/// safe: a raw half subcode is `2 * ceil(w/2)` bits, so width 28 uses 28 of the
+/// 32, width 30 uses 30, and width 32 would overflow. [`HalfTables::new`]
+/// asserts that directly rather than relying on this constant.
+pub const MAX_TABLE_WIDTH: usize = 28;
+
+const _: () = {
+    assert!(MAX_TABLE_WIDTH <= MAX_WIDTH);
+    // A raw half subcode is 2 * ceil(w/2) bits and is stored in a `u32`.
+    assert!(2 * MAX_TABLE_WIDTH.div_ceil(2) <= 32);
+    // A count array of 2.8e9 slots (`N = 22`) is indexed as `usize` throughout,
+    // and the ranks that address it are `u64`.
+    assert!(size_of::<usize>() >= 8);
+};
+
 impl HalfTables {
     pub fn new(width: usize, h0: usize) -> Self {
         assert!(width <= MAX_WIDTH, "width beyond the 2-bit packing");
-        assert!(width <= 26, "half-split tables would need > 4^13 entries");
+        assert!(
+            width <= MAX_TABLE_WIDTH,
+            "half-split tables for width {width} would need > 4^14 entries per half"
+        );
         let m = width / 2;
         let rw = width - m;
         let hmax = (h0 + m).min(rw);
         let lsize = 1usize << (2 * m);
         let rsize = 1usize << (2 * rw);
+        // `Row::l`, `l_idx` and `r_idx` are `u32`. The first holds a raw
+        // `2 * m`-bit subcode, the other two hold indices bounded by `lsize`
+        // and `rsize`, so every `as u32` below is lossless exactly when both
+        // half sizes fit `u32`.
+        assert!(
+            lsize <= u32::MAX as usize && rsize <= u32::MAX as usize,
+            "half subcodes of width {width} do not fit the u32 table fields"
+        );
 
         let mut r_h = vec![INVALID; rsize];
         let mut r_idx = vec![0u32; rsize];
@@ -167,6 +200,28 @@ impl HalfTables {
         self.total
     }
 
+    /// Bytes of heap this table owns.
+    ///
+    /// Exact, not sampled: every field is a `Vec` of a `Copy` type, and the
+    /// nested half lists are counted element by element. Reported per width by
+    /// `src/bin/tables.rs`, because table volume is what sets the floor on a
+    /// record-scale run's resident set before the count array is even
+    /// allocated.
+    pub fn heap_bytes(&self) -> usize {
+        let flat = self.l_h.capacity()
+            + self.r_h.capacity()
+            + 4 * (self.l_idx.capacity() + self.r_idx.capacity())
+            + 8 * (self.cnt_r.capacity() + self.base.capacity() + self.row_off.capacity())
+            + std::mem::size_of::<Row>() * self.rows.capacity();
+        let lists = self
+            .l_list
+            .iter()
+            .chain(&self.r_list)
+            .map(|v| 4 * v.capacity() + std::mem::size_of::<Vec<u32>>())
+            .sum::<usize>();
+        flat + lists
+    }
+
     /// Rank of a **valid** width-`width`, start-height-`h0` code.
     ///
     /// Validity is a precondition, checked only under `debug_assert`: in a
@@ -195,6 +250,16 @@ impl HalfTables {
         let (il, ir) = (off / self.cnt_r[h], off % self.cnt_r[h]);
         u64::from(self.l_list[h][il as usize])
             | (u64::from(self.r_list[h][ir as usize]) << (2 * self.m))
+    }
+
+    /// First rank of each start-height block, with `total` as a final sentinel.
+    ///
+    /// The rank space is a concatenation of `l_list[h].len() * cnt_r[h]` blocks,
+    /// one per height, and these are the seams between them — the indices a
+    /// sampled round-trip test has to hit deliberately, since random draws
+    /// almost never land on them.
+    pub fn block_starts(&self) -> &[u64] {
+        &self.base
     }
 
     /// Number of rows, i.e. of distinct left subcodes that some right subcode
@@ -589,6 +654,98 @@ mod tests {
                 });
             }
         }
+    }
+
+    /// SplitMix64. Deterministic on purpose: a sampled failure has to be
+    /// reproducible from the seed printed in the assertion message.
+    fn splitmix(state: &mut u64) -> u64 {
+        *state = state.wrapping_add(0x9e37_79b9_7f4a_7c15);
+        let mut z = *state;
+        z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+        z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+        z ^ (z >> 31)
+    }
+
+    /// Exhaustive enumeration is hopeless past ~width 18 (`4^9` codes is
+    /// already the *table*, and the state space is `M_{w+1} - M_{w-1}`), so the
+    /// wide widths are checked by sampling: `rank(unrank(i)) == i` on random
+    /// `i`, plus the indices random draws never hit — `0`, `count - 1`, the
+    /// main/blocked seam and every start-height block boundary.
+    ///
+    /// The count itself is checked exactly, against the Motzkin closed form.
+    fn sampled_roundtrip(width: usize, samples: usize) {
+        let main = HalfTables::new(width, 1);
+        let elided = HalfTables::new(width - 1, 1);
+        assert_eq!(
+            u128::from(main.total()),
+            crate::motzkin::motzkin(width + 1) - crate::motzkin::motzkin(width),
+            "main states, width {width}"
+        );
+        let bp = width / 2;
+        let ix = Indexer::new(&main, &elided, Some(bp));
+        let total = ix.size();
+        assert_eq!(
+            u128::from(total),
+            crate::motzkin::motzkin(width + 1) - crate::motzkin::motzkin(width - 1),
+            "layer space, width {width}"
+        );
+
+        let mut probes: Vec<u64> = vec![0, 1, total - 2, total - 1];
+        // The seam between the main block and the blocked block, either side.
+        probes.push(main.total() - 1);
+        probes.push(main.total());
+        // Every start-height block boundary of both halves of the index.
+        for (off, t) in [(0u64, &main), (main.total(), &elided)] {
+            for &b in t.block_starts() {
+                if b < t.total() {
+                    probes.push(off + b);
+                }
+                if b > 0 {
+                    probes.push(off + b - 1);
+                }
+            }
+        }
+        let mut seed = 0x5eed_0000_0000_0000 ^ width as u64;
+        for _ in 0..samples {
+            probes.push(splitmix(&mut seed) % total);
+        }
+
+        for &i in &probes {
+            let st = ix.unrank(i);
+            assert!(
+                is_valid(st.code, width, 1),
+                "width {width}: unrank({i}) is not a valid code"
+            );
+            if st.blocked {
+                assert_eq!(
+                    sym(st.code, bp),
+                    crate::state2::DOT,
+                    "width {width}: blocked state {i} does not hold `.` at bp"
+                );
+            }
+            assert_eq!(ix.rank(st), i, "width {width}: rank(unrank({i})) != {i}");
+            let (row, off) = ix.locate(st);
+            assert_eq!(
+                ix.row_start(row) + off,
+                i,
+                "width {width}: locate disagrees with rank at {i}"
+            );
+            assert!(off < ix.row_len(row), "width {width}: offset past its row");
+        }
+    }
+
+    /// Width 24 is the widest that builds in seconds and a few hundred MB;
+    /// 26 and 28 are the same check at record scale, behind `--ignored`.
+    #[test]
+    fn rank_roundtrips_on_samples_at_width_24() {
+        sampled_roundtrip(24, 20_000);
+    }
+
+    #[test]
+    #[ignore = "heavy: width 28 allocates 4.3 GB of tables (~1.1 GB resident)"]
+    fn rank_roundtrips_on_samples_at_widths_26_and_28() {
+        sampled_roundtrip(26, 20_000);
+        sampled_roundtrip(28, 20_000);
     }
 
     #[test]

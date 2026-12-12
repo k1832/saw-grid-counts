@@ -184,34 +184,45 @@ fn expand(op: &Op, st: &State, ncols: usize, out: &mut Vec<Succ>) {
     }
 }
 
-/// Applies one layer: `cur` is consumed into `next`, which is then swapped in.
-fn apply<W: Weight>(
-    op: Op,
-    ncols: usize,
-    cur: &mut FxHashMap<State, W>,
-    next: &mut FxHashMap<State, W>,
-    acc: &mut W,
-    stats: &mut Stats,
-    buf: &mut Vec<Succ>,
-) {
-    next.clear();
-    next.reserve(cur.len());
-    for (st, w) in cur.iter() {
-        expand(&op, st, ncols, buf);
-        stats.transitions += buf.len() as u64;
-        for succ in buf.iter() {
-            match succ {
-                Succ::Complete => acc.add_assign(w),
-                Succ::To(ns) => next.entry(*ns).or_default().add_assign(w),
+/// The mutable half of a sweep: the two state maps that swap each layer, the
+/// absorbed weight, and the running totals.
+struct Sweeper<W> {
+    cur: FxHashMap<State, W>,
+    next: FxHashMap<State, W>,
+    acc: W,
+    stats: Stats,
+    buf: Vec<Succ>,
+}
+
+impl<W: Weight> Sweeper<W> {
+    /// Applies one layer: `cur` is consumed into `next`, which is then swapped
+    /// in.
+    fn apply(&mut self, op: Op, ncols: usize, ctx: W::Ctx) {
+        self.next.clear();
+        self.next.reserve(self.cur.len());
+        for (st, w) in self.cur.iter() {
+            expand(&op, st, ncols, &mut self.buf);
+            self.stats.transitions += self.buf.len() as u64;
+            for succ in self.buf.iter() {
+                match succ {
+                    Succ::Complete => self.acc.add_assign(w, ctx),
+                    Succ::To(ns) => self.next.entry(*ns).or_default().add_assign(w, ctx),
+                }
             }
         }
+        std::mem::swap(&mut self.cur, &mut self.next);
+        self.stats.peak_states = self.stats.peak_states.max(self.cur.len());
     }
-    std::mem::swap(cur, next);
-    stats.peak_states = stats.peak_states.max(cur.len());
 }
 
 pub fn sweep<W: Weight>(cfg: &SweepConfig) -> SweepResult<W> {
     sweep_with_hook(cfg, |_, _, _: &W| {})
+}
+
+/// [`sweep`] with the weight arithmetic's runtime parameters, e.g. the prime
+/// pair of a [`crate::weight::Packed2`] pass.
+pub fn sweep_ctx<W: Weight>(cfg: &SweepConfig, ctx: W::Ctx) -> SweepResult<W> {
+    sweep_with_hook_ctx(cfg, ctx, |_, _, _: &W| {})
 }
 
 /// [`sweep`] with a per-layer observer, for differential testing against the
@@ -219,6 +230,14 @@ pub fn sweep<W: Weight>(cfg: &SweepConfig) -> SweepResult<W> {
 /// once after the last one; it cannot affect the sweep.
 pub fn sweep_with_hook<W: Weight>(
     cfg: &SweepConfig,
+    hook: impl FnMut(usize, &FxHashMap<State, W>, &W),
+) -> SweepResult<W> {
+    sweep_with_hook_ctx(cfg, W::Ctx::default(), hook)
+}
+
+pub fn sweep_with_hook_ctx<W: Weight>(
+    cfg: &SweepConfig,
+    ctx: W::Ctx,
     mut hook: impl FnMut(usize, &FxHashMap<State, W>, &W),
 ) -> SweepResult<W> {
     let (nrows, ncols) = (cfg.nrows, cfg.ncols);
@@ -235,65 +254,44 @@ pub fn sweep_with_hook<W: Weight>(
         .collect();
 
     let mut cur: FxHashMap<State, W> = FxHashMap::default();
-    cur.insert(State::new(&init_slots), W::one());
-    let mut next: FxHashMap<State, W> = FxHashMap::default();
-    let mut acc = W::default();
-    let mut stats = Stats {
-        peak_states: 1,
-        transitions: 0,
+    cur.insert(State::new(&init_slots), W::one(ctx));
+    let mut sw = Sweeper {
+        cur,
+        next: FxHashMap::default(),
+        acc: W::default(),
+        stats: Stats {
+            peak_states: 1,
+            transitions: 0,
+        },
+        buf: Vec::with_capacity(2),
     };
-    let mut buf: Vec<Succ> = Vec::with_capacity(2);
     let mut layer = 0usize;
 
     for r in 0..nrows {
         for c in 0..ncols {
             if c + 1 < ncols && (r + 1 < nrows || cfg.last_row_rights) {
-                hook(layer, &cur, &acc);
+                hook(layer, &sw.cur, &sw.acc);
                 layer += 1;
-                apply(
-                    Op::Right { i: c },
-                    ncols,
-                    &mut cur,
-                    &mut next,
-                    &mut acc,
-                    &mut stats,
-                    &mut buf,
-                );
+                sw.apply(Op::Right { i: c }, ncols, ctx);
             }
             if r + 1 < nrows {
                 let new_is_term = cfg.terminals.contains(&(r + 1, c));
-                hook(layer, &cur, &acc);
+                hook(layer, &sw.cur, &sw.acc);
                 layer += 1;
-                apply(
-                    Op::Down { c, new_is_term },
-                    ncols,
-                    &mut cur,
-                    &mut next,
-                    &mut acc,
-                    &mut stats,
-                    &mut buf,
-                );
+                sw.apply(Op::Down { c, new_is_term }, ncols, ctx);
             } else if !cfg.keep_last_row {
-                hook(layer, &cur, &acc);
+                hook(layer, &sw.cur, &sw.acc);
                 layer += 1;
-                apply(
-                    Op::Leave { c },
-                    ncols,
-                    &mut cur,
-                    &mut next,
-                    &mut acc,
-                    &mut stats,
-                    &mut buf,
-                );
+                sw.apply(Op::Leave { c }, ncols, ctx);
             }
         }
     }
-    hook(layer, &cur, &acc);
+    hook(layer, &sw.cur, &sw.acc);
 
     SweepResult {
-        acc,
-        states: cur,
-        stats,
+        acc: sw.acc,
+        states: sw.cur,
+        stats: sw.stats,
     }
 }
 
@@ -301,6 +299,11 @@ pub fn sweep_with_hook<W: Weight>(
 /// cells, i.e. `(N+1) x (N+1)` vertices.
 pub fn count_paths<W: Weight>(n_cells: usize) -> W {
     sweep::<W>(&SweepConfig::corner_to_corner(n_cells)).acc
+}
+
+/// [`count_paths`] with the weight arithmetic's runtime parameters.
+pub fn count_paths_ctx<W: Weight>(n_cells: usize, ctx: W::Ctx) -> W {
+    sweep_ctx::<W>(&SweepConfig::corner_to_corner(n_cells), ctx).acc
 }
 
 /// Sorted `state<TAB>weight` lines, with the ACC weight last. Matches the
