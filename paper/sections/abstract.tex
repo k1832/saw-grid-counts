@@ -14,26 +14,30 @@
 %% sentence was dropped for the word limit: the engine's byte count equals the
 %% write formula by construction, so it is not a measurement;
 %% the drive counters (results.tex) are.  "Independent" is qualified in the
-%% contributions; it did not fit here.
+%% contributions; it did not fit here.  A007764 gained a(28) (Fujiishi) and
+%% a(29) (Fujiishi and Hamada), proposed 3 Dec and approved 9 Dec 2026; our
+%% full reproductions finished on 7 Sep and 23 Oct 2026, before their first
+%% recorded work (26 Nov), so "first" stands.
 Counting self-avoiding walks between opposite corners of a square grid is a
-standard test of exact enumeration.  The last two terms of this sequence,
-\seq{A007764} in the On-Line Encyclopedia of Integer Sequences, were computed
-in 2013, the smaller on a server with 1.5\,TB of memory.
+standard test of exact enumeration.  The counts form \seq{A007764} of the
+On-Line Encyclopedia of Integer Sequences.  Those at 26 and 27 vertices per
+side were computed in 2013, the smaller on a server with 1.5\,TB of memory.
+Two larger ones followed in December 2026.
 
-To our knowledge, we report the first independent reproductions of both, at 26
-and 27 vertices per side, the smaller on rented 64\,GB machines and the larger
-on a 128\,GB server.  Each, computed modulo twenty primes, matches the
+To our knowledge, we report the first independent reproductions of the 2013
+terms, the smaller on rented 64\,GB machines and the larger on a 128\,GB
+server.  Each, computed modulo twenty primes, matches the
 published value.  Our first technique, an out-of-core sweep built on an
-invariant of earlier in-memory programs, keeps its count array on disk,
+invariant of earlier programs, keeps its count array on disk,
 with contiguous reads and writes in two phases per row.  The second is
 an integrity layer with a stated fault model and a measured detection cost.
 It chains hashes of each phase's output, rechecks them on read-back,
 re-executes randomly sampled work units at 1 to 2\% of wall clock, and uses
-two more primes than the value needs.  These locate a wrong residue, a
-remainder modulo one prime, if no other is wrong and enough primes were fixed
+two more primes than the value needs.  These locate a wrong remainder modulo
+one prime if no other is wrong and enough primes were fixed
 in advance.
 
-After small changes, the sweep also gives four Hamiltonian terms new to our
+The sweep also gives four Hamiltonian terms new to our
 knowledge: three of corner-to-corner paths, in memory on a 64\,GB desktop with
 no hash chains or re-execution, and one of cycles, on disk on a second
 server.  A separately written Hamiltonian program confirms two path terms

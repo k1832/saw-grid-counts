@@ -9,24 +9,31 @@
 \section{Conclusion}
 \label{sec:conclusion}
 
-We set out to recompute the last terms of a sequence that had gained no term
-in thirteen years, on hardware that anyone can rent, and to make the result
+We set out to recompute $\sawcount{26}$ and $\sawcount{27}$, then the last
+terms of a sequence that had gained none since 2013, on hardware that anyone
+can rent, and to make the result
 inspectable without recomputing it.  To our knowledge, we report the first
 reproductions of $\sawcount{26}$ and $\sawcount{27}$ that are independent in
 code, hardware and arithmetic, and four new
 terms of two Hamiltonian sequences.  The separately written Hamiltonian program
 confirms two of the four modulo two primes, and two rest on the engine alone
-(Section~\ref{sec:results}).  We did not attempt the next term,
-$\sawcount{28}$, because of its cost: its 22 moduli, two to a pass, would take
-11 passes of about 203\,TB each, about 2.2\,PB of writes in all
-(Section~\ref{sec:threats}).
+(Section~\ref{sec:results}).  We did not attempt $\sawcount{28}$
+with this engine, because of its cost: eleven passes of two moduli each, at
+about 203\,TB a pass, about 2.2\,PB of writes in all
+(Section~\ref{sec:threats}).  Fujiishi has since computed it in 13.5
+hours, on eight graphics processors whose memory holds the whole count array,
+and with Hamada $\sawcount{29}$~\citep{fujiishi2026}.
 
 The computation rests on two techniques.  The first, the disk schedule,
-keeps the count array on disk.  It follows from an invariant that earlier parallel programs
-used in memory, that a layer can change whether a slot holds a loose end only
-at the slots its edge touches.  That invariant gives two phases per grid row in
-which every read and every write is one contiguous span, and a formula for the
-bytes written.  The second technique is the integrity layer.  Its spot-check
+keeps the count array on disk.  It rests on an invariant that earlier
+programs used, that a layer can change whether a slot holds a loose end only
+at the slots its edge touches, and extends a disk scheme of
+\citet{conway1993algebraic} from one vertex at a time to a whole phase.  That gives two
+phases per grid row in which every read and every write is one contiguous span,
+and a formula for the bytes written.  The schedule is for machines whose memory
+is far smaller than the array.  Where the array fits in fast memory, as on the
+graphics processors that computed $\sawcount{28}$, keeping it there is
+faster.  The second technique is the integrity layer.  Its spot-check
 re-execution costs 1 to 2\% of wall clock, and every pass of the campaigns
 for $\sawcount{26}$, $\sawcount{27}$ and \seq{A003763}(14) comes with a
 manifest whose internal consistency a third party can check in seconds.

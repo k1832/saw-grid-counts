@@ -67,10 +67,10 @@
   howpublished = {\url{https://github.com/stubbscroll/OEIS/blob/master/A007764-fast.c}}
 }
 
-%% Exercise number confirmed: Knuth's SIMPATH program is published as the program
-%% for exercise 7.1.4--225, and OEIS A007764 credits Iwashita et al.'s n=22 term to
-%% "the ZDD technique based on Knuth's The Art of Computer Programming (exercise 225
-%% in 7.1.4)".  Exercise 225 and its answer were read in Knuth's public draft,
+%% Exercise number from the two Iwashita reports (TR 12-60, TR 13-64), which cite
+%% "exercise 225 in 7.1.4", and from OEIS A007764, which credits Iwashita et al.'s
+%% n=22 term to "the ZDD technique based on Knuth's The Art of Computer Programming
+%% (exercise 225 in 7.1.4)".  Knuth's own SIMPATH pages give no exercise number.  Exercise 225 and its answer were read in Knuth's public draft,
 %% pre-fascicle 1B, revision 6 of 22 December 2008:
 %% one frontier, one pass, no cut.  The Vol. 4A errata amend only the exercise's
 %% wording.  The printed answer page of the 2011 volume is still unverified.
@@ -212,7 +212,9 @@
   number  = {26},
   pages   = {4867--4876},
   year    = {1999},
-  doi     = {10.1088/0305-4470/32/26/305}
+  doi     = {10.1088/0305-4470/32/26/305},
+  eprint  = {cond-mat/9905291},
+  archivePrefix = {arXiv}
 }
 
 @article{conway1993algebraic,
@@ -224,7 +226,9 @@
   number  = {7},
   pages   = {1519--1534},
   year    = {1993},
-  doi     = {10.1088/0305-4470/26/7/012}
+  doi     = {10.1088/0305-4470/26/7/012},
+  eprint  = {hep-lat/9211062},
+  archivePrefix = {arXiv}
 }
 
 %% Moduli 2^62, 2^62-1, 2^62-3 combined by the Chinese remainder theorem, for precision
@@ -328,7 +332,7 @@
   pages   = {476--499},
   year    = {2011},
   url     = {https://web.archive.org/web/20180424143624/http://www.jip.ru/2011/476-499-2011.pdf},
-  note    = {In Russian}
+  note    = {In Russian; title translated}
 }
 
 %% Read in full (Russian).  Same single sweep
@@ -343,7 +347,7 @@
   pages   = {336--347},
   year    = {2011},
   url     = {https://web.archive.org/web/20180423221254/http://www.jip.ru/2011/336-347-2011.pdf},
-  note    = {In Russian}
+  note    = {In Russian; title translated}
 }
 
 %% ---------------------------------------------------------------------
@@ -388,7 +392,8 @@
   pages     = {650--657},
   publisher = {AAAI Press},
   year      = {2004},
-  }
+  url       = {https://cdn.aaai.org/AAAI/2004/AAAI04-103.pdf}
+}
 
 %% ---------------------------------------------------------------------
 %% Integrity, verification and fault tolerance
@@ -418,6 +423,32 @@
   doi       = {10.4230/LIPIcs.ITCS.2019.60},
   }
 
+%% Spec PDF in the official BLAKE3-specs repository; title page "BLAKE3 / one
+%% function, fast everywhere", version 20211102173700; first checked in
+%% 2020-01-09.  No DOI.
+@misc{oconnor2020blake3,
+  author       = {O'Connor, Jack and Aumasson, Jean-Philippe and Neves, Samuel and
+                  Wilcox-O'Hearn, Zooko},
+  title        = {{BLAKE3}: One Function, Fast Everywhere},
+  howpublished = {\url{https://github.com/BLAKE3-team/BLAKE3-specs/blob/master/blake3.pdf}},
+  year         = {2020},
+  note         = {Specification, version 20211102173700. Accessed December 12, 2026}
+}
+
+%% Checked 2026-12-12 from Springer PDF (10.1007/BF00196791), Sec. 5.1 ("Linking",
+%% pp. 103-105): certificate C_n carries linking info L_n = (t_{n-1}, ID_{n-1},
+%% y_{n-1}, H(L_{n-1})), chaining each link to a hash of the one before.
+@article{haber1991timestamp,
+  author  = {Haber, Stuart and Stornetta, W. Scott},
+  title   = {How to Time-Stamp a Digital Document},
+  journal = {Journal of Cryptology},
+  volume  = {3},
+  number  = {2},
+  pages   = {99--111},
+  year    = {1991},
+  doi     = {10.1007/BF00196791}
+}
+
 %% Checked 2026-10-18.  VERSIONS section: under Linux,
 %% POSIX_FADV_RANDOM disables file readahead entirely, and the change affects the whole
 %% file but not other open file handles to it.
@@ -435,7 +466,7 @@
 %% and "In 2020 proofs were added to the GIMPS software".
 @misc{gimps:math,
   author       = {{Great Internet Mersenne Prime Search}},
-  title        = {Mersenne Prime Search: The Math},
+  title        = {Mathematics and Research Strategy},
   howpublished = {\url{https://www.mersenne.org/various/math.php}},
   year         = {2026},
   note         = {Section ``PRP (Probable Prime) Testing''. Accessed October 18, 2026}
@@ -446,18 +477,22 @@
 @misc{gimps:news2020,
   author       = {{Great Internet Mersenne Prime Search}},
   title        = {{BIG} Changes Are Here! {Prime95} version 30.3 released},
-  howpublished = {News item of September 10, 2020, \url{https://www.mersenne.org/}},
+  howpublished = {News item of September 10, 2020, \url{https://www.mersenne.org/};
+                  archived at
+                  \url{https://web.archive.org/web/20201001042723/https://www.mersenne.org/}},
   year         = {2020},
   note         = {Accessed October 18, 2026}
 }
 
 %% Checked 2026-10-18.  The release notes are undated per version:
 %% version 29.4 introduces Gerbicz error checking, versions 30.1--30.3 introduce PRP
-%% proofs.  The 29.4 announcement is dated November 3, 2017
-%% (mersenneforum.org/showthread.php?t=22683).
+%% proofs.  The file runs from version 18.0 to 30.3.  The 29.4 announcement is
+%% dated November 3, 2017, checked 2026-12-12 against the Wayback capture of
+%% mersenneforum.org thread 22683, post #1
+%% (web.archive.org/web/20180414235413/http://www.mersenneforum.org:80/showthread.php?t=22683).
 @misc{prime95:whatsnew,
   author       = {{Great Internet Mersenne Prime Search}},
-  title        = {{Prime95} release notes, versions 29.4 to 30.3},
+  title        = {{Prime95} release notes (whatsnew.txt), through version 30.3},
   howpublished = {\url{https://www.mersenne.org/download/whatsnew_303b6.txt}},
   year         = {2020},
   note         = {Accessed October 18, 2026}
@@ -473,7 +508,8 @@
   journal = {ACM Transactions on Reconfigurable Technology and Systems},
   volume  = {17},
   number  = {3},
-  pages   = {1--28},
+  articleno = {40},
+  pages   = {40:1--40:28},
   year    = {2024},
   doi     = {10.1145/3674147},
   eprint  = {2304.03039},
@@ -756,8 +792,8 @@
   doi       = {10.1007/978-3-319-40970-2_15}
 }
 
-%% DRAT proof exceeding 2 PB; LRAT checked with an ACL2-verified checker at about 36
-%% CPU-years.
+%% Proof over 2 PB (2.18 PB compressed LRAT, 0.88 PB compressed DRAT); LRAT
+%% checked with an ACL2-verified checker; about 36 CPU-years.
 @inproceedings{heule2018schur,
   author    = {Heule, Marijn J. H.},
   title     = {Schur Number Five},
@@ -772,8 +808,14 @@
 
 %% S(5) = 47,176,870; the proof is verified in Coq/Rocq.
 @misc{bbchallenge2025bb5,
-  author  = {{The bbchallenge Collaboration}},
-  title   = {Determination of the Fifth Busy Beaver Value},
+  author  = {{The bbchallenge Collaboration} and Blanchard, Justin and
+             Briggs, Daniel and Deka, Konrad and Fenner, Nathan and
+             Forster, Yannick and Georgiev, Georgi and House, Matthew L. and
+             Hunter, Rachel and {Iijil} and K{\k{a}}dzio{\l}ka, Maja and
+             Kropitz, Pavel and Ligocki, Shawn and {mxdys} and
+             Na{\'s}ciszewski, Mateusz and {savask} and St{\'e}rin, Tristan and
+             Xu, Chris and Yuen, Jason and Zimmermann, Th{\'e}o},
+  title   = {Determination of the Fifth {Busy Beaver} Value},
   howpublished = {arXiv preprint arXiv:2509.12337},
   year    = {2025}
 }
@@ -976,7 +1018,10 @@
 
 %% Terms 1--20 by I. Jensen; 21--22 by H. Iwashita, J. Kawahara and S. Minato
 %% (September 18, 2012); 23--25 by R. G. Spaans (February 22, 2013); 26 and 27 by H.
-%% Iwashita (April 11, 2013 and November 18, 2013).
+%% Iwashita (April 11, 2013 and November 18, 2013); 28 by T. Fujiishi and 29 by
+%% T. Fujiishi and K. Hamada (proposed December 3, approved December 9, 2026).
+%% Revision #147 (December 9, 2026) deleted the dated lines for terms 22--27;
+%% they remain in revision #143 and in the history, cited separately.
 @misc{oeis:A007764,
   author       = {{OEIS Foundation Inc.}},
   title        = {Entry {A007764}: Number of nonintersecting (or self-avoiding)
@@ -984,7 +1029,44 @@
   howpublished = {The On-Line Encyclopedia of Integer Sequences,
                   \url{https://oeis.org/A007764}},
   year         = {2026},
-  note         = {Version~\#143, April 16, 2025. Accessed August 31, 2026}
+  note         = {Version~\#149, December 9, 2026. Accessed December 12, 2026}
+}
+
+%% Revision #144 (December 3, 2026) holds the submitter's note: "The program
+%% agrees with the known terms up to a(26), and a later version matches a(27)
+%% modulo 65521."
+@misc{oeis:A007764history,
+  author       = {{OEIS Foundation Inc.}},
+  title        = {History of entry {A007764}},
+  howpublished = {The On-Line Encyclopedia of Integer Sequences,
+                  \url{https://oeis.org/history?seq=A007764}},
+  year         = {2026},
+  note         = {Revisions~\#143 to \#149. Accessed December 12, 2026}
+}
+
+%% Repository created November 26, 2026; README, results/27/res.txt (a(28) log:
+%% 8 x H200, one prime per pass, about 696 s each, 38 primes, "states
+%% 520735012027", leave-one-out check) and results/28/res.txt (a(29) residues).
+%% Read December 12, 2026.
+@misc{fujiishi2026,
+  author       = {Fujiishi, Takumi},
+  title        = {fukashigi-challenge: {GPU} program, residues and run records
+                  for a(28) and a(29)},
+  year         = {2026},
+  howpublished = {\url{https://github.com/ActiveTK/fukashigi-challenge}},
+  note         = {Accessed December 12, 2026}
+}
+
+%% Blog post, created November 27, 2026, updated December 3, 2026.  Section
+%% on checking the implementation: 1x1 to 16x16 cells match OEIS exactly;
+%% 23x23 to 25x25 cells match "modulo several primes".
+@misc{fujiishi2026blog,
+  author       = {Fujiishi, Takumi},
+  title        = {Updating the computation record of the ``{Fukashigi}''
+                  problem: $27 \times 27$ and $28 \times 28$},
+  year         = {2026},
+  howpublished = {\url{https://note.activetk.jp/etc/fukashigi-challenge}},
+  note         = {In Japanese; title translated. Accessed December 12, 2026}
 }
 
 %% Terms 20--26 by H. Iwashita, April 26, 2013 and November 18, 2013.
@@ -1073,13 +1155,20 @@
   url     = {https://www.mat.univie.ac.at/~slc/wpapers/s34erlangen.html}
 }
 
-%% Confirmed 2026-12-01 from https://arxiv.org/abs/2603.24315 (v1, 25 Mar 2026, math.CO, no journal-ref).
-@misc{blanco2026hamiltonian,
+%% Confirmed 2026-12-01 from https://arxiv.org/abs/2603.24315 (v1, 25 Mar 2026, math.CO).
+%% Journal version from Crossref (10.5206/mt.v6i3.27177, issued 2026-11-19) and
+%% Zeilberger's papers page; the paper's statements rest on the arXiv text.
+@article{blanco2026hamiltonian,
   author        = {Blanco, Pablo and Zeilberger, Doron},
   title         = {Counting (and Randomly Generating) {H}amiltonian Cycles in
                    Rectangular Grids},
+  journal       = {Maple Transactions},
+  volume        = {6},
+  number        = {3},
   year          = {2026},
-  howpublished  = {arXiv preprint arXiv:2603.24315}
+  doi           = {10.5206/mt.v6i3.27177},
+  eprint        = {2603.24315},
+  archivePrefix = {arXiv}
 }
 
 %% Added 2026-12-12.  Read in full (AAAI PDF, footers
@@ -1098,7 +1187,9 @@
 %% Read: abstract, Secs. 1, 3.4, 5.2, 7 (arXiv hep-th/9602025).  Sec. 7, eq. (7.2):
 %% the Gram matrix for arch configurations with open arches; for one open arch it is
 %% our joining form times x.  Det in closed form, eq. (5.6); diagonalizing basis,
-%% Secs. 4-6.
+%% Secs. 4-6.  Sec. 6.9, eq. (6.94): the sum over orientations of each loop that
+%% the paper's faster evaluation of the form rests on.  arXiv numbering; print
+%% version unchecked.
 @article{difrancesco1997meanders,
   author  = {Di Francesco, Philippe and Golinelli, Olivier and Guitter, Emmanuel},
   title   = {Meanders and the {T}emperley--{L}ieb algebra},
@@ -1108,44 +1199,12 @@
   eprint  = {hep-th/9602025}, archivePrefix = {arXiv}
 }
 
-%% Abstract read (arXiv 1211.1505).  Rank-based and determinant-based joins of
-%% connectivity tables over general partitions, not non-crossing pairings.
-@article{bodlaender2015deterministic,
-  author  = {Bodlaender, Hans L. and Cygan, Marek and Kratsch, Stefan and Nederlof, Jesper},
-  title   = {Deterministic single exponential time algorithms for connectivity problems
-             parameterized by treewidth},
-  journal = {Information and Computation}, volume = {243}, pages = {86--111}, year = {2015},
-  doi     = {10.1016/j.ic.2014.12.008},
-  eprint  = {1211.1505}, archivePrefix = {arXiv}
-}
-
-%% Abstract read (arXiv 1211.1506).  Matchings connectivity matrix over all perfect
-%% matchings has rank 2^{t/2-1} over GF(2).
-@inproceedings{cygan2013fast,
-  author    = {Cygan, Marek and Kratsch, Stefan and Nederlof, Jesper},
-  title     = {Fast {H}amiltonicity checking via bases of perfect matchings},
-  booktitle = {Proceedings of the 45th Annual ACM Symposium on Theory of Computing (STOC)},
-  pages     = {301--310}, year = {2013},
-  doi       = {10.1145/2488608.2488646}
-}
-
-%% Abstract read (arXiv 1709.02311).  The same matrix has rank 4^k/poly(k) over the
-%% rationals.
-@inproceedings{curticapean2018tight,
-  author    = {Curticapean, Radu and Lindzey, Nathan and Nederlof, Jesper},
-  title     = {A Tight Lower Bound for Counting {H}amiltonian Cycles via Matrix Rank},
-  booktitle = {Proceedings of the 29th Annual ACM-SIAM Symposium on Discrete Algorithms (SODA)},
-  pages     = {1080--1099}, year = {2018},
-  doi       = {10.1137/1.9781611975031.70},
-  eprint    = {1709.02311}, archivePrefix = {arXiv}
-}
-
 %% Project page.  Its news item of September 19, 2016 gives Q(27) and "slightly more
 %% than a year" of computation; the article preusser2017queens went online
 %% September 3, 2016, before the count finished.  Memory not reported.
 @misc{preusser2016q27,
   author       = {Preu{\ss}er, Thomas B.},
-  title        = {{Q27}: the 27-Queens Puzzle},
+  title        = {The {Q27} Project},
   howpublished = {\url{https://github.com/preusser/q27}},
   year         = {2016},
   note         = {News item of September 19, 2016. Accessed December 9, 2026}

@@ -190,8 +190,10 @@ extrapolating.  The formula is also a
 correctness check.  The engine allocates exactly $\statespace{\nverts}$
 entries, and the test suite checks for every engine version
 (Section~\ref{sec:impl}) that its count of \emph{live states}, the states
-that are reachable and so carry a non-zero count, reaches that number.  At $\nverts = 28$, the next term,
-the formula gives $5.207 \times 10^{11}$ states.
+that are reachable and so carry a non-zero count, reaches that number.  At $\nverts = 28$
+the formula gives $5.207 \times 10^{11}$ states, and the log of the computation of
+$\sawcount{28}$ published in December 2026 reports the same number,
+520\,735\,012\,027~\citep{fujiishi2026}.
 
 \begin{figure}[t]
 \centering
@@ -290,7 +292,7 @@ too.}
 
 The method of \citet{iwashita2013grid} descends from Knuth's
 procedure for enumerating the paths between two vertices of a
-graph~\citep{knuth2011taocp4a}, which their earlier
+graph~\citep[Sec.~7.1.4, exercise~225]{knuth2011taocp4a}, which their earlier
 report~\citep{iwashita2012zdd} turned from building a decision diagram, a
 compressed representation of a family of sets, into a direct count.
 
@@ -315,13 +317,16 @@ memory.
 \item States can be grouped by the bits that a given layer cannot change, so
   threads can process the groups in parallel without coordination.
 \end{enumerate}
-The fourth idea predates the report.  Jensen's parallel
+The fourth idea predates the report.  It rests on an invariant, that a layer
+can change whether a slot holds a loose end only at the slots its edge touches
+(Section~\ref{sec:inmemory}).  \citet[Sec.~4]{conway1993algebraic} proposed grouping
+the states by it to keep the array on disk in nearly sequential order, and to
+split the work between processors.  They tested the disk scheme but did not
+use it.  Jensen's parallel
 algorithm~\citep{jensen2003parallel} and the program of
-\citet{guttmann2022domain} rest on the same invariant, that a layer can change
-whether a slot holds a loose end only at the slots its edge touches
-(Section~\ref{sec:inmemory}), and redistribute the data between processors or
-cores twice per column.  Section~\ref{sec:engine} applies it to
-an array on disk with no redistribution.
+\citet{guttmann2022domain} rest on it too, and redistribute the data between
+processors or cores twice per column.  Section~\ref{sec:engine} applies it to
+an array on disk with two traversals per grid row and no redistribution.
 
 \subsection{Where the half-grid alternative comes from}
 \label{sec:halfgrid-origin}
@@ -349,8 +354,10 @@ Neither the series-analysis papers~\citep{bousquetmelou2005saw,guttmann2022domai
 nor Jensen's parallel algorithm~\citep{jensen2003parallel} cuts the grid.  They
 sweep the whole lattice, and Jensen's algorithm splits the states of one sweep
 between processors.  The series-analysis papers base their method on the
-transfer-matrix method for walks of \citet{conway1993algebraic}, which we cite
-for this lineage only and have not read.  Conway's survey of
+transfer-matrix method for walks of \citet{conway1993algebraic}, which
+advances a cross-section line through a strip one vertex at a time and
+combines strips by algebraic relations between their generating functions,
+not through boundary vectors.  Conway's survey of
 dynamic-programming and transfer-matrix techniques~\citep{conway2017design}
 catalogues optimisations of these techniques at length, and a recent implementation
 paper~\citep{kauers2022gerrymander} has a section on them, yet neither
@@ -360,9 +367,8 @@ grid.
 Two methods do combine partial results, though not through boundary vectors.
 The finite-lattice method of \citet{enting1980finite} adds up counts from
 rectangles of many sizes, each swept by one boundary line.  We could not obtain
-the body of Enting's paper, so this account rests on its abstract and on two
-later papers that trace their method to
-it~\citep{jensen1999polygons,jensen2003parallel}.  Neither describes a cut.
+the body of Enting's paper, so this account rests on two later papers that
+trace their method to it~\citep{jensen1999polygons,jensen2003parallel}.  Neither describes a cut.
 The length-doubling method for free
 walks~\citep{schram2011sawdoubler} combines walks of half the length by
 inclusion and exclusion over their intersections.
@@ -373,7 +379,8 @@ non-crossing pairings across a separator, a vertex set whose removal splits
 the graph~\citep{dorn2010spherecut}.
 \citet{cai2022cycles} index how cycles cross a planar separator by Motzkin
 paths.  That is structurally the same joining step, in recursive form, and
-they state in print that their approach differs from the grid sweep.  We
+they note~\citep[arXiv version, footnote~1]{cai2022cycles} that their approach
+differs from the grid algorithm of \citet{bousquetmelou2005saw}.  We
 therefore claim only the problem-specific statements of
 Section~\ref{sec:discussion}.
 

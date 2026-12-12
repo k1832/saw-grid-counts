@@ -115,8 +115,9 @@ a value below the provisioned range, the product of the eighteen smallest
 moduli, so the reconstruction tool reports it as consistent and the two
 redundant moduli have nothing to correct.  The value has 502 bits against the
 558 bits of the provisioned range, a margin of 56 bits, nearly two moduli.  It
-matches the published $\sawcount{26}$ digit for digit.  To our knowledge this is
-the first independent reproduction of that term.
+matches the published $\sawcount{26}$ digit for digit.  The campaign finished
+on 7 September 2026, and to our knowledge this is the first independent
+reproduction of that term.
 
 Three columns of Table~\ref{tab:a26-passes} are also cross-checks.  Every
 pass wrote the same number of bytes, the number that the write formula,
@@ -430,13 +431,16 @@ cycle term, this catches only gross errors.
 %% three crt.txt values; the second differences fall smoothly from i = 4 on.
 
 In the work we surveyed, each new record term came from a single program,
-validated, when at all, by reproducing previously published smaller
-terms~\citep{jensen1999polygons,iwashita2012zdd,iwashita2013grid,pettersson2014hamiltonian}.
+validated, when at all, by reproducing smaller terms computed
+earlier~\citep{jensen1999polygons,iwashita2012zdd,iwashita2013grid,pettersson2014hamiltonian}.
 Pettersson also checked that the reconstructed value does not change when a few
 more moduli are computed than the value needs~\citep[Sec.~4]{pettersson2014hamiltonian}.
 Several papers state no validation~\citep{bousquetmelou2005saw,jensen2003parallel,clisby2012transfer}.
-The one independent recomputation we found is Iwashita et al.'s confirmation of
-Spaans's terms $\sawcount{23}$ to $\sawcount{25}$~\citep[Sec.~5]{iwashita2013grid}.
+Before our campaigns, the one independent recomputation we found is Iwashita
+et al.'s confirmation of Spaans's terms $\sawcount{23}$ to
+$\sawcount{25}$~\citep[Sec.~5]{iwashita2013grid}.  In late 2026, its author
+reports, the program behind $\sawcount{28}$ matched $\sawcount{24}$ to $\sawcount{26}$ modulo
+several primes and $\sawcount{27}$ modulo one~\citep{fujiishi2026blog,oeis:A007764history}.
 
 \begin{table}[t]
 \caption{The eight passes that reconstruct \seq{A003763}(14), the Hamiltonian
@@ -596,8 +600,8 @@ not apply to us.  The \seq{A003763}(14) passes wrote to two Samsung PM983 drives
 rating for that drive from its manufacturer, so the table gives bytes per drive
 only.  The two KIOXIA CD7-R drives of the $\sawcount{27}$ server also split the
 writes evenly, so each took about 343\,TB of the 685.5\,TB.  Their
-manufacturer's rating, one drive write per day for five
-years~\citep{kioxia:cd7r}, gives 7\,008\,TB per drive, so each used 4.9\% of
+manufacturer's rating, one drive write per day over a
+five-year warranty~\citep{kioxia:cd7r}, gives 7\,008\,TB per drive, so each used 4.9\% of
 it.
 
 The drives' own counters agree with the even split.  Between readings during

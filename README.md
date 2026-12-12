@@ -111,7 +111,8 @@ the paper's timeline figure keeps the values from the private history.
   the only ground truth. The paper's provisioning rule (Section 5) is the
   public statement of the first. `engine-rs/README.md` and some comments
   still give the brief's early plan of 19 + 2 primes for a(28). Under the
-  paper's rule a(28) needs 20 + 2 (Section 9).
+  paper's rule (Section 9), a(28) needed 20 + 2 while it was a new term,
+  and 19 + 2 now that it is published.
 - **Verdict wording.** When the campaigns ran, `rnscheck` named the brief as
   the source of its "2 redundant" assumption, and its located-fault message
   stated only one of its two hypotheses. It now states both, as the paper does:

@@ -2,19 +2,31 @@
 %% Give prior work its full due, never mischaracterise a system, mark any cell
 %% whose source we have not read directly, and caveat wall clock in the caption.
 %% Cells filled 2026-12-12 from a check of the cited sources: D(9)
-%% figures are from arXiv:2304.03039v3 (Sec. 4: 47'000 FPGA hours, about 3
-%% months real-time, an estimate from throughput; no memory figure), because
-%% the cited TRETS version could not be fetched.  Q(27): the article went
+%% figures are from the TRETS text (Sec. 7; Wayback capture of 2024-12-11 of
+%% dl.acm.org/doi/10.1145/3674147): 47,000 FPGA hours, about 3 months real
+%% time on up to 32 FPGAs, derived from throughput; no memory figure.
+%% Internal checks in Sec. 8.  Q(27): the article went
 %% online before the count finished, so the count and the duration come from
-%% the project page (preusser2016q27), which gives no memory figure.
+%% the project page (preusser2016q27), which gives no memory figure.  Q(27)
+%% raw data: 29 chunks of 69,796,924 subproblem counts, offered at
+%% thomas.preusser.me/q27/index.php (Wayback 2025-06-29); chunk files not
+%% archived; host unreachable 2026-12-12.
+%% Iwashita row: 1.4 TB and 3 weeks are the a(27) trial run and projection
+%% (TR 13-64 Sec. 5); 30 cores are the a(26) runs.
+%% Fujiishi row: results/27/res.txt of fukashigi-challenge (8 x H200, 141 GB
+%% each nominal, "150.1 GB" in the log; 38 primes, one per pass, 695-697 s
+%% each, 7.3 h summed; start 2026-11-26T17:01Z, "finished 38/38
+%% 2026-11-27T06:33:12Z", 13.5 h with spot interruptions; "leave_one_out
+%% 38/38").  Checks of a(24)-a(27): blog (several primes) and OEIS history
+%% #144 (a(27) modulo 65521).
 %% Gerrymander (arXiv:2211.14482v2, Sec. 3): no check of the new terms is
 %% reported; values and part of the source code are on their GitHub.
 \section{How this compares with neighbouring records}
 \label{sec:comparison}
 
-Table~\ref{tab:comparison} places this work beside seven efforts of
-similar ambition.  Two are the closest grid
-enumerations~\citep{iwashita2013grid,clisby2012transfer}, and two count
+Table~\ref{tab:comparison} places this work beside eight efforts of
+similar ambition.  Three are the closest grid
+enumerations~\citep{iwashita2013grid,fujiishi2026,clisby2012transfer}, and two count
 different objects on the same
 lattice~\citep{pettersson2014hamiltonian,guttmann2023gerrymander}.  The others
 are the ninth Dedekind number $D(9)$~\citep{vanhirtum2024d9,jaekel2023d9}, the
@@ -34,14 +46,16 @@ into separately checkable pieces, or a check inside the computation itself.
 \caption{Neighbouring records and their evidence.  ``Verification'' is what the
 authors did to gain confidence in a \emph{new} result, not in values someone
 had already published.  ``Evidence'' is what a third party can inspect without
-recomputing.  Wall clock shows only the scale of each undertaking.  It is not
-comparable across table rows, because the problems, the years and the hardware
-differ.  Where a source gives processor time and no wall clock, the table cell says so.
-A dash marks a figure the source does not give.  FPGA (field-programmable gate
-arrays, reconfigurable hardware) stands in place of a core count.  PrimeGrid
-runs on volunteer computers whose number the source does not give, written
-``many''.  Our rows give the memory and physical cores of one machine of
-Table~\ref{tab:hardware}, and wall clock per pass.  Each pass of
+recomputing.  Wall clock shows only the scale of each undertaking.  Rows are not
+comparable, because problems, years and hardware differ.  Cells mark processor
+time where wall clock is absent.  For Iwashita et al., memory and wall clock are
+for $\sawcount{27}$ (a trial run and a projection) and cores for $\sawcount{26}$.
+A dash means unstated.  FPGA (field-programmable gate arrays, reconfigurable
+hardware) and GPU (graphics processors) stand in place of a core count.  For
+Fujiishi, memory is GPU memory.  PrimeGrid runs on what its source calls
+hundreds of thousands of computers, written ``many''.  Our rows give one
+machine's memory and physical cores (Table~\ref{tab:hardware}) and wall clock
+per pass.  Each pass of
 $\sawcount{26}$ had its own cloud machine, except passes 0 and 1, which shared
 one.  The $\sawcount{27}$ and \seq{A003763}(14) servers each ran their passes
 one after another.}
@@ -55,7 +69,11 @@ Work & Result & Memory & Cores & Wall clock & Verification & Evidence \\
 Iwashita et al.\ 2013
   & $\sawcount{26}$, $\sawcount{27}$ & 1.4\,TB & 30 & 3 weeks (projected)
   & recomputed terms others had published
-  & one redundant modulus, in a script, undocumented \\
+  & the released program, no logs \\
+Fujiishi 2026
+  & $\sawcount{28}$ & 1.2\,TB & 8 GPU & 13.5\,h
+  & any 37 of its 38 residues give the same value
+  & program, binaries, residues, logs \\
 Clisby and Jensen 2012
   & polygon series & 2.5\,TB & to 1000 & 25\,000 hours of processor time
   & none reported
@@ -64,23 +82,25 @@ Pettersson 2014
   & \seq{A003763}, $26 \times 26$ vertices & 160\,GB & --- & 3 core-years of processor time
   & small cases agree, and adding moduli does not change the value
   & none published \\
+%% 23 x 23 vertices = GJ's L = 22 (an L x L square of cells), the largest
+%% G_L(q); GJ Sec. 3.
 Guttmann and Jensen 2023
   & \seq{A348456}, $23 \times 23$ vertices & under 1\,TB & 48 & 4\,h each
   & none reported
   & none.  The values and part of the source code are public \\
 Van Hirtum et al.\ 2024
-  & $D(9)$ & --- & FPGA & 47\,000 FPGA hours, about 3 months (estimated; arXiv version)
-  & a concurrent computation by another group
+  & $D(9)$ & --- & FPGA & 47\,000 FPGA hours, about 3 months (their estimate)
+  & internal checks, and a concurrent computation by J\"akel
   & $4.9 \times 10^{8}$ sub-results, each checkable \\
 Preu\ss er and Engelhardt 2017
   & $Q(27)$ & --- & FPGA & about a year
   & none at the time.  An independent recomputation, reported nine years later
     in a preprint, reproduced the total
-  & none published \\
+  & $2.0 \times 10^{9}$ subproblem counts, now offline \\
 PrimeGrid, with the scheme of Li and Gallot 2022
-  & record-size probable primes & --- & many & ---
-  & an in-computation check, and a certificate checked far faster than a
-    second computation
+  & a search for record-size primes & --- & many & ---
+  & a certificate, built on an in-computation check, checked far faster than
+    a second computation
   & the certificate \\
 \midrule
 This work
@@ -103,16 +123,28 @@ This work
 \end{tabular}
 \end{table}
 
-The two rows closest to our problem carry little inspectable evidence.  As
-far as we can determine, neither of the two terms Iwashita et al.\ computed had
-been independently recomputed before this work, and our campaigns reproduce
-both.
+The two older rows closest to our problem carry little inspectable evidence.
+As far as we can determine, neither of the two terms Iwashita et al.\ computed
+had been independently recomputed before this work, and our campaigns
+reproduce both.
+
+The newest row is the closest in problem and the furthest in design.
+Fujiishi's program holds the whole count array of $\sawcount{28}$ in the
+memory of eight graphics processors and finishes one prime in about 12
+minutes, 7.3 hours of computing for all 38~\citep{fujiishi2026}.  It publishes its program, binaries, residues
+and logs.  Its check is one redundant modulus, which detects a wrong residue
+but cannot locate it, and it has no read-back digests or re-execution.  Its
+author reports that the program matched $\sawcount{24}$ to $\sawcount{26}$
+modulo several primes and $\sawcount{27}$ modulo
+one~\citep{fujiishi2026blog,oeis:A007764history}, in work dated from late
+November 2026, after our campaigns had finished.  To our knowledge, no second program has
+yet recomputed $\sawcount{28}$ or $\sawcount{29}$.
 
 The integrity design we adopt is not new in computing at large.  Distributed
 prime searches, PrimeGrid among them, have stronger mechanisms, deployed at far
-greater scale.  GIMPS, another such search, runs the Gerbicz check, an
-in-computation check, on the first primality test of each candidate, and has
-replaced double-checking, a second test of each result, with
+greater scale.  GIMPS, another such search, began using the Gerbicz check, an
+in-computation check, for first primality tests in 2018, and has begun
+replacing double-checking, a second test of a result, with
 proofs~\citep{gimps:math,gimps:news2020}.  Our claim of novelty
 (Section~\ref{sec:intro}) is therefore about where such a design has been
 applied.

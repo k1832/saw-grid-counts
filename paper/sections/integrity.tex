@@ -11,15 +11,15 @@ We defend against random hardware faults: a processor that occasionally
 computes a wrong result, a memory word that flips, a byte that changes on disk
 between the phase that writes it and the phase that reads it.  Fleet studies
 find processor cores that return wrong answers, sometimes
-reproducibly~\citep{dixit2021sdc,hochschild2021cores,wang2023sdc}.  In a large server fleet, more than 8\% of
-memory modules were affected by errors per year~\citep{schroeder2009dram}.  A
+reproducibly~\citep{dixit2021sdc,hochschild2021cores,wang2023sdc}.  In a large server fleet with error-correcting memory, more than 8\% of
+memory modules saw at least one correctable error per year~\citep{schroeder2009dram}.  A
 study of 1.53 million hard disk drives over 41 months found more than
-400\,000 checksum mismatches, data the drive returned changed without
-reporting an error~\citep{bairavasundaram2008corruption}.  Those were hard
+400\,000 checksum mismatches, blocks read back changed with no error reported
+by the drive~\citep{bairavasundaram2008corruption}.  Those were hard
 disks, not the solid-state drives we used.
 
 Such faults matter at campaign scale.  The ten passes that reproduce
-$\sawcount{27}$, the largest known term of \seq{A007764}, took 34.7 days of
+$\sawcount{27}$, the largest term we reproduce, took 34.7 days of
 wall clock, $1.85 \times 10^{15}$ transitions and 685.5\,TB of writes
 (Section~\ref{sec:results}).  The campaigns that reconstruct $\sawcount{26}$,
 $\sawcount{27}$ and \seq{A003763}(14) ran on rented machines with
@@ -36,26 +36,26 @@ Section~\ref{sec:discussion} returns to both.
 
 Three older lines of work bear on the mechanisms below.  Algorithm-based fault
 tolerance builds checksums into the algorithm itself, starting with matrix
-operations~\citep{huang1984abft}.  Memory checking tests that a memory returns
-what was stored in it, at far less cost than re-reading
-everything~\citep{blum1994memories}.  Certifying algorithms emit something a
+operations~\citep{huang1984abft}.  Memory checking tests that an unreliable memory
+returns what was stored in it, using only a small amount of trusted
+memory~\citep{blum1994memories}.  Certifying algorithms emit something a
 reader can check~\citep{mcconnell2011certifying}.
 
 The nearest prior work in practice is distributed primality search, which
 replaced a second, independent computation of every result, judged too
 expensive, with a cheap check inside the computation and a certificate
-checked far faster than the computation.  GIMPS adopted the
-in-computation check, due to Gerbicz, in late 2017 and used it for the first
-test of each candidate from 2018~\citep{prime95:whatsnew,gimps:math}.  In 2020
-it replaced the second test of each result with a proof, based on a scheme of
-Pietrzak~\citep{pietrzak2019vdf}, that is verified at a small fraction of the
+checked far faster than the computation.  GIMPS added the
+in-computation check, due to Gerbicz, to its software in version 29.4 and
+began using it for first tests in 2018~\citep{prime95:whatsnew,gimps:math}.
+In 2020 it began replacing the second test of such a result with a proof, based
+on a scheme of Pietrzak~\citep{pietrzak2019vdf}, that is verified at a small fraction of the
 cost of a second test~\citep{gimps:math,gimps:news2020}.  PrimeGrid, another
 distributed prime search, deployed a generalization of the proof scheme to
 other exponents~\citep{li2022modexp}.
 
 The Gerbicz check relies on the multiplicative structure of modular
 exponentiation, which lets a product of checkpoint values be computed two ways
-and compared.  Our sweep has no such structure, so the check does not carry
+and compared~\citep[Sec.~1.1]{li2022modexp}.  Our sweep has no such structure, so the check does not carry
 over.  Each layer of the sweep is, however, a linear map on the count array
 modulo $p$, so the checksums of algorithm-based fault
 tolerance~\citep{huang1984abft} apply.  In its plain form such a checksum
@@ -71,7 +71,7 @@ A randomized weighting in the manner of
 Freivalds~\citep{freivalds1977probabilistic} also detects misrouted counts, but
 evaluating it re-derives the successor of every state, repeating the index
 computation of the layer itself.  Sparse checksum schemes afford this by
-computing the weighted column vector once per matrix and reusing it across
+computing column checksums once per matrix and reusing them across
 iterations~\citep{scholl2016sparse}, but our sweep has a different matrix for
 each layer and stores none.  We implemented neither checksum, have not
 measured their cost in the engine, and sample re-executions instead.
@@ -192,7 +192,7 @@ Redundant moduli & one wrong residue among $\lanes$, located if the value
 \paragraph{The manifest.}
 Every run of a pass appends to the pass's manifest, a plain-text file flushed
 to disk as it grows.  Each manifest line ends with a \emph{chaining value}, a
-BLAKE3 hash of the previous line's chaining value and this line's text, so a
+BLAKE3 hash~\citep{oconnor2020blake3} of the previous line's chaining value and this line's text, so a
 later edit to any line is visible.  Every digest of the integrity layer uses
 this same cryptographic hash.  The lines record the pass's
 parameters, every resume and the point it rewound to, the residues the pass
@@ -239,7 +239,7 @@ from its remainders whenever the integer is below the product of the moduli.
 All the counts of paths and polygons on lattices that we surveyed compute
 with residues in this way, mainly to fit large numbers into machine words,
 though their moduli are not always prime, only free of common
-factors~\citep{clisby2012transfer,iwashita2013grid}.  Conway notes in
+factors~\citep{clisby2012transfer,ggcount}.  Conway notes in
 passing that it also gives some redundancy, because a fault in one modulus
 usually produces a large inconsistency~\citep[Sec.~6.1]{conway2017design}.
 Redundant residue number systems, which use more moduli than the value needs so
@@ -250,7 +250,7 @@ Our part is to make that redundancy systematic.  Two redundant moduli are fixed
 in advance by the provisioning rule below, the result
 is read as an error-correcting code under stated hypotheses, and the
 reconstruction tool reports the verdict.  The decoding is
-standard~\citep{krishna1992rrns}.  Let $\rnsrange$, the \emph{provisioned
+standard~\citep{barsi1973rrns,krishna1992rrns}.  Let $\rnsrange$, the \emph{provisioned
 range}, be the product of the $\lanes - 2$ smallest moduli.  If the
 reconstruction from all $\lanes$ residues is below $\rnsrange$, the set is
 consistent.  Otherwise the tool reconstructs from each subset of

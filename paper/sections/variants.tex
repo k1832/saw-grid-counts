@@ -23,18 +23,19 @@ transition rule.  Adapting
 a program for self-avoiding walks to related counts is not new.  The 2013
 report modified its program to count all cycles,
 \seq{A140517}~\citep[Sec.~5]{iwashita2013grid}.
-%% BMGJ 2005 section numbers differ between arXiv versions: v1 (14 Jun 2005,
-%% lit/bmgj2005.txt) numbers the results Section 5, v2 (Sep 2005, the version
-%% arxiv.org serves) numbers them Section 3.  The journal numbering is unchecked.
-\citet[arXiv v1, Sec.~5]{bousquetmelou2005saw} counted the walks crossing a
+%% BMGJ 2005 section numbers differ between arXiv versions: v2 (15 Sep 2005,
+%% reorganised after refereeing, the version arxiv.org serves) numbers the
+%% results Section 3; v1 (14 Jun 2005, lit/bmgj2005.txt) numbered them
+%% Section 5.  The journal numbering is unchecked.
+\citet[arXiv v2, Sec.~3]{bousquetmelou2005saw} counted the walks crossing a
 square by length up to 18 vertices per side, and their Table~6 gives counts of
 Hamiltonian paths, the longest of those walks, up to 17 vertices per side.
 
 Hamiltonian cycles have also been counted on grids of fixed width and any
 length.  \citet{stoyan1995hamiltonian} build one finite automaton per width.
 \citet{blanco2026hamiltonian} recently implemented their method and give
-generating functions for widths 2 to~10.  The only square grid whose count they
-state has $10 \times 10$ vertices.
+generating functions for widths 2 to~10.  The only square grid whose count their
+article states has $10 \times 10$ vertices.
 
 Below are the rule changes, the parity facts that decide which grid sizes have
 any solutions, and one mistake that produced a plausible wrong value.
@@ -99,7 +100,7 @@ the number of vertices, and hence of vertices per side, is odd.  At the other
 sizes the sweep returns zero.  There \seq{A121788}, indexed by cells per side,
 lists what its database entry calls ``crossing Hamiltonian
 walks''~\citep{oeis:A121788}: at these sizes, the paths between opposite
-corners that visit all but one vertex, as Table~6 of
+corners that visit all but one vertex, as Section~9 of
 \citet{bousquetmelou2005saw} defines them.  Our rule does not count them.  At
 the odd sizes the two sequences agree: for $i \ge 1$,
 $\seq{A001184}(i) = \seq{A121788}(2i)$.  A closed path
@@ -173,8 +174,9 @@ size~\citep[Sec.~5]{iwashita2013grid}.  The next term of \seq{A140517}, on
 $28 \times 28$ vertices, would need the array of our cycle campaign and, we
 expect, about half the work per pass of $\sawcount{28}$, though we have not
 measured its transitions.  It is within reach of the same kind of server, and
-we did not attempt it.  The computation for the gerrymander sequence carries a
-polynomial in the area with each state, so its array is larger than the cycle
-array~\citep{oeis:A348456,guttmann2023gerrymander}.  Self-avoiding walks
+we did not attempt it.  The computation for the gerrymander
+sequence~\citep{oeis:A348456} carries a polynomial in the area with each
+state~\citep{guttmann2023gerrymander}, so its array is larger than the cycle
+array.  Self-avoiding walks
 contained in a square rather than crossing it are a further
 variant~\citep{guttmann2022within}.

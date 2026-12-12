@@ -16,8 +16,8 @@
 Take a grid of $3 \times 3$ vertices.  A self-avoiding walk from the
 top-left corner to the bottom-right corner (the start corner and the end
 corner) is a path along grid edges that never visits a vertex twice.  There are
-twelve of them.  On a grid of $27 \times 27$ vertices, the largest on which
-they have been counted, their number has 164 digits, so no method that touches
+twelve of them.  On a grid of $27 \times 27$ vertices, the largest in this
+paper, their number has 164 digits, so no method that touches
 one walk at a time can finish.
 
 A sweep of the grid does scale.  It visits the vertices row by row, left to
@@ -44,7 +44,7 @@ the whole count array once.  Two questions remain hard at that size: where to
 keep a count array of terabytes, and how to know that the arithmetic on it is
 right.  They are the subject of this paper.
 
-\subsection{Why reproduce the last term, and why the evidence behind it is thin}
+\subsection{Why reproduce the 2013 terms, and why the evidence behind them is thin}
 
 The walk counts form sequence \seq{A007764} of the On-Line Encyclopedia of
 Integer Sequences, the sequence database~\citep{oeis:A007764}.  We write
@@ -53,13 +53,13 @@ are the data for a fitted growth law: the counts are believed to grow like
 $\growth^{\Ncells^2+b\Ncells+c}\Ncells^{g}$, where $\Ncells = \nverts - 1$ is
 the number of cells per side, and the shape and its constants,
 $\growth = 1.7445498$ and three more, $b$, $c$ and $g$, were fitted to the
-known terms~\citep{guttmann2022domain}.  The
+known terms and to further terms extrapolated from them~\citep{guttmann2022domain}.  The
 fit estimates the bit length of a term before it is computed, which
 Section~\ref{sec:integrity} uses to size a computation of a new term.
 
-The sequence has not gained a term in thirteen years, and as far as we
-can determine, before this work its largest term had been computed only once.
-Recomputing it on modest current hardware shows how far such hardware can push
+From 2013 until December 2026 the sequence gained no term.  As far as we
+can determine, before this work the largest term of that period,
+$\sawcount{27}$, had been computed only once.  Recomputing it on modest current hardware shows how far such hardware can push
 exact enumeration, and gives the published value an independent check.  Our
 program, the \emph{engine}, also counts Hamiltonian paths and cycles, those
 that visit every vertex~\citep{oeis:A001184,oeis:A003763}, after small changes
@@ -67,42 +67,50 @@ to its \emph{transition rule}, the rule that gives each frontier state's
 successors (Appendix~\ref{app:rule} writes it out), and we report new terms
 of both.
 
-According to the database entry~\citep{oeis:A007764}, the terms up to
+According to the database entry and its revision
+history~\citep{oeis:A007764,oeis:A007764history}, the terms up to
 $\sawcount{12}$ were computed by Van Rosendale in 1981 and $\sawcount{13}$ by
 Knuth in 1995, and \citet{bousquetmelou2005saw} extended the sequence to
 $\sawcount{20}$.  Iwashita, Kawahara and Minato computed $\sawcount{21}$ and
 $\sawcount{22}$ in 2012~\citep{iwashita2012zdd}.  Spaans computed
 $\sawcount{23}$ to $\sawcount{25}$ with an independent program that was never
-written up~\citep{spaans2013}.  The last two, $\sawcount{26}$ and
-$\sawcount{27}$, were computed by \citet{iwashita2013grid} with a program they
-released~\citep{ggcount}.  Their technical report, the 2013 report,
-describes the smaller computation, on 30 cores of a server with 1.5\,TB of
-memory.  One trial computation of the larger term, on the same machine, used
-1.4\,TB of resident data, and the whole was projected at roughly six hundred
-core-days.  The larger term reached the sequence database seven months after
-the report, and as far as we can determine it was never written up.
+written up~\citep{spaans2013}.  Iwashita and colleagues computed the next
+two, $\sawcount{26}$ and $\sawcount{27}$, and released their
+program~\citep{ggcount}.  Their technical report, the 2013
+report~\citep{iwashita2013grid}, describes the smaller computation, on 30
+cores of a server with 1.5\,TB of memory.  The database credits the larger
+term to Iwashita.  One trial run toward it, on the same machine, used
+1.4\,TB of memory, and the report projected three weeks for the whole.  The
+larger term reached the sequence database nearly seven months after the
+report, and as far as we can determine it was never written up.
 \citet{guttmann2022domain} later wrote their own version of the report's
 method and counted walks spanning a square and polygons crossing it on grids of up to 27 vertices per
 side, but for \seq{A007764} itself they analysed the published terms and do
-not report recomputing them.
+not report recomputing them.  In December 2026, after our campaigns had
+finished, Fujiishi added $\sawcount{28}$, computed on graphics processors that
+held the whole count array in their own memory, and with Hamada
+$\sawcount{29}$~\citep{fujiishi2026}.  Section~\ref{sec:comparison} compares that work
+with ours.
 
 The 2013 report's only correctness argument is that earlier terms were
 recomputed and matched.  As in the other lattice enumerations we surveyed, the
 released program computes each count modulo several numbers, no two with a
 common factor, the \emph{moduli}, and rebuilds the value from the remainders,
-the \emph{residues}.  Its moduli are not all prime, while ours are.  Its driver adds a mechanism
-the report does not mention: it computes one modulus more than its upper bound
-on the value needs and prints the value only if adding that redundant modulus
+the \emph{residues}.  Its moduli are not all prime, while ours are.  Its driver adds a
+mechanism the report does not mention: it computes one modulus more than its
+upper bound on the value needs, and prints the value each time an added modulus
 leaves the reconstruction unchanged.  One redundant modulus can notice a wrong
 residue but not say which one.  To our
-knowledge, no other program had recomputed the larger term, and the record
-computation had no released data or logs for others to check.  Before this work, the public
-evidence for the current record was a 164-digit decimal number in a table of
-values.
+knowledge, before our campaigns no other program had recomputed
+$\sawcount{27}$, and its 2013 computation had no released data or logs for
+others to check.  Until then, the public evidence for $\sawcount{27}$ was a
+164-digit decimal number in a table of values.
 
 As far as we can determine, publishing a record with no data or logs is
-common practice rather than an oversight (Section~\ref{sec:comparison}).
-Scale is the reason to change it.  On
+common practice rather than an oversight, and the December 2026 terms, released
+with their program, residues and logs, are a recent exception
+(Section~\ref{sec:comparison}).
+Scale is the reason to change that practice.  On
 consumer hardware such as our desktop, a computation of this size would stream
 hundreds of terabytes through memory without error-correcting codes over
 several weeks, and a field study of a large server fleet found memory error
@@ -112,8 +120,8 @@ $\sawcount{27}$ and the new Hamiltonian cycle count ran on rented machines
 that have error-correcting memory, by our own reading for the $\sawcount{27}$
 server and by the providers' statements for the others (Table~\ref{tab:ecc}).
 That memory does not protect against processors that compute wrong results,
-sometimes reproducibly, at rates that are not negligible at this
-scale~\citep{dixit2021sdc,hochschild2021cores,wang2023sdc}, or against storage
+sometimes reproducibly, at low but not negligible
+rates~\citep{dixit2021sdc,hochschild2021cores,wang2023sdc}, or against storage
 that corrupts data silently~\citep{bairavasundaram2008corruption}.
 
 One remedy is to run the computation twice and compare.  That doubles the
@@ -143,7 +151,8 @@ A \emph{pass} is one sweep of the grid carrying one or two residues, a
 
 \begin{enumerate}
 \item \textbf{To our knowledge, the first independent reproductions of
-  $\sawcount{26}$ and $\sawcount{27}$} (Section~\ref{sec:results}).  They are
+  $\sawcount{26}$ and $\sawcount{27}$} (Section~\ref{sec:results}), finished
+  in September and October 2026.  They are
   independent in code, hardware and arithmetic.  The engine follows the
   method of the 2013 report, which Section~\ref{sec:report2013} credits.
 \item \textbf{Four new terms of two Hamiltonian sequences}
@@ -155,14 +164,18 @@ A \emph{pass} is one sweep of the grid carrying one or two residues, a
   sizes, and modulo one or more primes at larger ones.
 \item \textbf{A sweep that keeps its count array on disk}
   (Section~\ref{sec:engine}).  It builds on an invariant that earlier
-  in-memory parallel programs
-  use~\citep{jensen2003parallel,guttmann2022domain}: a layer can change whether
-  a frontier vertex is a loose end only at the vertices its edge touches.  We
+  programs
+  use~\citep{conway1993algebraic,jensen2003parallel,guttmann2022domain}: a layer can change whether
+  a frontier vertex is a loose end only at the vertices its edge touches.
+  \citet{conway1993algebraic} already proposed and tested a scheme that uses it
+  to keep the count array on disk, read and written in order once for every
+  vertex added.  We
   process each grid row in two \emph{phases}, over the columns left of a fixed
   \emph{split column} and over the rest.  In each phase the states fall into
   groups that no layer of the phase moves a state out of, and the array is ordered so that every read and
   every write is contiguous and no reshuffling step is needed.  We call this
-  the \emph{disk schedule}.  The engine's count of bytes written per pass
+  the \emph{disk schedule}.  It reads and writes the array twice per grid row
+  instead of once per vertex.  The engine's count of bytes written per pass
   equals a formula, eq.~\eqref{eq:iobudget}, and the drives' own counters on
   one server read 0.995 times that count.
 \item \textbf{An integrity layer with a stated fault model and a measured
@@ -185,7 +198,7 @@ A \emph{pass} is one sweep of the grid carrying one or two residues, a
   the same positions.  After preliminary experiments, \citet{iwashita2013grid}
   judged that the alternative ``might be at a disadvantage'' in running time,
   without publishing numbers.  We state and prove which pairs the joining step
-  must count, and we supply the numbers.  Done pair by pair, at the next term
+  must count, and we supply the numbers.  Done pair by pair, at $\sawcount{28}$
   the joining step would cost about three orders of magnitude more than the cut
   saves, and by our count a faster evaluation still costs about 28 times what the
   cut saves.
@@ -203,7 +216,8 @@ value for which a wrong residue can be located, so the reconstruction tool,
 which rebuilds the value from the residues, warned.  As for every reproduced
 term, the bound on the value that locating a wrong residue needs comes from
 the published value (Section~\ref{sec:integrity}).  To our knowledge, no
-earlier computation of a term of \seq{A007764} carried an in-computation integrity layer with a stated
+other computation of a term of \seq{A007764}, including those of December 2026,
+carried an in-computation integrity layer with a stated
 fault model and a measured detection cost (Section~\ref{sec:comparison}).
 
 To our knowledge none of the four Hamiltonian terms has been published
@@ -225,17 +239,20 @@ We do not prove that our value is correct.  The integrity layer is built to
 detect, with high probability, a random fault that changes the value, mainly
 through the redundant moduli.  We measure its cost, not its detection probability
 (Section~\ref{sec:discussion}).  Some computational results come with a
-stronger guarantee: a proof that a separate, formally verified program
-checks~\citep{bryant2023cpog,bbchallenge2025bb5}.  Ours does not.
+stronger guarantee: a proof checked by a separate, formally verified
+program~\citep{bryant2023cpog} or by a proof assistant~\citep{bbchallenge2025bb5}.
+Ours does not.
 
-We claim no component of the integrity layer as new.  Chained hashes over checkpoints
-are folklore.  Computing with more moduli than the value needs, so that errors
+We claim no component of the integrity layer as new.  Chaining hashes, so
+that each link carries a hash of the one before, goes back at least to
+\citet[Sec.~5.1]{haber1991timestamp}.  Computing with more moduli than the value needs, so that errors
 can be detected, has been studied since the 1960s as the redundant residue
 number system~\citep{watson1966selfchecked,mandelbaum1972residue,barsi1973rrns},
 and its theory is standard~\citep{krishna1992rrns}.  In the work we surveyed,
 moduli serve mainly for precision~\citep{clisby2012transfer}, and where redundant moduli appear, in
-\citet[Sec.~4]{pettersson2014hamiltonian} and in the released driver of the
-2013 program~\citep{ggcount}, they detect a wrong residue and do not locate one.
+\citet[Sec.~4]{pettersson2014hamiltonian}, in the released driver of the
+2013 program~\citep{ggcount} and in the December 2026
+computations~\citep{fujiishi2026}, they detect a wrong residue and do not locate one.
 Our claim is the systematic use of that redundancy: moduli fixed in advance
 from the bit length of the value, obtained independently before the campaign, stated hypotheses
 under which a wrong residue is located, and a reconstruction tool that
@@ -260,8 +277,7 @@ used.  ``Confirmed'' means that the separately written Hamiltonian program
 (Table~\ref{tab:programs}) computed the same value modulo two primes, and
 ``engine alone'' that only the engine has computed it.  The test machine is
 the hosted machine that runs the test suite on every change pushed to the
-repository.  The $\sawcount{28}$ row sizes the next term, which we do not
-compute.}
+repository.}
 \label{tab:scoreboard}
 \footnotesize
 \setlength{\tabcolsep}{3pt}
@@ -284,9 +300,9 @@ $\sawcount{26}$, reproduction
   & residues & disk & measured, matches the published value & rented \\
 $\sawcount{27}$, reproduction
   & residues & disk & measured, matches the published value & rented \\
-Size of the next term, $\sawcount{28}$, from the growth law
+Size of $\sawcount{28}$ from the growth law
   of~\citet{guttmann2022domain}, $\log_{10} = 176.039$, so 177 digits
-  & --- & --- & predicted & --- \\
+  & --- & --- & predicted.  The published value has $\log_{10} = 176.0385$ & --- \\
 New \seq{A001184} terms
   & residues & memory & measured, two confirmed, one engine alone & desktop \\
 \seq{A003763} reproductions

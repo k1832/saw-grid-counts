@@ -10,7 +10,7 @@ the state's entry in the count array by ranking the code, that is, by mapping
 each valid code to its own position, with the minimal perfect hash of
 \citet[Sec.~4.2]{iwashita2013grid} (Section~\ref{sec:background}): a base
 offset plus one table lookup per half of the code.  At the frontier width of
-$\sawcount{28}$, the next term, the lookup tables take 3.4\,GiB of address space, where a GiB is $2^{30}$ bytes and a MiB
+$\sawcount{28}$, the lookup tables take 3.4\,GiB of address space, where a GiB is $2^{30}$ bytes and a MiB
 is $2^{20}$.  Only about 245\,MiB of it is resident, because the tables are
 written only at valid codes.
 
@@ -96,6 +96,23 @@ redistributions for every column added.  \citet[Sec.~2.6]{guttmann2022domain}
 do the same on shared memory.  Our array is on disk and is read and written
 back in every phase anyway, and its layout (Figure~\ref{fig:layout}) makes both groupings readable from one file
 order, so no redistribution is needed.
+
+Keeping such groups on disk is not new either.
+\citet[Sec.~4]{conway1993algebraic} group the states by which of the slots that
+adding one vertex cannot change hold a loose end, and write the new states into two files that the
+next vertex reads back in order, so that the array stays on disk in nearly
+sequential order and is never sorted.  They tested this scheme and did not use
+it for their results~\citep[Sec.~5]{conway1993algebraic}.  It reads and
+writes the whole array once for every vertex added, $\nverts$ times per grid
+row.  Our phases extend the grouping from one vertex to all the layers of a phase:
+the states are grouped by which of the slots that no layer of the phase can
+change hold a loose end, so one
+traversal of the array serves every layer of the phase, and the array is read
+and written twice per grid row.
+%% Conway, Enting and Guttmann read 2026-12-12 in arXiv hep-lat/9211062v1,
+%% Sec. 4 (pp. 12-13: "partial signature", "two output files ... read from
+%% these two files in order") and Sec. 5 ("implemented and tested, but not
+%% used").
 
 The standard alternative, the hash-based delayed duplicate detection of
 \citet{korf2004frontier}, scatters the states into memory-sized partitions.  By
@@ -409,7 +426,7 @@ time per row is what makes extrapolation to larger grids credible.
 measured: $\sawcount{25}$ on the desktop, the other two from the ten passes of
 Table~\ref{tab:a26-passes} and of Table~\ref{tab:a27-passes}, except that
 ``Written'' is the engine's own byte count, which equals the write formula
-because each phase writes one whole set of states (Section~\ref{sec:cost-term}).  The last row, $\sawcount{28}$, the next term, is the
+because each phase writes one whole set of states (Section~\ref{sec:cost-term}).  The last row, $\sawcount{28}$, is the
 write formula, equation~\eqref{eq:iobudget}, which gives no wall clock.
 ``Files'' is peak disk use, both array files at once.  The $\sawcount{26}$ wall clock is a range because
 some of those machines are interruptible (the provider may reclaim them), and
@@ -466,8 +483,8 @@ the 20\,GiB memory budget.
 
 \begin{table}[t]
 \caption{Plan from the engine's sizing mode at 28 vertices per side for
-$\sawcount{28}$, the next term of \seq{A007764}, and \seq{A003763}(14), which
-we computed, with reading overlapped with computing and spot-check
+$\sawcount{28}$, which we did not compute, and \seq{A003763}(14), which
+we did, with reading overlapped with computing and spot-check
 re-execution at its default rate on.  ``Planned resident'' is the estimate
 at the split column given, not a bound for every split.  The memory budget is in GiB ($2^{30}$
 bytes), as the engine reads it, and other figures in decimal gigabytes (GB).}

@@ -180,7 +180,7 @@ We do not use the half-grid alternative, because its joining step costs more
 than halving the sweep saves.  Done pair by pair, the joining step combines
 every top state with every bottom state of the same occupancy pattern, so its
 cost is quadratic in the number of states with that pattern, which is large on
-large grids (Table~\ref{tab:glue}).  At the next term, $\sawcount{28}$, that
+large grids (Table~\ref{tab:glue}).  At $\sawcount{28}$ that
 would be $2.8 \times 10^{17}$ operations, about nine core-years at $10^9$
 operations a second.  Halving the sweep would save roughly $3 \times 10^{14}$
 transitions a pass, so pair by pair the half-grid alternative loses by about
@@ -260,7 +260,8 @@ $\nverts = 28$ it totals $9.3 \times 10^{15}$ operations, if one multiply-add
 modulo the prime counts as one operation, against $2.8 \times 10^{17}$ pair by
 pair.  That is still about 28 times the $3.3 \times 10^{14}$ transitions the
 half-grid alternative saves (Table~\ref{tab:glue}), so it does not change our
-choice.  We do not claim this way of evaluating the form as new.
+choice.  We do not claim this way of evaluating the form as new: it rests on
+eq.~(6.94) of \citet{difrancesco1997meanders}.
 
 The open question is therefore whether the joining step can be made
 near-linear in the number of states that share one occupancy pattern, at
@@ -308,17 +309,19 @@ not in this paper.
 The integrity layer of Section~\ref{sec:integrity} detects faults, but it
 produces no object that convinces a reader who does not trust the machine.
 
-Large searches have shipped machine-checkable proofs: the satisfiability proofs
+Large searches have shipped machine-checkable proofs: the unsatisfiability proofs
 for Pythagorean triples and for Schur number five split into independently
 checkable pieces~\citep{heule2016pythagorean,heule2018schur}, and verified
 model counting checks a compiled form of the formula with a verified
 checker~\citep{bryant2023cpog}.  Proof logging now reaches enumeration: the
 VeriPB proof system can prove, with a formally verified checker, that a list of
 solutions is complete~\citep{mccreesh2026enumeration}.  Its count, however,
-is the number of solutions logged, and counting without enumerating is left as
-future work.  VeriPB proofs for dynamic programs for optimisation problems cost
-a few lines of proof per state and transition and were checked at a little
-under a thousand states and transitions per second~\citep{demirovic2024dp}.
+is the number of solutions logged.  It can also check that two formulas have
+equally many solutions without listing them, but a complete route to counting
+without enumerating is left as future work.  VeriPB proofs for dynamic programs
+for optimisation problems cost a few lines of proof per state and transition
+and, once rewritten into a simpler format, were checked at a little under a
+thousand states and transitions per second~\citep{demirovic2024dp}.
 Our sweep performs on the order of $10^{15}$ transitions per term at the
 largest size we compute.
 
@@ -330,8 +333,8 @@ a layer~\citep{thaler2013timeoptimal}, one for a sparse
 transition~\citep{setty2020spartan}, lookup arguments, which prove that each
 step's values appear in a fixed table~\citep{setty2023lasso,arun2024jolt}, and
 folding, which combines the claims about many layers into
-one~\citep{kothapalli2022nova}, as already demonstrated for iterated automata
-at scale~\citep{angel2024reef}.  For this
+one~\citep{kothapalli2022nova}, as already demonstrated for iterated
+automata~\citep{angel2024reef}.  For this
 machinery the open question is cost, not feasibility: whether the transition
 table decomposes in the way lookup arguments need, and what one layer costs to
 prove at a frontier width of 28, as in \seq{A003763}(14).
@@ -446,16 +449,27 @@ of $\sawcount{27}$ that ran without interruption peaked at 64.4\,GB
 (60.0\,GiB) resident (Table~\ref{tab:a27-passes}), and none of the passes
 that reconstruct it ran on a 64\,GB machine.  The abandoned cloud attempt at
 $\sawcount{27}$ did run on 64\,GB machines, with smaller units, but none of
-its passes finished (Table~\ref{tab:hardware}).  The second is the next term,
+its passes finished (Table~\ref{tab:hardware}).  The second is
 $\sawcount{28}$, whose plan fits 64\,GB only with spot-check re-execution off
 (Section~\ref{sec:rambound}).
 
-Under the provisioning rule of Section~\ref{sec:integrity}, a campaign for
-$\sawcount{28}$ needs 22 moduli, 20 for the value and 2 redundant
-(Table~\ref{tab:notation}).  With 21, the margin computed from the estimate
-would be only 4 bits, under the one modulus the rule asks of a new term.  At two moduli
-a pass, 22 moduli are eleven passes of 203\,TB each (Table~\ref{tab:budget}),
-about 2.2\,PB written in all.
+When we planned it, $\sawcount{28}$ was a new term.  Under the provisioning
+rule of Section~\ref{sec:integrity}, a campaign for it needed 22 moduli, 20 for
+the value and 2 redundant (Table~\ref{tab:notation}).  With 21, the margin
+computed from the estimate would have been only 4 bits, under the one modulus
+the rule asks of a new term.  Now that the value is published, 21 would do.
+Either way, at two moduli a pass, the campaign is eleven passes of 203\,TB
+each (Table~\ref{tab:budget}), about 2.2\,PB written in all.
+
+$\sawcount{28}$ has since been computed another way~\citep{fujiishi2026}.
+Eight graphics processors with about 150\,GB of memory each held its whole
+count array, as 16-bit residues, and each of 38 primes took about 12 minutes.
+With no disk in the loop, a pass there takes minutes, against days here.  The
+disk schedule is for the opposite case, a machine whose memory is far smaller
+than the array, such as our desktop.
+%% Fujiishi's log results/27/res.txt: "gpu 0 NVIDIA H200 150.1 GB",
+%% "bytes_per_pass 1.041e+12", one prime per pass, "seconds 695-697" per pass,
+%% 38 primes, start 2026-11-26T17:01Z, "finished 38/38 2026-11-27T06:33:12Z".
 %% 22 = 20 + 2 (changed 2026-12-12): log2(10^176.039) = 584.79
 %% bits; with 21 moduli just below 2^31, R = 589.00 bits, a 4.21-bit margin;
 %% with 22, R = 620.00 bits, 35.2 bits.  11 passes = 22 / 2; 11 x 203 TB =
@@ -467,5 +481,6 @@ about 2.2\,PB written in all.
 \paragraph{Generalisation not established.}
 We do not claim that the disk schedule applies to frontier computations in
 general.  It rests on a property of this transition rule
-(Section~\ref{sec:inmemory}), and whether other frontier problems have an
+(Section~\ref{sec:inmemory}), which the related programs of
+Section~\ref{sec:report2013} share, and whether other frontier problems have an
 analogue is future work.
