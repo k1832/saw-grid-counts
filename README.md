@@ -88,15 +88,17 @@ Manifests, logs and the paper name the engine build of each run by a commit
 id, for example `code=engine-rs-0.1.0+git=247b8bb...`. These ids come from the
 project's private working repository. This public history was made from it
 by removing files that are not published. That rewrite kept every commit's
-date and every commit's files under `engine-rs/` as they were. The manifests
-are hash-chained, so they keep the old ids.
+files under `engine-rs/` as they were, and it set every commit's date to the
+release day, so the history shows what changed and in which order, not when.
+The manifests are hash-chained, so they keep the old ids.
 
 `COMMIT-MAP.txt` is written when the public history is made. Each line pairs
 an old id with the public commit whose `engine-rs/` tree is identical (the same
 git tree id), so `git show <public id>` shows the source that a record names.
 A few old commits changed only unpublished files; each of those maps to the
 public commit with the same tree. `tools/timeline/dates.py` looks old ids up in
-this file.
+this file. The few bounds it takes from commit times print as empty here, and
+the paper's timeline figure keeps the values from the private history.
 
 ## Notes on the recorded files
 
