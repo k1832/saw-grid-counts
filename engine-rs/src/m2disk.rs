@@ -52,10 +52,19 @@
 //! snapshots on top. The reader takes a free buffer only once the writer has
 //! released one, which is what pins the depth at one unit each side.
 //!
+//! Inside the reader, a unit's prefix-bucket spans are read
+//! [`RunConfig::io_threads`] at a time rather than one at a time, because a
+//! record-scale unit is thousands of small positioned reads and a disk paid one
+//! request at a time answers in latency rather than in bandwidth
+//! ([`SpanReader`]). The digests do not notice: one span is one whole bucket, so
+//! spreading the spans over threads never splits a bucket's byte stream or
+//! reorders it.
+//!
 //! Nothing a verifier sees moves, and each of the three checks keeps its
 //! ordering premise by construction rather than by luck: the read-back digest
 //! is taken in the reader over the bytes that actually came off the disk in
-//! canonical `(P, S)` order; the audit snapshot is still taken in the compute
+//! canonical `(P, S)` order, one whole prefix bucket per span whichever reader
+//! thread fetches it; the audit snapshot is still taken in the compute
 //! stage from the buffer the reader filled, before the first execution, and the
 //! sampler is still drawn in unit order because the compute stage is one thread
 //! taking a FIFO queue; and the write-side commitment stays in canonical order
@@ -103,7 +112,8 @@ use std::fs::{File, OpenOptions};
 use std::io::Write as _;
 use std::os::unix::fs::FileExt;
 use std::path::{Path, PathBuf};
-use std::sync::mpsc;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Mutex, mpsc};
 use std::time::Instant;
 
 use rayon::prelude::*;
@@ -118,8 +128,17 @@ use crate::manifest::{self, ManifestWriter};
 use crate::state2::Compact;
 use crate::weight::{Mp32, Mp61, Packed2, Weight};
 
-/// Bytes staged per positioned read or write.
+/// Bytes staged per positioned write, and per whole-file digest pass.
 const SLAB_BYTES: usize = 32 << 20;
+
+/// Bytes staged per positioned read, *per reader thread*.
+///
+/// Smaller than [`SLAB_BYTES`] because there are [`RunConfig::io_threads`] of
+/// them: 16 x 4 MiB is the same 64 MiB the one read slab and the one write slab
+/// cost between them before the reads were spread over threads. A span longer
+/// than a slab is read in several ascending passes ([`read_span`]), so the slab
+/// size is a staging choice and never a correctness one.
+const READ_SLAB_BYTES: usize = 4 << 20;
 
 /// A weight that can be stored in a fixed-width little-endian file slot.
 ///
@@ -656,6 +675,17 @@ fn expand<W: DiskWeight>(
 /// (phase A visits ascending suffix windows, phase B reads a whole bucket in one
 /// unit), so the digest a phase derives from its input file is comparable with
 /// the digest the phase that wrote that file committed to.
+///
+/// **Serial on purpose**, unlike [`write_span`]: one of these runs per reader
+/// thread ([`SpanReader::read_unit`]), so the parallelism is across spans rather
+/// than inside one. A nested `par_chunks_mut` here would run on whatever pool
+/// the reader happens to be standing in — the sweep's, which is the thing the
+/// I/O is trying not to wait for — and would let a reader steal another span
+/// while it is half way through this one. A span longer than the staging slab
+/// is read in several ascending passes, so its bytes still reach the hasher in
+/// file order; `update` and `update_rayon` commit to the same digest, which the
+/// run already depends on, since [`array_hash`] chains a bucket in slab-sized
+/// pieces and [`write_unit`] in whole spans and `--resume` compares the two.
 fn read_span<W: DiskWeight>(
     f: &File,
     file_off: u64,
@@ -674,16 +704,11 @@ fn read_span<W: DiskWeight>(
         f.read_exact_at(bytes, file_off + (done * bw) as u64)
             .expect("array read");
         if let Some(h) = hasher.as_deref_mut() {
-            h.update_rayon(bytes);
+            h.update(bytes);
         }
-        dst[done..done + cnt]
-            .par_chunks_mut(1 << 14)
-            .zip(bytes.par_chunks((1 << 14) * bw))
-            .for_each(|(d, s)| {
-                for (dd, ss) in d.iter_mut().zip(s.chunks_exact(bw)) {
-                    *dd = W::read_le(ss, ctx);
-                }
-            });
+        for (d, s) in dst[done..done + cnt].iter_mut().zip(bytes.chunks_exact(bw)) {
+            *d = W::read_le(s, ctx);
+        }
         done += cnt;
     }
     (dst.len() * bw) as u64
@@ -718,55 +743,172 @@ fn write_span<W: DiskWeight>(
     (src.len() * bw) as u64
 }
 
-/// Reads one unit's input spans into `buf`, one positioned span per prefix
-/// bucket, ascending.
+/// One prefix bucket's whole share of a unit: where it lives in the file, the
+/// slice of the unit buffer it fills, and the bucket digest its bytes belong to.
+struct SpanTask<'a, W> {
+    file_off: u64,
+    dst: &'a mut [W],
+    hasher: Option<&'a mut blake3::Hasher>,
+}
+
+/// The reader's staging slabs, and the pool a unit's spans are read on.
 ///
-/// Returns the unit's slot count and the bytes read, and leaves `off` holding
-/// the unit's local offsets in `lay`. The three pipeline stages each recompute
-/// those offsets rather than share one vector: it is a prefix sum over the
-/// unit's chunks — microseconds against the seconds of I/O it addresses — and
-/// sharing it would couple stages that otherwise touch nothing in common.
+/// # Why the spans of a unit are read concurrently
 ///
-/// The read-back digest is taken **here**, over the bytes that actually came
-/// off the disk, in the order they came off: a bucket's bytes reach its hasher
-/// in canonical `(P, S)` order whether this runs on the phase's own thread or
-/// on the pipeline's reader thread, so overlapping the I/O cannot move the
-/// digest.
-#[allow(clippy::too_many_arguments)]
-fn read_unit<W: DiskWeight>(
-    tabs: &ChunkTables,
-    lay: &Layout,
-    unit: Unit,
-    f: &File,
-    buf: &mut [W],
-    off: &mut Vec<u64>,
-    stage: &mut [u8],
-    ctx: W::Ctx,
-    hashers: Option<&mut [blake3::Hasher]>,
-) -> (usize, u64) {
-    let slots = local_offsets(tabs, lay, unit, off) as usize;
-    assert!(
-        slots <= buf.len(),
-        "unit of {slots} slots exceeds the sized buffers"
-    );
-    let mut hashers = hashers;
-    let mut bytes = 0u64;
-    for p in unit.p0..unit.p1 {
-        let lo = off[unit.lc_of(p, unit.s0)] as usize;
-        let len = lay.span_len(p, unit.s0, unit.s1) as usize;
-        if len == 0 {
-            continue;
+/// A unit is one positioned read per prefix bucket. At the `a(27)` geometry —
+/// 8192 buckets, 16384 suffix keys, 4096 units to a phase, hence ~32 KB a span —
+/// a serial reader asks the disk for 8192 unrelated 32 KB blocks *one at a
+/// time*, and on a network volume it is then paid in latency rather than in
+/// bandwidth: the fleet measured ~30 MB/s on `pd-standard` and ~280 MB/s on
+/// `pd-balanced`, both far under what those volumes stream, with the read queue
+/// starving the writer sharing the phase. `io_threads` spans in flight multiply
+/// the queue depth the disk sees by `io_threads`. (The `a(26)` geometry had
+/// ~720 KB spans and never showed this.)
+///
+/// # Why that cannot move the read-back digest
+///
+/// `hashers[p]` is per prefix bucket, and a unit contributes **exactly one**
+/// span to each `p`: bucket `p`'s whole share of the unit, `span_len(p, s0, s1)`
+/// slots at `chunk_start(p, s0)`. So no bucket is split across two tasks, no two
+/// tasks touch the same hasher, and each bucket hasher is fed one contiguous
+/// ascending byte range per unit. *Which* thread feeds it, and when, is not
+/// observable in a digest. Across units nothing moves either: the reader still
+/// takes units in index order and finishes one before it starts the next, so a
+/// bucket's ranges arrive exactly as the one-at-a-time reader delivered them —
+/// ascending suffix windows in phase A, the whole bucket in a single unit in
+/// phase B. That is the canonical `(P, S)` order the write side committed in,
+/// which is the premise the read-back check rests on.
+struct SpanReader {
+    /// `None` at one thread: the spans are then read in order on the calling
+    /// thread and nothing is spawned, which is what the engine did before this
+    /// knob existed.
+    pool: Option<rayon::ThreadPool>,
+    /// One staging slab per reader thread, so no two concurrent reads share one.
+    stages: Vec<Vec<u8>>,
+}
+
+impl SpanReader {
+    fn new(threads: usize) -> Self {
+        assert!(threads >= 1, "io_threads must be at least 1");
+        // Its own pool, neither the sweep's nor the writer's. A reader blocked
+        // in `pread` holds its thread, so sharing the sweep's pool would queue
+        // compute behind the disk, and sharing the writer's would queue the
+        // writer behind `io_threads` blocking reads — which is the starvation
+        // this exists to fix, moved one level in.
+        let pool = (threads > 1).then(|| {
+            rayon::ThreadPoolBuilder::new()
+                .num_threads(threads)
+                .thread_name(|i| format!("m2-read-{i}"))
+                .build()
+                .expect("reader pool")
+        });
+        SpanReader {
+            pool,
+            stages: (0..threads).map(|_| vec![0u8; READ_SLAB_BYTES]).collect(),
         }
-        bytes += read_span(
-            f,
-            lay.chunk_start(p, unit.s0) * W::BYTES as u64,
-            &mut buf[lo..lo + len],
-            stage,
-            ctx,
-            hashers.as_deref_mut().map(|hs| &mut hs[p]),
-        );
     }
-    (slots, bytes)
+
+    fn threads(&self) -> usize {
+        self.stages.len()
+    }
+
+    /// Reads one unit's input spans into `buf`, one positioned span per prefix
+    /// bucket.
+    ///
+    /// Returns the unit's slot count and the bytes read, and leaves `off`
+    /// holding the unit's local offsets in `lay`. The three pipeline stages each
+    /// recompute those offsets rather than share one vector: it is a prefix sum
+    /// over the unit's chunks — microseconds against the seconds of I/O it
+    /// addresses — and sharing it would couple stages that otherwise touch
+    /// nothing in common.
+    ///
+    /// The read-back digest is taken **here**, over the bytes that actually came
+    /// off the disk; see the type's own documentation for why spreading the
+    /// spans over threads cannot move it.
+    #[allow(clippy::too_many_arguments)]
+    fn read_unit<W: DiskWeight>(
+        &mut self,
+        tabs: &ChunkTables,
+        lay: &Layout,
+        unit: Unit,
+        f: &File,
+        buf: &mut [W],
+        off: &mut Vec<u64>,
+        ctx: W::Ctx,
+        hashers: Option<&mut [blake3::Hasher]>,
+    ) -> (usize, u64) {
+        let slots = local_offsets(tabs, lay, unit, off) as usize;
+        assert!(
+            slots <= buf.len(),
+            "unit of {slots} slots exceeds the sized buffers"
+        );
+        let SpanReader { pool, stages } = self;
+
+        // One task per non-empty bucket, ascending. The buffer is peeled in the
+        // same order with `split_at_mut` and the bucket hashers are handed out
+        // one apiece, so the tasks own disjoint `&mut` slices and disjoint
+        // hashers — no `unsafe`, and nothing to argue about at run time beyond
+        // the two asserts below.
+        let mut tasks: Vec<SpanTask<'_, W>> = Vec::with_capacity(unit.p1 - unit.p0);
+        let mut rest: &mut [W] = &mut buf[..slots];
+        let mut hs = hashers.map(|h| h[unit.p0..unit.p1].iter_mut());
+        for p in unit.p0..unit.p1 {
+            // Taken for every bucket, empty or not, so the hasher stays paired
+            // with its own `p`.
+            let hasher = hs.as_mut().and_then(Iterator::next);
+            let lo = off[unit.lc_of(p, unit.s0)] as usize;
+            let len = lay.span_len(p, unit.s0, unit.s1) as usize;
+            if len == 0 {
+                continue;
+            }
+            assert_eq!(
+                lo,
+                slots - rest.len(),
+                "prefix bucket {p}'s span does not begin where the last one ended"
+            );
+            let (dst, tail) = rest.split_at_mut(len);
+            rest = tail;
+            tasks.push(SpanTask {
+                file_off: lay.chunk_start(p, unit.s0) * W::BYTES as u64,
+                dst,
+                hasher,
+            });
+        }
+        assert!(rest.is_empty(), "the unit's spans must tile its buffer");
+
+        let Some(pool) = pool.as_ref() else {
+            let stage = &mut stages[0];
+            let mut bytes = 0u64;
+            for t in tasks {
+                bytes += read_span(f, t.file_off, t.dst, stage, ctx, t.hasher);
+            }
+            return (slots, bytes);
+        };
+
+        // A mutex over the task iterator rather than an atomic cursor into a
+        // shared list: the payload is a `&mut` slice and a `&mut` hasher, and
+        // those cannot be taken out of a shared list without `unsafe`. The
+        // schedule is the one an atomic cursor would give — whoever is free
+        // takes the next span — and the lock is held for a move, never for the
+        // I/O.
+        let workers = stages.len().min(tasks.len());
+        let bytes = AtomicU64::new(0);
+        let queue = Mutex::new(tasks.into_iter());
+        pool.in_place_scope(|sc| {
+            for stage in stages[..workers].iter_mut() {
+                let (queue, bytes) = (&queue, &bytes);
+                sc.spawn(move |_| {
+                    loop {
+                        let next = queue.lock().expect("span queue").next();
+                        let Some(t) = next else { break };
+                        let got = read_span(f, t.file_off, t.dst, stage, ctx, t.hasher);
+                        bytes.fetch_add(got, Ordering::Relaxed);
+                    }
+                });
+            }
+        });
+        (slots, bytes.into_inner())
+    }
 }
 
 /// Writes one unit's output spans out of `buf`, one positioned span per prefix
@@ -1032,6 +1174,21 @@ pub struct RunConfig {
     pub ram_cap: u64,
     /// Rayon workers; `0` means one per core.
     pub threads: usize,
+    /// Reader threads a unit's prefix-bucket spans are shared over.
+    ///
+    /// A unit is one positioned read per prefix bucket, and a lone reader keeps
+    /// exactly one of them in flight — fine at the `a(26)` geometry's ~720 KB
+    /// spans, ruinous at `a(27)`'s ~32 KB ones on a network disk, where the pass
+    /// becomes latency- rather than bandwidth-bound (see [`SpanReader`]). `K`
+    /// readers give the disk queue depth `K`.
+    ///
+    /// `1` reads the spans one at a time on the reader's own thread, which is
+    /// what the engine did before this knob existed. Costs `K x 4 MiB` of
+    /// staging slabs on top of [`RunConfig::ram_cap`]. Like
+    /// [`RunConfig::overlap`] it is a scheduling choice and nothing a verifier
+    /// can see: it is not in the manifest, and two runs that differ only in it
+    /// produce the same bytes, the same digests and the same residue.
+    pub io_threads: usize,
     pub resume: bool,
     /// Stop cleanly after this many phases, for the resume test.
     pub stop_after: Option<usize>,
@@ -1073,6 +1230,7 @@ impl RunConfig {
             dir: dir.into(),
             ram_cap: 8 << 30,
             threads: 0,
+            io_threads: DEFAULT_IO_THREADS,
             resume: false,
             stop_after: None,
             keep: false,
@@ -1089,6 +1247,15 @@ impl RunConfig {
 /// A fixed default seed, so an unconfigured run is still reproducible from its
 /// manifest rather than from an unrecorded source of entropy.
 pub const DEFAULT_AUDIT_SEED: u64 = 0x5eed_0000_0000_0033;
+
+/// Default reader threads ([`RunConfig::io_threads`]).
+///
+/// Sixteen because the campaign disks are the constraint, not the CPU: the read
+/// side of a pass is a queue-depth-1 stream of small positioned reads, and a
+/// network volume needs tens of requests outstanding to reach its rated
+/// throughput. The threads are blocked in `pread`, not running, so the figure is
+/// unrelated to the core count.
+pub const DEFAULT_IO_THREADS: usize = 16;
 
 pub struct RunOutcome<W> {
     /// `a(N)` in the run's arithmetic, or `None` when `stop_after` cut the run
@@ -1417,23 +1584,28 @@ pub fn run<W: DiskWeight>(cfg: &RunConfig, ctx: W::Ctx) -> RunOutcome<W> {
         .expect("rayon pool");
     let ntasks = pool.current_num_threads() * 4;
 
-    // A small second pool for the pipeline's reader and writer.
+    // A small second pool for the pipeline's writer.
     //
-    // They cannot use the sweep's pool: a `install` from outside is queued
-    // behind whatever compute is running, which is exactly the thing the
-    // overlap is trying not to wait for. They cannot go single-threaded
-    // either — one slab is a `pread`, a BLAKE3 pass and a decode in series, and
-    // at 32 MiB that CPU half is comparable with the disk half, so a lone
-    // thread would cap a stream well below the drive. Four to eight workers
-    // shared by both streams keep the CPU half off the critical path at a few
-    // percent oversubscription; rayon degrades to serial rather than deadlocks
-    // if both streams want workers at once.
+    // It cannot use the sweep's pool: an `install` from outside is queued behind
+    // whatever compute is running, which is exactly the thing the overlap is
+    // trying not to wait for. It cannot go single-threaded either — one slab is
+    // an encode, a BLAKE3 pass and a `pwrite` in series, and at 32 MiB that CPU
+    // half is comparable with the disk half, so a lone thread would cap the
+    // stream well below the drive. Four to eight workers keep the CPU half off
+    // the critical path at a few percent oversubscription. (The reader used to
+    // share this pool; it has its own now — see [`SpanReader`] — because a
+    // blocking `pread` holds a worker, and `io_threads` of them would leave the
+    // writer nothing to run on.)
     let io_pool = cfg.overlap.then(|| {
         rayon::ThreadPoolBuilder::new()
             .num_threads((pool.current_num_threads() / 4).clamp(4, 8))
             .build()
             .expect("io pool")
     });
+    // The read side has its own pool and its own slabs, sized by `io_threads`
+    // rather than by the core count: its threads block on `pread` instead of
+    // running (see [`SpanReader`]).
+    let mut span_reader = SpanReader::new(cfg.io_threads);
 
     let plan = layer_plan(n, cfg.problem, Epilogue::Deferred);
     let rows = row_spans(&plan, n);
@@ -1584,13 +1756,14 @@ pub fn run<W: DiskWeight>(cfg: &RunConfig, ctx: W::Ctx) -> RunOutcome<W> {
             &format!(
                 "start N={} n={n} split={j} weight={tag} slots={} bp-slots={} \
                  suffix-unit={swidth} prefix-unit={pwidth} threads={} ram-cap={} \
-                 overlap={} io-threads={}",
+                 overlap={} io-threads={} write-pool={}",
                 cfg.n_cells,
                 lay_none.total,
                 lay_bpj.total,
                 pool.current_num_threads(),
                 cfg.ram_cap,
                 cfg.overlap,
+                span_reader.threads(),
                 io_pool.as_ref().map_or(0, |p| p.current_num_threads())
             ),
         );
@@ -1633,16 +1806,12 @@ pub fn run<W: DiskWeight>(cfg: &RunConfig, ctx: W::Ctx) -> RunOutcome<W> {
         vec![W::default(); need as usize],
         vec![W::default(); need as usize],
     );
-    // The pipeline's third unit buffer, and the second staging slab that lets
-    // the writer encode while the reader decodes. Neither is allocated when the
-    // overlap is off, so `--no-overlap` is the old footprint exactly.
+    // The pipeline's third unit buffer, not allocated when the overlap is off,
+    // so `--no-overlap` is the old footprint exactly. There is no second
+    // staging slab: the writer takes the one `stage` above, which the reader no
+    // longer shares now that it stages on its own per-thread slabs.
     let mut spare: Vec<W> = if cfg.overlap {
         vec![W::default(); need as usize]
-    } else {
-        Vec::new()
-    };
-    let mut stage_write: Vec<u8> = if cfg.overlap {
-        vec![0u8; SLAB_BYTES]
     } else {
         Vec::new()
     };
@@ -1881,8 +2050,8 @@ pub fn run<W: DiskWeight>(cfg: &RunConfig, ctx: W::Ctx) -> RunOutcome<W> {
                     let verify = cfg.verify_reads;
                     let in_h = &mut in_hashers;
                     let out_h = &mut hashers;
-                    let stage_r = &mut stage;
-                    let stage_w = &mut stage_write;
+                    let read_io = &mut span_reader;
+                    let stage_w = &mut stage;
                     let (fin_r, fout_r, tabs_r, units_r) = (&fin, &fout, &tabs, &units);
 
                     // The reader hashes what it actually read, in the order it
@@ -1894,19 +2063,16 @@ pub fn run<W: DiskWeight>(cfg: &RunConfig, ctx: W::Ctx) -> RunOutcome<W> {
                         for &unit in units_r.iter() {
                             let Ok(mut buf) = free_rx.recv() else { break };
                             let t = Instant::now();
-                            let (slots, got) = iop.install(|| {
-                                read_unit(
-                                    tabs_r,
-                                    lay_first,
-                                    unit,
-                                    fin_r,
-                                    &mut buf,
-                                    &mut off,
-                                    stage_r,
-                                    ctx,
-                                    verify.then_some(&mut in_h[..]),
-                                )
-                            });
+                            let (slots, got) = read_io.read_unit(
+                                tabs_r,
+                                lay_first,
+                                unit,
+                                fin_r,
+                                &mut buf,
+                                &mut off,
+                                ctx,
+                                verify.then_some(&mut in_h[..]),
+                            );
                             secs += t.elapsed().as_secs_f64();
                             bytes += got;
                             top = top.max(slots as u64);
@@ -1997,14 +2163,13 @@ pub fn run<W: DiskWeight>(cfg: &RunConfig, ctx: W::Ctx) -> RunOutcome<W> {
                 let mut off_w: Vec<u64> = Vec::new();
                 for (ui, &unit) in units.iter().enumerate() {
                     let t_read = Instant::now();
-                    let (slots, got) = read_unit(
+                    let (slots, got) = span_reader.read_unit(
                         &tabs,
                         lay_first,
                         unit,
                         &fin,
                         &mut bufs.0,
                         &mut off_r,
-                        &mut stage,
                         ctx,
                         cfg.verify_reads.then_some(&mut in_hashers[..]),
                     );
@@ -2266,4 +2431,84 @@ pub fn final_population<W: DiskWeight>(
         }
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::weight::Prime32;
+
+    /// A span longer than the reader's staging slab is read in several passes,
+    /// and must come out as if it had been one: same slots, same bucket digest.
+    ///
+    /// The slab is 4 MiB in a real run and a bucket's share of a unit can exceed
+    /// that (5.5 MB at the `a(25)` settings), so this is the production path,
+    /// not an edge case. It is also the one place the digest could silently
+    /// depend on the staging size, which would make the read-back check a
+    /// function of `--io-threads` rather than of the array.
+    #[test]
+    fn a_span_longer_than_its_slab_reads_as_one_stream() {
+        let ctx = Prime32::from_schedule(0);
+        let slots = 1000usize;
+        // A few slots of lead-in, so the span starts at a non-zero file offset
+        // exactly as a prefix bucket does.
+        let head = 7usize;
+        let bw = Mp32::BYTES;
+        let mut raw = vec![0u8; (head + slots) * bw];
+        let want: Vec<Mp32> = (0..slots)
+            .map(|i| {
+                let v = (i as u64 * 2_654_435_761) % u64::from(ctx.value());
+                Mp32::from_reduced(v as u32)
+            })
+            .collect();
+        for (i, w) in want.iter().enumerate() {
+            w.write_le(&mut raw[(head + i) * bw..(head + i + 1) * bw]);
+        }
+        let path = std::env::temp_dir().join(format!("m2disk-span-{}", std::process::id()));
+        std::fs::write(&path, &raw).expect("scratch array");
+        let f = File::open(&path).expect("open scratch array");
+
+        let mut one_pass = blake3::Hasher::new();
+        one_pass.update(&raw[head * bw..]);
+
+        // 1 slot: 1000 passes. 999: two uneven ones. 1000: exact. 4096: one.
+        for slab in [1usize, 999, 1000, 4096] {
+            let mut stage = vec![0u8; slab * bw];
+            let mut got = vec![Mp32::default(); slots];
+            let mut h = blake3::Hasher::new();
+            let bytes = read_span(
+                &f,
+                (head * bw) as u64,
+                &mut got,
+                &mut stage,
+                ctx,
+                Some(&mut h),
+            );
+            assert_eq!(bytes, (slots * bw) as u64, "slab of {slab} slots");
+            assert_eq!(got, want, "slab of {slab} slots decoded differently");
+            assert_eq!(
+                h.finalize(),
+                one_pass.finalize(),
+                "slab of {slab} slots hashed differently"
+            );
+        }
+        let _ = std::fs::remove_file(&path);
+    }
+
+    /// One reader thread builds no pool and one slab; more build both.
+    #[test]
+    fn the_reader_allocates_one_slab_per_thread() {
+        let one = SpanReader::new(1);
+        assert!(one.pool.is_none(), "one thread must not spawn a pool");
+        assert_eq!(one.threads(), 1);
+        let many = SpanReader::new(16);
+        assert_eq!(many.threads(), 16);
+        assert_eq!(
+            many.pool
+                .as_ref()
+                .map(rayon::ThreadPool::current_num_threads),
+            Some(16)
+        );
+        assert!(many.stages.iter().all(|s| s.len() == READ_SLAB_BYTES));
+    }
 }

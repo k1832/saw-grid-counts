@@ -17,5 +17,8 @@ if id "$U" >/dev/null 2>&1 && [ -x "/home/$U/certified-saw-grid/deploy/run_a26.s
   RANGE=$(curl -sf -H "Metadata-Flavor: Google" "http://metadata.google.internal/computeMetadata/v1/instance/attributes/pass-range" 2>/dev/null || echo "0 9")
   # Which campaign driver (run_a26.sh, run_a27.sh, ...) also comes from metadata.
   DRIVER=$(curl -sf -H "Metadata-Flavor: Google" "http://metadata.google.internal/computeMetadata/v1/instance/attributes/driver" 2>/dev/null || echo "run_a26.sh")
-  sudo -u "$U" bash -lc "tmux has-session -t campaign 2>/dev/null || tmux new-session -d -s campaign \"bash ~/certified-saw-grid/deploy/$DRIVER $RANGE 2>&1 | tee -a ~/campaign.log\""
+  # Bucket split for the driver (run_a27.sh reads SPLIT). Per VM because a
+  # resumed pass must keep the split it was started with.
+  SPLIT=$(curl -sf -H "Metadata-Flavor: Google" "http://metadata.google.internal/computeMetadata/v1/instance/attributes/split" 2>/dev/null || echo "")
+  sudo -u "$U" bash -lc "tmux has-session -t campaign 2>/dev/null || tmux new-session -d -s campaign \"${SPLIT:+SPLIT=$SPLIT }bash ~/certified-saw-grid/deploy/$DRIVER $RANGE 2>&1 | tee -a ~/campaign.log\""
 fi

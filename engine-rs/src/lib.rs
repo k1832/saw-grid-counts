@@ -36,8 +36,8 @@ pub use engine2::{
     sweep2_par_with_hook_ctx, sweep2_with_hook, sweep2_with_hook_ctx,
 };
 pub use m2disk::{
-    DEFAULT_AUDIT_RATE, DEFAULT_AUDIT_SEED, DiskWeight, Fault, RunConfig, RunOutcome,
-    Unit as DiskUnit, array_file_digest,
+    DEFAULT_AUDIT_RATE, DEFAULT_AUDIT_SEED, DEFAULT_IO_THREADS, DiskWeight, Fault, RunConfig,
+    RunOutcome, Unit as DiskUnit, array_file_digest,
 };
 pub use m2proto::{
     Keys, Loaded, PhaseA, ProtoResult, ProtoStats, Store, Unit, UnitSizes, phase_cut, prefix_key,

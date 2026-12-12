@@ -2010,15 +2010,14 @@ written and then unit `i+2` is read. That is the trade the RAM bound below buys,
 and it hides `read + write` behind `compute` as long as their sum is the
 smaller — 17 h against 31 h on the campaign hardware.
 
-The reader and the writer do their slab work on a **second, small rayon pool**
-(4–8 workers). They cannot use the sweep's pool: an `install` from outside it
-queues behind exactly the compute this is trying not to wait for. They cannot be
-single-threaded either — one 32 MiB slab is a `pread`, a BLAKE3 pass and a
-decode in series, and the CPU half of that is comparable with the disk half, so
-a lone thread would cap a stream well below the drive. Rayon degrades a nested
-`join` to serial execution rather than deadlocking when both streams want
-workers at once, so the small pool is a throughput knob, not a liveness
-question.
+The writer does its slab work on a **second, small rayon pool** (4–8 workers).
+It cannot use the sweep's pool: an `install` from outside it queues behind
+exactly the compute this is trying not to wait for. It cannot be
+single-threaded either — one 32 MiB slab is an encode, a BLAKE3 pass and a
+`pwrite` in series, and the CPU half of that is comparable with the disk half,
+so a lone thread would cap the stream well below the drive. The reader shared
+that pool until the `a(27)` campaign; it has its own now, sized by
+`--io-threads` — see "Reading a unit's spans concurrently" below.
 
 ## B. The RAM bound, honestly
 
@@ -2032,11 +2031,12 @@ count in the manifest. What is actually resident, in units of `--ram-cap / 2`:
 | `--no-overlap` | 2 (`1.0 x` cap) | up to 4 (`2.0 x` cap) |
 | default (overlap) | 3 (`1.5 x` cap) | up to 5 (`2.5 x` cap) |
 
-Plus one extra 32 MiB staging slab for the writer. So the deployment rule for
-the fleet is: **budget `2.5 x --ram-cap`** on an audited run, and pass
-`--ram-cap` accordingly rather than assuming the flag is the footprint. Nothing
-else grew: the chunk tables, the layouts and the scratch are per-run, not
-per-stage.
+Plus one 32 MiB staging slab, which the writer takes, and `--io-threads x 4 MiB`
+for the reader (64 MiB at the default 16). So the deployment rule for the fleet
+is:
+**budget `2.5 x --ram-cap`** on an audited run, and pass `--ram-cap` accordingly
+rather than assuming the flag is the footprint. Nothing else grew: the chunk
+tables, the layouts and the scratch are per-run, not per-stage.
 
 ## C. Why the answer cannot move
 
@@ -2103,17 +2103,19 @@ same file.
 - **The phase line gained fields and removed none.** It now reads
   `... secs S read-s R compute-s C write-s W stall-s T trans ...`; anything
   parsing `phase `, `secs `, `written ` or the trailing `phase-hash`/`chain`
-  keeps working. `run.log`'s `start` line gained `overlap=` and `io-threads=`.
-  The manifest format did not change at all — deliberately: adding an
-  `overlap=` field there would have made two bit-identical runs produce two
-  different manifests.
+  keeps working. `run.log`'s `start` line gained `overlap=` and `io-threads=`;
+  `io-threads=` now names the `--io-threads` flag, and the writer pool it used
+  to name is `write-pool=`. The manifest format did not change at all —
+  deliberately: adding an `overlap=` field there would have made two
+  bit-identical runs produce two different manifests, and `--io-threads` is left
+  out for the same reason.
 
 ## F. Measured
 
 Per-phase stage times are in `run.log` and summed in the `m2run` report:
 
 ```text
-io               overlapped (R read / C compute / W write, stalled T)
+io               overlapped, K reader threads (R read / C compute / W write, stalled T)
 io hidden        X% of the read+write time is off the critical path
 ```
 
@@ -2158,6 +2160,77 @@ noise:
 On the campaign hardware the pass-level prediction is
 `max(compute, read + write)` instead of `compute + read + write`: ~31 h instead
 of ~48 h per pass, if the disk holds its 740 MB/s.
+
+## G. Reading a unit's spans concurrently (`--io-threads`)
+
+The `a(27)` campaign found the reader's *shape*, not its throughput, to be the
+problem. A unit is one positioned read per prefix bucket, and `read_unit` issued
+them strictly one at a time. At `N = 26` split 13 the layout has 8192 prefix
+buckets and 16384 suffix keys, and a 20 GB cap cuts a phase into 4096 units, so
+a phase-A unit covers four suffix keys and **a span is ~32 KB**: 8192 unrelated
+32 KB reads with one outstanding. A network volume answers that in latency
+rather than in bandwidth — ~30 MB/s measured on `pd-standard`, ~280 MB/s on
+`pd-balanced`, both far under what those volumes stream — and the read queue
+starves the writer sharing the phase. (`a(26)`, split 10 and 512 units, had
+~720 KB spans and never showed it.)
+
+`--io-threads K`, default 16, shares a unit's spans over `K` reader threads on
+their **own** rayon pool: not the sweep's, and not the writer's small pool, since
+a reader blocked in `pread` holds its thread and `K` of them would queue the
+writer behind the disk. Each thread has its own 4 MiB staging slab and reads into
+its own `split_at_mut` slice of the unit buffer, so there is no aliasing and no
+`unsafe`; a span longer than a slab is read in several ascending passes, exactly
+as before. `K = 1` is the old reader: no pool is built and the spans go out in
+order on the reader's own thread. Writes are untouched — a buffered `pwrite`
+returns as soon as the bytes are in the page cache, so there is no device latency
+there to hide.
+
+**Why the digests cannot move.** `hashers[p]` is per prefix bucket, and a unit
+contributes exactly one span to each `p`: bucket `p`'s whole share of the unit,
+`span_len(p, s0, s1)` slots at `chunk_start(p, s0)`. So no bucket is split
+between two tasks, no two tasks touch the same hasher, and every bucket hasher is
+fed one contiguous ascending byte range per unit — which thread feeds it, and
+when, is not something a hash can see. Between units nothing moves either: the
+reader still takes units in index order and finishes one before it starts the
+next, so a bucket's ranges arrive in the canonical `(P, S)` order the write side
+committed in. `--io-threads` is deliberately **not** in the manifest, for the
+same reason `overlap` is not: two runs that differ only in it are the same run.
+
+The gate is `tests/io_threads.rs` — `io_threads` 1 against 16 for `saw`,
+`hampath` and `hamcycle`, comparing the whole manifest (hence every phase
+digest), the run hash, the mac, the residue, both byte ledgers, the transition,
+unit and audit counts and the entire final array; the same four ways across
+`--no-overlap`; and a run stopped at `io_threads = 1` resumed at 16, which is the
+fleet's upgrade path. `m2disk::tests::a_span_longer_than_its_slab_reads_as_one_stream`
+covers the other half: a bucket bigger than one slab hashes and decodes as if it
+had been read in one pass.
+
+### Measured
+
+Same box and settings as section F (`--split 10 --ram-cap 4G --weight packed2
+--pass 0 --audit-rate 0.015625 20`), idle, back to back:
+
+| | wall | read | compute | write | stall |
+| --- | --- | --- | --- | --- | --- |
+| `--io-threads 1` | 221.2 s | 32.2 s | 179.6 s | 30.9 s | 10.3 s |
+| default (16) | **217.8 s** | **7.0 s** | 181.7 s | 32.0 s | **2.0 s** |
+
+Per phase that is 0.63–1.03 s of reading against 0.12–0.22 s, a steady 4.6x, and
+both runs produced the pinned shakedown hash
+`1334d58438947e1809dce1a06cebda715b901c538ee3a9b1bf4a5b0f88af1e01`, residue
+`76359569|1371065494` and **byte-identical manifests**. `N = 18` (`--split 9
+--ram-cap 1G`, one unit and 512 spans a phase) went 3.5 s -> 0.6 s of reading,
+also on identical manifests.
+
+**This desktop understates the win, for the same reason section F's did.** The
+`N = 20` array pair is 2.8 + 2.1 GB against 62 GB of RAM, so almost every span
+is served from the page cache and the 4.6x is concurrency over `pread`, `memcpy`
+and BLAKE3 rather than over device latency. The fleet's arithmetic is the one
+that matters: at 32 KB a span, `pd-balanced`'s measured ~280 MB/s is ~8500 IOPS,
+i.e. ~117 µs a request with one outstanding, and `pd-standard`'s ~30 MB/s is
+~1 ms. Queue depth 16 removes that factor until the volume's own provisioned
+ceiling binds, which is where the read side should have been all along. That
+prediction is *not* measured here; the fleet will say.
 
 ---
 

@@ -12,7 +12,7 @@ gcloud compute disks describe $DISK --zone $ZONE >/dev/null 2>&1 || gcloud compu
 gcloud compute instances describe $VM --zone $ZONE >/dev/null 2>&1 || gcloud compute instances create $VM --zone $ZONE --machine-type $MT \
   --provisioning-model=SPOT --instance-termination-action=STOP --no-address \
   --disk name=$DISK,device-name=scratch,mode=rw --image-family debian-12 --image-project debian-cloud --boot-disk-size 20GB \
-  --metadata pass-range="$RANGE",driver=run_a27.sh --metadata-from-file startup-script=$KIT/startup-a26.sh --quiet || exit 1
+  --metadata pass-range="$RANGE",driver=run_a27.sh,split="${SPLIT:-13}" --metadata-from-file startup-script=$KIT/startup-a26.sh --quiet || exit 1
 n=0; until gcloud compute ssh $VM --zone $ZONE $IAP --ssh-flag="-o ConnectTimeout=20" --command true >/dev/null 2>&1 || [ $n -ge 30 ]; do sleep 10; n=$((n+1)); done
 gcloud compute scp --zone $ZONE $IAP ~/.ssh/saw_deploy $KIT/setup.sh $VM:~ >/dev/null 2>&1
 gcloud compute ssh $VM --zone $ZONE $IAP --command "mkdir -p ~/.ssh && mv -f ~/saw_deploy ~/.ssh/ 2>/dev/null; sudo chown \$USER /mnt/scratch && bash ~/setup.sh 2>&1 | tail -1 && (tmux has-session -t campaign 2>/dev/null || tmux new-session -d -s campaign \"bash ~/certified-saw-grid/deploy/run_a27.sh $RANGE 2>&1 | tee -a ~/campaign.log\") && echo \"$VM: a(27) passes $RANGE launched\"" 2>&1 | tail -1

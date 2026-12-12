@@ -13,6 +13,14 @@
 //!                      snapshots on top, so budget `2.5 x` this for an
 //!                      audited run, `2 x` with `--no-overlap`.
 //!   `--threads T`      rayon workers; `0` means one per core
+//!   `--io-threads K`   reader threads a unit's prefix-bucket spans are shared
+//!                      over (default 16). A unit is one positioned read per
+//!                      bucket, and one reader keeps one of them in flight,
+//!                      which is latency-bound on a network disk at the `a(27)`
+//!                      geometry's ~32 KB spans. `1` is the pre-`--io-threads`
+//!                      behaviour. Costs `K x 4 MiB` of staging slabs and is
+//!                      invisible to a verifier: the bytes, digests and residue
+//!                      do not depend on it
 //!   `--problem P`      `saw` (default, OEIS A007764), `hampath`
 //!                      (corner-to-corner Hamiltonian paths, OEIS A121788 at
 //!                      even `N`) or `hamcycle` (Hamiltonian cycles on the
@@ -148,12 +156,13 @@ fn report<W: DiskWeight>(cfg: &RunConfig, out: &RunOutcome<W>, answer: String, c
     // line that matters is the stall: what is left of the reads once the
     // compute has hidden what it can.
     println!(
-        "io               {} ({} read / {} compute / {} write, stalled {})",
+        "io               {}, {} reader threads ({} read / {} compute / {} write, stalled {})",
         if out.overlap {
             "overlapped"
         } else {
             "serial (--no-overlap)"
         },
+        cfg.io_threads,
         hms(out.read_secs),
         hms(out.compute_secs),
         hms(out.write_secs),
@@ -294,6 +303,10 @@ fn main() {
             "--split" => cfg.split = value("--split").parse().expect("--split"),
             "--ram-cap" => cfg.ram_cap = parse_size(&value("--ram-cap")),
             "--threads" => cfg.threads = value("--threads").parse().expect("--threads"),
+            "--io-threads" => {
+                cfg.io_threads = value("--io-threads").parse().expect("--io-threads");
+                assert!(cfg.io_threads >= 1, "--io-threads must be at least 1");
+            }
             "--weight" => mode = value("--weight"),
             "--problem" => {
                 let tag = value("--problem");
