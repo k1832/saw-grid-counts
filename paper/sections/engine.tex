@@ -238,7 +238,7 @@ Term & Cells & Array entries & Files & Written & Wall clock & Status \\
 $\sawcount{25}$ & 24 & $2.248\times10^{10}$ & 313\,GB & 7.82\,TB & 6.28\,h & measured \\
 $\sawcount{26}$ & 25 & $6.396\times10^{10}$ & 890\,GB & 23.15\,TB & 45.2--50.3\,h & measured \\
 $\sawcount{27}$ & 26 & $1.824\times10^{11}$ & 2.54\,TB & 68.5\,TB & \tbd & computed \\
-$\sawcount{28}$ & 27 & $5.207\times10^{11}$ & 7.3\,TB & 203\,TB & \tbd & computed \\
+$\sawcount{28}$ & 27 & $5.207\times10^{11}$ & 7.25\,TB & 203\,TB & \tbd & computed \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -378,9 +378,11 @@ has to be measured on its own.
 after each of the four fixes.  Rates are in megabytes per second, and the rows
 that report a phase time or a request size name their own unit.  All figures are
 from passes at 26 cells per side.  The two sequential-read rows are a plain read
-of one array file, and every other row is a phase of a pass.  A write row names
-the read that ran beside it, because the two streams of a phase share the volume
-and the last block measured the two reader settings in different phases.  The
+of one array file, and every other row is a phase of a pass.  In the first and
+last blocks a write row names the read that ran beside it, because the two
+streams of a phase share the volume and the last block measured the two reader
+settings in different phases.  The two write rows of the middle block name the
+change to the writer instead.  The
 last block counts the bytes a phase used rather than the bytes the drive moved,
 and those differ when the drive reads ahead.  A dash marks a measurement the
 campaign did not take on that volume class.}

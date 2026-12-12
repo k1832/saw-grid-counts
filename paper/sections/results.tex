@@ -111,9 +111,10 @@ $2^{31}-c$ for the constant $c$ in the second column.  C3D and C2D are the two
 machine families of Table~\ref{tab:hardware}.  An interruptible machine is one
 the provider may reclaim, after which the pass resumes.  Wall clock varies with
 the machine family and with whether the provider reclaimed the machine.  Seven
-passes lie between 45.2 and 45.7 hours.  The three longest are the one pass on
+passes lie between 45.2 and 45.8 hours.  The three longest are the one pass on
 the slower family, which was never interrupted, and two interruptible passes
-that were.  The spread from shortest to longest is 11\%.  Bytes written, transitions and units recomputed are identical across all
+that were.  The spread from shortest to longest is 11\%.  Bytes written,
+transitions and units recomputed are identical across all
 ten passes, so those three columns are also a check that the schedule is
 deterministic across machines and builds.  The last column is the number of
 verifier checks that failed.  One pass also drew a warning, which the text below
@@ -121,22 +122,22 @@ explains.}
 \label{tab:a26-passes}
 \footnotesize
 \setlength{\tabcolsep}{4pt}
-\begin{tabular}{@{}rrlrrrr@{}}
+\begin{tabular}{@{}rrlrrrrr@{}}
 \toprule
-Pass & Moduli, $c$ & Machine & Wall clock & Written & Units audited & Failed \\
+Pass & Moduli, $c$ & Machine & Wall clock & Written & Transitions & Units audited & Failed \\
 \midrule
-0 & 1, 19    & C3D, interruptible & 50.05\,h & 23.15\,TB & 406 of 26\,624 & 0 \\
-1 & 61, 69   & C3D, interruptible & 49.96\,h & 23.15\,TB & 406 of 26\,624 & 0 \\
-2 & 85, 99   & C3D, dedicated     & 45.23\,h & 23.15\,TB & 406 of 26\,624 & 0 \\
-3 & 105, 151 & C2D, dedicated     & 50.27\,h & 23.15\,TB & 406 of 26\,624 & 0 \\
-4 & 159, 171 & C3D, interruptible & 45.64\,h & 23.15\,TB & 406 of 26\,624 & 0 \\
-5 & 225, 249 & C3D, interruptible & 45.44\,h & 23.15\,TB & 406 of 26\,624 & 0 \\
-6 & 295, 325 & C3D, interruptible & 45.73\,h & 23.15\,TB & 406 of 26\,624 & 0 \\
-7 & 379, 399 & C3D, dedicated     & 45.47\,h & 23.15\,TB & 406 of 26\,624 & 0 \\
-8 & 411, 469 & C3D, dedicated     & 45.33\,h & 23.15\,TB & 406 of 26\,624 & 0 \\
-9 & 477, 511 & C3D, dedicated     & 45.53\,h & 23.15\,TB & 406 of 26\,624 & 0 \\
+0 & 1, 19    & C3D, interruptible & 50.05\,h & 23.15\,TB & $6.001\times10^{13}$ & 406 of 26\,624 & 0 \\
+1 & 61, 69   & C3D, interruptible & 49.96\,h & 23.15\,TB & $6.001\times10^{13}$ & 406 of 26\,624 & 0 \\
+2 & 85, 99   & C3D, dedicated     & 45.23\,h & 23.15\,TB & $6.001\times10^{13}$ & 406 of 26\,624 & 0 \\
+3 & 105, 151 & C2D, dedicated     & 50.27\,h & 23.15\,TB & $6.001\times10^{13}$ & 406 of 26\,624 & 0 \\
+4 & 159, 171 & C3D, interruptible & 45.64\,h & 23.15\,TB & $6.001\times10^{13}$ & 406 of 26\,624 & 0 \\
+5 & 225, 249 & C3D, interruptible & 45.44\,h & 23.15\,TB & $6.001\times10^{13}$ & 406 of 26\,624 & 0 \\
+6 & 295, 325 & C3D, interruptible & 45.73\,h & 23.15\,TB & $6.001\times10^{13}$ & 406 of 26\,624 & 0 \\
+7 & 379, 399 & C3D, dedicated     & 45.47\,h & 23.15\,TB & $6.001\times10^{13}$ & 406 of 26\,624 & 0 \\
+8 & 411, 469 & C3D, dedicated     & 45.33\,h & 23.15\,TB & $6.001\times10^{13}$ & 406 of 26\,624 & 0 \\
+9 & 477, 511 & C3D, dedicated     & 45.53\,h & 23.15\,TB & $6.001\times10^{13}$ & 406 of 26\,624 & 0 \\
 \midrule
-All & 20 moduli & 10 machines & 468.6\,h & 231.5\,TB & 4\,060 of 266\,240 & 0 \\
+All & 20 moduli & 10 machines & 468.6\,h & 231.5\,TB & $6.001\times10^{14}$ & 4\,060 of 266\,240 & 0 \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -214,6 +215,9 @@ Sequence & Object & Vertices per side & Digits & Moduli & Margin & Method & Stat
   tny/.style={font=\tiny},
   ax/.style={black!70, line width=0.45pt}]
 
+%% ---- where measurement stops and projection starts ---------------------
+\draw[black!60, densely dashed, line width=0.45pt] (9.0,-3.4) -- (9.0,26.6);
+
 %% ---- bands, one per campaign -------------------------------------------
 \filldraw[meas] (0.14,44) rectangle (1.62,48);
 \node[tny, anchor=south west] at (0.1,48.8)
@@ -232,12 +236,12 @@ Sequence & Object & Vertices per side & Digits & Moduli & Margin & Method & Stat
   {\sawcount{27}: four machines on the slower (HDD) volume class, passes 0 to 5};
 \draw[black!55, line width=0.35pt] (16.0,21.7) -- (16.0,26.3);
 \node[tny, fill=white, inner sep=1pt] at (16.0,24) {single pass, 16 Sept (proj.)};
-\node[tny, fill=white, inner sep=1pt] at (21.9,24) {two passes, 25 Sept (proj.)};
+\node[tny, fill=white, inner sep=1pt] at (21.9,24) {two passes, 25--26 Sept (proj.)};
 \draw[ax] (6.0,21.3) -- (6.0,26.7);
 
 \filldraw[meas] (6.0,11) rectangle (9.0,15);
 \filldraw[proj] (9.0,11) rectangle (20.0,15);
-\node[tny, anchor=south west] at (6.0,15.8)
+\node[tny, anchor=south west, fill=white, inner sep=1pt] at (6.0,15.8)
   {\sawcount{27}: two machines on the faster (SSD) volume class, passes 6 to 9};
 \draw[black!55, line width=0.35pt] (14.0,10.7) -- (14.0,15.3);
 \node[tny, fill=white, inner sep=1pt] at (14.0,13) {first pass, 14 Sept (proj.)};
@@ -245,12 +249,12 @@ Sequence & Object & Vertices per side & Digits & Moduli & Margin & Method & Stat
 \draw[ax] (7.0,10.3) -- (7.0,15.7);
 
 \filldraw[meas] (6.26,0) rectangle (7.4,4);
-\node[tny, anchor=west] at (7.6,2)
-  {Hamiltonian paths and cycles, in the memory of the desktop};
+\node[tny, anchor=east, align=right, text width=27mm] at (6.1,2)
+  {Hamiltonian paths and cycles,\\ in the memory of the desktop};
 
 %% ---- the two input fixes ------------------------------------------------
-\draw[figorange, line width=0.5pt, densely dotted] (6.95,9.5) -- (6.95,27.5);
-\node[tny, figorange, anchor=east, align=right] at (6.8,7.5)
+\draw[figorange, line width=0.5pt, densely dotted] (6.5,9.5) -- (6.5,27.5);
+\node[tny, figorange, anchor=east, align=right] at (6.35,7.5)
   {first two input fixes\\ deployed, 6--7 Sept};
 
 %% ---- time axis ----------------------------------------------------------
@@ -260,7 +264,6 @@ Sequence & Object & Vertices per side & Digits & Moduli & Margin & Method & Stat
                      24/{24 Sept}} {
   \draw[ax] (\d,-3) -- (\d,-4.4);
   \node[tny, anchor=north] at (\d,-5.0) {\lab};}
-\draw[black!60, densely dashed, line width=0.45pt] (9.0,-3.4) -- (9.0,26.6);
 \node[tny, anchor=north, align=center, text width=44mm] at (9.0,-9.6)
   {measured up to here; the hatched bars are projections};
 
@@ -277,8 +280,9 @@ schedule and the integrity layer were finished on the desktop on 31 August and
 machines from 2 September, and the last of them attested early on 7 September.
 The $\sawcount{27}$ campaign is still running: four machines on the slower
 class of rented volume carry passes 0 to 5 and two on the faster class carry
-passes 6 to 9, the first pair starting on 5 September and the last machine on 7
-September, at the ticks inside those two bars.  The Hamiltonian terms were
+passes 6 to 9.  Each bar begins where its first machine started, 5 September on
+the slower class and 6 September on the faster.  The tick inside a bar is where
+its later machines started, 6 and 7 September.  The Hamiltonian terms were
 computed on the desktop, in memory, on 6 and 7 September.  The hatched parts of
 the two $\sawcount{27}$ bars are projections and not measurements.  They start
 on 9 September, after the last of the four fixes of Section~\ref{sec:ioclass}
@@ -290,10 +294,10 @@ with span phases of about 4.3 hours at the volume's combined read and write
 ceiling and bucket phases of about 3.6.  The two faster machines are projected
 to finish their first pass about 14 September and their second about 20
 September.  The four slower machines are projected to finish about 16 September
-where they carry one pass and about 25 September where they carry two.  The
-$\sawcount{27}$ reconstruction as a whole is therefore projected to complete
-about 25 September.  Money is not shown here, because the campaign accounts are
-not yet reconciled; cost per machine is reported in
+where they carry one pass and about 25 to 26 September where they carry two.
+The $\sawcount{27}$ reconstruction as a whole is therefore projected to
+complete about 25 to 26 September.  Money is not shown here, because the
+campaign accounts are not yet reconciled; cost per machine is reported in
 Table~\ref{tab:hardware} when it is known.}
 \label{fig:timeline}
 \end{figure}
